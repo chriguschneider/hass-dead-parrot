@@ -1,4 +1,4 @@
-"""Options: radios, devices to leave out, waiting time, devices for a shared incident."""
+"""Options: radios, devices to leave out, waiting time, shared incidents."""
 
 from __future__ import annotations
 
