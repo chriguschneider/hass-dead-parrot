@@ -61,15 +61,90 @@ Copy `custom_components/wireless_baseline/` into your Home Assistant
 
 ## Configuration
 
-Everything is set up on the integration page, without YAML. Options, entities
-and examples are described here with v0.1.0.
+Everything is set up on the integration page, without YAML. There is one
+entry; adding it needs no input.
+
+A German guide is in [`docs/de/anleitung.md`](docs/de/anleitung.md).
+
+## What "usual" means
+
+The usual level of a device is the median of its daily signal means over the
+last 60 days, without today. A device is "weaker than usual" when its last 24
+hours **and** its current value are at least 10 dB below that (or 3 times its
+own usual ups and downs, if that is more), and the signal is at -65 dBm or
+weaker. The rule has no setting: every device is compared with itself
+([ADR-0003](docs/adr/0003-compare-each-device-with-its-own-usual-level.md)).
+
+A device needs 7 days of history before it is judged; until then it is
+`learning`. While a device has a problem its usual level is frozen, so a long
+outage never becomes the new normal.
+
+## Which devices are watched
+
+Every device that has a signal sensor in dBm, on Wi-Fi (the device has a MAC
+connection) or Bluetooth. Phones (`mobile_app`) and Bermuda are left out, as
+they move or measure distance.
+
+Many integrations ship their signal sensor **disabled**. To watch such a
+device, open its page in Home Assistant, choose the disabled signal entity,
+open its settings and turn **Enabled** on. Wireless Baseline picks it up
+without a restart. Home Assistant keeps statistics only from the moment the
+sensor is enabled, so a newly enabled sensor learns for 7 days first.
+
+## Entities
+
+| Entity | What it is |
+|---|---|
+| `sensor.wireless_baseline_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `devices` with `name`, `area`, `entity`, `usual`, `current`); `watched` and `learning` count devices. The list is not written to the recorder. |
+| `event.wireless_baseline_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
+| `button.wireless_baseline_accept_all` | "This is normal now" for every open incident. |
+
+An incident that has been open for 14 days stays on the list (`ongoing`) but
+no longer counts.
+
+## Actions
+
+| Action | What it does |
+|---|---|
+| `wireless_baseline.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
+| `wireless_baseline.get_devices` | Returns every watched device with radio, usual level, spread, current value and status (`normal`, `weaker`, `gone`, `learning`). |
+
+## Options
+
+Settings → Devices & services → Wireless Baseline → **Configure**. Saving
+reloads the integration; open incidents stay.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `radios` | Radios to watch: Wi-Fi, Bluetooth. At least one. | both |
+| `excluded_devices` | Devices to leave out. | none |
+| `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone (1 to 1440). | 5 |
+| `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |
+
+## What to do with an incident
+
+1. Look at the devices in it. Several devices at once usually point to one
+   cause, such as an access point or a Bluetooth receiver.
+2. **Fix it**: move the device, restart the access point. The incident closes
+   by itself once the signal is back near usual for an hour (`closed`).
+3. **Accept it** if the new level is how it is now, for example after moving
+   a sensor: press **Accept all** or call `wireless_baseline.accept`. The
+   device then learns its level again for 7 days (`accepted`).
+
+## Dashboard
+
+[`examples/dashboard.yaml`](examples/dashboard.yaml) is a Markdown card (no
+custom cards) that lists open incidents with their devices, usual and
+current level.
 
 ## Limits
 
-- It only sees devices that have a signal sensor in Home Assistant. Some
-  integrations ship it disabled; enable it on the device page.
-- It observes. It does not reconnect or restart devices.
+- It only sees devices that have a signal sensor in Home Assistant, see above.
+- It observes. It does not reconnect or restart devices, and it talks to no
+  router or access point.
+- Only Wi-Fi and Bluetooth. Zigbee, Z-Wave and Thread are not watched.
 - A device needs 7 days of history before its signal is judged.
+- It does not report a slow decline over months: the usual level moves with it.
 
 ## AI-assisted development
 

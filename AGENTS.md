@@ -142,6 +142,12 @@ the other.
 screenshots use invented names ("Garden sensor", `wifi_drop_1`), never a real
 household's device or room names.
 
+### Language exception
+
+`docs/de/anleitung.md` is the German user guide and is written in German
+with Swiss spelling (ss, no ß). It must name the same entities, actions and
+options as the README (`tests/test_docs.py`). Everything else stays English.
+
 ### Repo structure (target)
 
 ```
