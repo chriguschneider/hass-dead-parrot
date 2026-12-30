@@ -14,10 +14,11 @@ PLATFORMS: list[Platform] = []
 async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) -> bool:
     """Set up Wireless Baseline from a config entry."""
     coordinator = IntegrationCoordinator(hass, entry)
-    # An upstream service that does not answer at startup is a temporary
-    # problem: this raises ConfigEntryNotReady and HA retries with back-off.
+    # A recorder that cannot answer at startup is a temporary problem: this
+    # raises ConfigEntryNotReady and HA retries with back-off.
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = IntegrationData(coordinator=coordinator)
+    coordinator.async_start_listening()
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

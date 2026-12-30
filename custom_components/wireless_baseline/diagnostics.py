@@ -7,7 +7,7 @@ secret and everything that locates the user is redacted. Add new keys to
 
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
+from collections import Counter
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -44,11 +44,29 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data.coordinator
-    data = coordinator.data
-    # async_redact_data only walks dicts and lists; a dataclass would slip
-    # through unredacted.
-    if is_dataclass(data) and not isinstance(data, type):
-        data = asdict(data)
+    checks = list((coordinator.data or {}).values())
+    # Counts and numbers only: no device, area or entity name and no id that
+    # leads to one (ADR-0002).
+    counts = Counter((c.radio, c.result.status) for c in checks)
+    by_radio: dict[str, dict[str, int]] = {}
+    for (radio, status), count in sorted(counts.items()):
+        by_radio.setdefault(radio, {})[status] = count
+    devices = sorted(
+        (
+            {
+                "radio": c.radio,
+                "status": c.result.status,
+                "current": c.current,
+                "mean_24h": _round(c.mean_24h),
+                "usual": _round(c.result.usual),
+                "spread": _round(c.result.spread),
+                "distance": _round(c.result.distance),
+                "limit": _round(c.result.limit),
+            }
+            for c in checks
+        ),
+        key=lambda d: (d["radio"], d["status"], d["usual"] or 0.0),
+    )
     return async_redact_data(
         {
             "version": VERSION,
@@ -66,8 +84,13 @@ async def async_get_config_entry_diagnostics(
                     else None
                 ),
                 "update_interval": str(coordinator.update_interval),
-                "data": data,
             },
+            "devices_by_radio": by_radio,
+            "devices": devices,
         },
         TO_REDACT,
     )
+
+
+def _round(value: float | None) -> float | None:
+    return None if value is None else round(value, 1)

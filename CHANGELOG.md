@@ -9,6 +9,19 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Finds every Wi-Fi and Bluetooth device with a signal sensor in dBm and
+  compares it with its own usual level from Home Assistant's long-term
+  statistics, every five minutes. New, renamed, enabled or disabled sensors
+  are picked up without a restart.
+- Diagnostics show how many devices per radio are normal, weaker or still
+  learning, with their numbers but without any name.
+
+### Removed
+
+- The "Update interval" option: the check always runs every five minutes.
+
 ## [v0.0.1] — 2026-12-30
 
 ### Added
