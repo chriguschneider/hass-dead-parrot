@@ -71,7 +71,7 @@ schwächer sein als beim besten
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.wireless_baseline_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `devices` mit `name`, `area`, `entity`, `usual`, `current`); `watched` und `learning` zählen Geräte. Die Liste wird nicht in der Datenbank gespeichert. |
+| `sensor.wireless_baseline_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.wireless_baseline_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.wireless_baseline_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 
@@ -83,7 +83,7 @@ nicht mehr.
 | Aktion | Was sie tut |
 |---|---|
 | `wireless_baseline.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
-| `wireless_baseline.get_devices` | Gibt jedes überwachte Gerät zurück, mit Funkart, üblichem Wert, Streuung, aktuellem Wert und Status (`normal`, `weaker`, `gone`, `learning`). |
+| `wireless_baseline.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, Funkart, üblichem Wert, Streuung, aktuellem Wert und Status (`normal`, `better`, `weaker`, `gone`, `learning`). |
 
 ## Optionen
 

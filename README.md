@@ -118,7 +118,7 @@ the last message first, which can be 20 to 50 dB weaker than the best one
 
 | Entity | What it is |
 |---|---|
-| `sensor.wireless_baseline_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `devices` with `name`, `area`, `entity`, `usual`, `current`); `watched` and `learning` count devices. The list is not written to the recorder. |
+| `sensor.wireless_baseline_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
 | `event.wireless_baseline_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
 | `button.wireless_baseline_accept_all` | "This is normal now" for every open incident. |
 
@@ -130,7 +130,7 @@ no longer counts.
 | Action | What it does |
 |---|---|
 | `wireless_baseline.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
-| `wireless_baseline.get_devices` | Returns every watched device with radio, usual level, spread, current value and status (`normal`, `weaker`, `gone`, `learning`). |
+| `wireless_baseline.get_devices` | Returns every watched device with `device_id`, radio, usual level, spread, current value and status (`normal`, `better`, `weaker`, `gone`, `learning`). |
 
 ## Options
 
