@@ -342,11 +342,15 @@ class DeviceWatcher:
     def _async_tick(self, now: datetime) -> None:
         records = self._records
         before = self.integrations
+        # Devices of an integration that loads again are judged once more too.
+        not_loaded_before = set(self._not_loaded)
         self._update_integrations(dt_util.utcnow())
         parents = self.parents
         self._update_parents()
         not_loaded = {
-            d.id for d in self.devices.values() if d.config_entry_id in self._not_loaded
+            d.id
+            for d in self.devices.values()
+            if d.config_entry_id in self._not_loaded.keys() | not_loaded_before
         }
         changed = self._judge(
             records.offline_since.keys()
@@ -384,7 +388,14 @@ class DeviceWatcher:
         """The checks of one checked device."""
         results = {OFFLINE: self._offline(device, now)}
         since = self._not_loaded.get(device.config_entry_id)
-        if since is not None and now - since >= INTEGRATION_AFTER:
+        entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
+        if (
+            since is not None
+            and now - since >= INTEGRATION_AFTER
+            # Between two ticks the entry may have loaded again.
+            and entry is not None
+            and entry.state in NOT_LOADED
+        ):
             # Its devices say nothing now; no device is named after it (#46).
             results[OFFLINE] = CheckResult(Answer.UNKNOWN, reason=INTEGRATION)
         if device.network_state is not None:
