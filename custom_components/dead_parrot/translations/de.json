@@ -63,6 +63,15 @@
       }
     },
     "sensor": {
+      "health": {
+        "name": "Zustand",
+        "state": {
+          "ok": "In Ordnung",
+          "info": "Info",
+          "daily": "Morgen",
+          "critical": "Kritisch"
+        }
+      },
       "incidents": {
         "name": "Vorfälle"
       }

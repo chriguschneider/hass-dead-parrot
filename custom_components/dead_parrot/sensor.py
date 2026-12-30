@@ -1,12 +1,19 @@
-"""`sensor.dead_parrot_incidents`: open incidents that are warnings."""
+"""Sensors: open incidents, the health of every watched device and the house."""
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
-from homeassistant.core import HomeAssistant
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -19,8 +26,20 @@ from .entity import (
     group,
     incident_attributes,
 )
+from .levels import (
+    STATES,
+    Answer,
+    CheckResult,
+    Level,
+    device_level,
+    house_counts,
+    house_level,
+)
 
 PARALLEL_UPDATES = 0
+
+HEALTH = "health"
+_HEALTH_SUFFIX = f"_{HEALTH}"
 
 
 async def async_setup_entry(
@@ -28,8 +47,42 @@ async def async_setup_entry(
     entry: IntegrationConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Add the incidents sensor."""
-    async_add_entities([IncidentsSensor(entry)])
+    """Add the incidents and house sensors, and one health sensor per device.
+
+    Devices that start to be watched get theirs on the next check; a device
+    that is no longer watched loses it from the registry.
+    """
+    coordinator = entry.runtime_data.coordinator
+    async_add_entities([IncidentsSensor(entry), HouseHealthSensor(entry)])
+    house_unique_id = f"{entry.entry_id}{_HEALTH_SUFFIX}"
+    added: set[str] = set()
+
+    @callback
+    def _sync() -> None:
+        watched = coordinator.health.keys()
+        ent_reg = er.async_get(hass)
+        for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+            device_id = entity.unique_id.removesuffix(_HEALTH_SUFFIX)
+            if (
+                entity.domain == "sensor"
+                and entity.unique_id.endswith(_HEALTH_SUFFIX)
+                and entity.unique_id != house_unique_id
+                and device_id not in watched
+            ):
+                ent_reg.async_remove(entity.entity_id)
+        added.intersection_update(watched)
+
+        dev_reg = dr.async_get(hass)
+        new = []
+        for device_id in sorted(watched - added):
+            if (device := dev_reg.async_get(device_id)) is not None:
+                new.append(HealthSensor(coordinator, device))
+                added.add(device_id)
+        if new:
+            async_add_entities(new)
+
+    _sync()
+    entry.async_on_unload(coordinator.async_add_listener(_sync))
 
 
 class IncidentsSensor(
@@ -69,3 +122,107 @@ class IncidentsSensor(
             "normal": groups[incidents.NORMAL],
             "learning": groups[incidents.LEARNING],
         }
+
+
+class _HealthBase(CoordinatorEntity[IntegrationCoordinator], SensorEntity):
+    """An enum of `ok`, `info`, `daily`, `critical`; None is unknown (ADR-0008).
+
+    Writes a state only when the state or an attribute changed.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(STATES)
+    _attr_translation_key = HEALTH
+    _written: tuple[Any, ...] | None = None
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (self.available, self.native_value, self.extra_state_attributes)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # The platform writes the first state right after this.
+        self._written = self._snapshot()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        snapshot = self._snapshot()
+        if snapshot == self._written:
+            return
+        self._written = snapshot
+        self.async_write_ha_state()
+
+
+def _state(level: Level | Answer) -> str | None:
+    return None if level is Answer.UNKNOWN else level.value
+
+
+def _check_attributes(result: CheckResult) -> dict[str, Any]:
+    return {
+        "answer": result.answer.value,
+        "level": None if result.level is None else result.level.value,
+        "reason": result.reason,
+        "value": result.value,
+        "since": None if result.since is None else result.since.isoformat(),
+    }
+
+
+class HealthSensor(_HealthBase):
+    """Health of one watched device, on that device (ADR-0008, section 6).
+
+    `device_entry` instead of `device_info`: the entity sits on the device of
+    the other integration without adding this config entry to it.
+    """
+
+    _attr_has_entity_name = True
+    # The checks change with every value and are only useful as they are now.
+    _unrecorded_attributes = frozenset({"checks"})
+
+    def __init__(
+        self, coordinator: IntegrationCoordinator, device: dr.DeviceEntry
+    ) -> None:
+        super().__init__(coordinator)
+        self.device_entry = device
+        self._device_id = device.id
+        self._attr_unique_id = f"{device.id}{_HEALTH_SUFFIX}"
+
+    def _results(self) -> Mapping[str, CheckResult]:
+        return self.coordinator.health.get(self._device_id, {})
+
+    @property
+    def native_value(self) -> str | None:
+        return _state(device_level(self._results().values()))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "checks": {
+                name: _check_attributes(result)
+                for name, result in sorted(self._results().items())
+            }
+        }
+
+
+class HouseHealthSensor(DeadParrotEntity, _HealthBase):
+    """The highest level of all devices, with the devices per state."""
+
+    def __init__(self, entry: IntegrationConfigEntry) -> None:
+        _HealthBase.__init__(self, entry.runtime_data.coordinator)
+        DeadParrotEntity.__init__(self, entry, HEALTH)
+
+    def _levels(self) -> list[Level | Answer]:
+        return [
+            device_level(results.values())
+            for results in self.coordinator.health.values()
+        ]
+
+    @property
+    def native_value(self) -> str | None:
+        return _state(house_level(self._levels()))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return house_counts(self._levels())
