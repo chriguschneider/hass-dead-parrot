@@ -1,14 +1,18 @@
-"""The Wireless Baseline integration."""
+"""The Wireless Baseline integration, with its own dashboard card."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import DOMAIN, VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, IntegrationData
 from .services import async_setup_services
 from .sources import async_clear_measured
@@ -17,6 +21,13 @@ from .store import IncidentStore
 PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.EVENT, Platform.SENSOR]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+CARD_FILENAME = "wireless-baseline-card.js"
+CARD_URL_BASE = f"/{DOMAIN}/frontend"
+# The file is read from disk on every request; ?v= makes browsers fetch it
+# again after an update instead of running a cached old card.
+CARD_URL = f"{CARD_URL_BASE}/{CARD_FILENAME}?v={VERSION}"
+_STATIC_PATH_REGISTERED = f"{DOMAIN}_card_static_path"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -27,6 +38,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) -> bool:
     """Set up Wireless Baseline from a config entry."""
+    # Before the first refresh: while the recorder cannot answer the card still
+    # loads and says so instead of "custom element doesn't exist".
+    # async_on_unload also runs when setup is retried.
+    await _async_register_card(hass)
+    entry.async_on_unload(lambda: remove_extra_js_url(hass, CARD_URL))
+
     coordinator = IntegrationCoordinator(hass, entry)
     await coordinator.async_load_store()
     # A recorder that cannot answer at startup is a temporary problem: this
@@ -61,6 +78,27 @@ async def async_remove_entry(
     """Delete the stored incidents and measured statistics on removal."""
     await IncidentStore(hass).async_remove()
     await async_clear_measured(hass)
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve frontend/ and load the card on every dashboard.
+
+    HA cannot unregister a static path and registering one twice raises, so
+    the path is added once per HA run. The module URL is added on every setup
+    and removed on every unload, so a reload neither loses nor doubles it.
+    """
+    if not hass.data.get(_STATIC_PATH_REGISTERED):
+        await hass.http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    CARD_URL_BASE,
+                    str(Path(__file__).parent / "frontend"),
+                    cache_headers=False,
+                )
+            ]
+        )
+        hass.data[_STATIC_PATH_REGISTERED] = True
+    add_extra_js_url(hass, CARD_URL)
 
 
 async def _async_update_listener(

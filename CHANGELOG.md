@@ -11,6 +11,14 @@ release notes.
 
 ### Added
 
+- **A card of its own.** `custom:wireless-baseline-card` is one line as long as
+  nothing is unusual. Opened, it lists what is gone, weaker or better than
+  usual, with the largest change first; everything else is just a number. One
+  tap shows the exact levels and says "this is normal now". English and
+  German, in the card picker, nothing to add as a resource. Requires restart.
+- Devices that connect clearly **better** than usual for a day are listed too,
+  on the card, in the attribute `better` and by `get_devices`. They are no
+  incident and send no event. Requires restart.
 - A guide in English (README) and German (`docs/de/anleitung.md`): what
   "usual" means, how to enable disabled signal sensors, entities, actions,
   options and what to do with an incident, plus `examples/dashboard.yaml`, a

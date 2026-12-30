@@ -4,7 +4,7 @@
   "after_dependencies": ["bluetooth"],
   "codeowners": ["@chriguschneider"],
   "config_flow": true,
-  "dependencies": ["recorder"],
+  "dependencies": ["frontend", "http", "recorder"],
   "documentation": "https://github.com/chriguschneider/hass-wireless-baseline",
   "integration_type": "service",
   "iot_class": "calculated",

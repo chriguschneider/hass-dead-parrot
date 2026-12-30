@@ -48,3 +48,20 @@ and read again, so they stay.
   Its open problem ends like that of a vanished device: the incident closes
   (`closed`) only when no other device is left in it.
 - There is no option for the "weaker than usual" rule (ADR-0003).
+
+## Amendment 2026-12-30: what the card needs (ADR-0007)
+
+ADR-0007 replaces "No card in v0.1". Only additions, no name changes:
+
+- Each entry of `incidents` gets `shared` (true for a shared incident,
+  ADR-0004).
+- Each of its `devices` gets `device_id` (device registry id), `kind`
+  (`weaker` or `gone`), `since` (when the problem of this device began) and
+  `recovered` (true once it has ended while the incident is still open). The
+  event carries the same.
+- The sensor gets `better`, a list with `device_id`, `name`, `area`, `entity`,
+  `usual`, `current` and `since` (a date), largest improvement first, not
+  recorded; and `normal`, the number of devices with neither a problem nor an
+  improvement that are not learning. `learning` leaves out devices with an open
+  problem, so `watched` is the sum of all groups.
+- `get_devices` returns `device_id` as well, and `better` as a status.

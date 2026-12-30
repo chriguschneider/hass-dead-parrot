@@ -112,6 +112,13 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 
 ## Dashboard
 
+Die Integration bringt eine eigene Karte mit, **Wireless Baseline**. Sie steht
+in der Kartenauswahl; eine Ressource muss man nicht eintragen.
+
+```yaml
+type: custom:wireless-baseline-card
+```
+
 [`examples/dashboard.yaml`](../../examples/dashboard.yaml) ist eine
 Markdown-Karte (keine eigenen Karten nötig), die offene Vorfälle mit ihren
 Geräten, dem üblichen und dem aktuellen Wert auflistet.

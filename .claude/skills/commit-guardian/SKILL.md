@@ -43,9 +43,10 @@ triggers when a commit is *imminent*.
 
 From AGENTS.md:
 
-- **Kept in sync** — `manifest.json` `version` and `const.py` `VERSION` must match. Flag a diff that changes one without the other.
+- **Kept in sync** — `manifest.json` `version`, `const.py` `VERSION`, `CARD_VERSION` in `custom_components/wireless_baseline/frontend/wireless-baseline-card.js` and `package.json` `version` must match. Flag a diff that changes one without the others.
 - **Changelog** — a user-visible change adds an entry under
-  `## [Unreleased]`.
+  `## [Unreleased]` that ends with *frontend only (browser reload)* or
+  *requires restart*.
 - **English only** in code, comments, commit messages.
 - **Commit trailer** — an AI-authored commit carries an honest
   `Co-Authored-By:` trailer.
