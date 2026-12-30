@@ -20,7 +20,7 @@ from homeassistant.config_entries import (
     ConfigEntryState,
 )
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import Event, HomeAssistant, State, callback
+from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
@@ -105,7 +105,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # Unavailable time counts only from these moments on (ADR-0003). Home
         # Assistant keeps no start time: when it is already running, it
         # started before this entry and long enough ago.
-        self._count_from = _LONG_AGO if hass.is_running else _NOT_YET
+        self._count_from = (
+            _LONG_AGO if hass.state is CoreState.running else _NOT_YET
+        )
         self._loaded_at: dict[str, datetime] = {}
 
     async def async_load_store(self) -> None:
@@ -181,6 +183,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if not restart:
             return
         self.accepted |= restart
+        # An accepted gone device is gone again only after it was back.
+        self._seen -= restart.keys()
         self._store.async_delay_save(self.incidents, self.accepted)
         self._send(steps)
         # The accepted devices are `learning` now; open cards must see that.

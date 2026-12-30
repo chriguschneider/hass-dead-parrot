@@ -35,7 +35,13 @@ class IncidentStore:
         """The stored state; anything unreadable gives an empty one."""
         try:
             data = await self._store.async_load()
-        except (HomeAssistantError, NotImplementedError, KeyError, TypeError) as err:
+        except (
+            HomeAssistantError,
+            NotImplementedError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as err:
             # A JSON syntax error is handled by Store itself (it keeps the file
             # aside and returns None); this is for anything else.
             _LOGGER.warning("Stored incidents are unreadable, starting empty: %s", err)

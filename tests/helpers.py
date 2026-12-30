@@ -6,6 +6,7 @@ from datetime import datetime
 
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import async_import_statistics
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -56,6 +57,17 @@ def add_signal_sensor(
         capabilities=None if state_class is None else {"state_class": state_class},
         disabled_by=disabled_by,
     )
+
+
+def mark_loaded(
+    hass: HomeAssistant,
+    sensor: er.RegistryEntry,
+    state: ConfigEntryState = ConfigEntryState.LOADED,
+) -> None:
+    """Set the state of the integration the sensor comes from."""
+    source = hass.config_entries.async_get_entry(sensor.config_entry_id)
+    assert isinstance(source, MockConfigEntry)
+    source.mock_state(hass, state)
 
 
 def import_means(
