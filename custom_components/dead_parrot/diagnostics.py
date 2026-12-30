@@ -24,7 +24,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
-from .levels import house_counts, house_entry
+from .levels import count_unset, house_counts, house_entry
 
 TO_REDACT = {
     CONF_API_KEY,
@@ -99,6 +99,7 @@ async def async_get_config_entry_diagnostics(
             "affected": entries.count(None),
             "integrations_not_loaded": len(coordinator.devices.integrations),
             "new": sum(d in coordinator.devices.new for d in coordinator.health),
+            "unset": count_unset(coordinator.health.values()),
         },
         TO_REDACT,
     )

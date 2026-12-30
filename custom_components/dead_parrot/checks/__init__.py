@@ -6,6 +6,9 @@ what the coordinator knows into a `levels.CheckResult`.
 
 from __future__ import annotations
 
+BATTERY = "battery"
 DROPOUTS = "dropouts"
+# One result per fault sensor: `fault:<translation key or device class>`.
+FAULT = "fault"
 OFFLINE = "offline"
 SIGNAL = "signal"

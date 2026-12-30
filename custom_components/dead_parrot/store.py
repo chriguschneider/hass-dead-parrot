@@ -18,7 +18,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
 from . import incidents
+from .checks import battery
 from .const import DOMAIN
+from .levels import Answer, CheckResult, Level
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,7 +89,10 @@ class DeviceRecords:
     `dropouts` are the moments of the last 3 hours and `dropouts_since` the
     start of a running `dropouts` problem; `access_point` the registry id of
     the access point last named by the device's network client, which loses
-    the name while it is offline (#46). `first_run` is True when nothing was
+    the name while it is offline (#46). `battery` is the last `battery` result
+    that had a value, so a device that died with a low battery keeps it over a
+    restart; `fault_since` the start of the problem state of each fault
+    sensor, by entity registry id (#48). `first_run` is True when nothing was
     stored yet.
     """
 
@@ -97,6 +102,8 @@ class DeviceRecords:
     dropouts: dict[str, list[datetime]] = field(default_factory=dict)
     dropouts_since: dict[str, datetime] = field(default_factory=dict)
     access_point: dict[str, str] = field(default_factory=dict)
+    battery: dict[str, CheckResult] = field(default_factory=dict)
+    fault_since: dict[str, dict[str, datetime]] = field(default_factory=dict)
     first_run: bool = False
 
     def to_json(self) -> dict[str, Any]:
@@ -113,6 +120,16 @@ class DeviceRecords:
                 record["dropouts_since"] = since.isoformat()
             if (access_point := self.access_point.get(device_id)) is not None:
                 record["access_point"] = access_point
+            if (battery := self.battery.get(device_id)) is not None:
+                record["battery"] = {
+                    "level": None if battery.level is None else battery.level.value,
+                    "value": battery.value,
+                }
+            if faults := self.fault_since.get(device_id):
+                record["fault_since"] = {
+                    registry_id: since.isoformat()
+                    for registry_id, since in sorted(faults.items())
+                }
             devices[device_id] = record
         return {"devices": devices}
 
@@ -157,6 +174,17 @@ class DeviceStore:
                 records.dropouts_since[device_id] = since
             if isinstance(access_point := record.get("access_point"), str):
                 records.access_point[device_id] = access_point
+            if (battery := _battery(record.get("battery"))) is not None:
+                records.battery[device_id] = battery
+            faults = record.get("fault_since")
+            if isinstance(faults, dict) and (
+                kept := {
+                    str(registry_id): since
+                    for registry_id, value in faults.items()
+                    if (since := _moment(value)) is not None
+                }
+            ):
+                records.fault_since[device_id] = kept
         return records
 
     @callback
@@ -185,6 +213,24 @@ def _moment(value: Any) -> datetime | None:
         _LOGGER.warning("Dropping an unreadable moment")
         return None
     return moment
+
+
+def _battery(value: Any) -> CheckResult | None:
+    """The last `battery` result as stored; None when unreadable."""
+    if not isinstance(value, dict):
+        return None
+    number = value.get("value")
+    if number is not None and (
+        isinstance(number, bool) or not isinstance(number, int | float)
+    ):
+        return None
+    try:
+        level = None if value.get("level") is None else Level(value["level"])
+    except ValueError:
+        return None
+    if level is None:
+        return CheckResult(Answer.OK, value=number)
+    return CheckResult(Answer.PROBLEM, level, battery.LOW, number)
 
 
 def _to_json(state: incidents.State, accepted: dict[str, datetime]) -> dict[str, Any]:

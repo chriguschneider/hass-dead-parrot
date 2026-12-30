@@ -33,6 +33,7 @@ from .levels import (
     Answer,
     CheckResult,
     Level,
+    count_unset,
     device_level,
     house_counts,
     house_entry,
@@ -190,6 +191,9 @@ def _check_attributes(result: CheckResult) -> dict[str, Any]:
     # Only on a problem explained by what the device hangs on (#46).
     if result.cause is not None:
         attributes["cause"] = result.cause
+    # Only on a check of one sensor, such as `fault:<key>` (#48).
+    if result.entity is not None:
+        attributes["entity"] = result.entity
     return attributes
 
 
@@ -233,8 +237,8 @@ class HealthSensor(_HealthBase):
 
 class HouseHealthSensor(DeadParrotEntity, _HealthBase):
     """The highest level of all devices, with the devices per state, those
-    only affected by a cause, the integrations that are not loaded and the
-    number of new devices."""
+    only affected by a cause, the integrations that are not loaded, the
+    number of new devices and of fault sensors without a default."""
 
     _signal = SIGNAL_HEALTH
 
@@ -269,4 +273,5 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
                 for domain, since in self.coordinator.devices.integrations
             ],
             "new": sum(d in new for d in self.coordinator.health),
+            "unset": count_unset(self.coordinator.health.values()),
         }

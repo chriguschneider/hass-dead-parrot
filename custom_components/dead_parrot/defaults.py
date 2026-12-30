@@ -1,9 +1,11 @@
-"""Waiting time and level of `offline` by kind of device (ADR-0008, #44).
+"""Defaults by kind of device and sensor (ADR-0008, #44, #48).
 
 Pure Python on purpose: nothing here imports Home Assistant. A default is
-chosen by integration, entity domain or translation key, never by an entity id
-or a name (ADR-0008). The table and its numbers were set by the owner in #44;
-the measurements behind them are in docs/upstream.md, "Devices".
+chosen by integration, entity domain, device class or translation key, never
+by an entity id or a name (ADR-0008). The `offline` table and its numbers were
+set by the owner in #44, the fault table and the batteries not to change in
+#48; the measurements behind them are in docs/upstream.md, "Devices" and
+"Faults".
 """
 
 from __future__ import annotations
@@ -88,3 +90,188 @@ def offline_default(kind: Kind) -> Default | None:
         if matches(kind):
             return default
     return OTHER
+
+
+# They charge themselves or are the house's storage: no battery to change
+# (#48).
+NO_BATTERY_TO_CHANGE = frozenset(
+    {
+        "aiper",
+        "dreame_vacuum",
+        "familylink",
+        "huawei_solar",
+        "husqvarna_automower",
+        "mobile_app",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Entity:
+    """What a fault default may look at: never an entity id or a name.
+
+    `integration` is the platform of the entity, `device_class` the one the
+    user chose or else the integration's.
+    """
+
+    integration: str
+    domain: str
+    device_class: str | None = None
+    translation_key: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Fault:
+    """Level and holding time of a fault sensor; `level` None is no default.
+
+    The sensor has a problem in one of the `problem` states or, with `fine`,
+    in any state but those. `urgent` is for the messages of a later step.
+    """
+
+    level: Level | None
+    after: timedelta = timedelta(0)
+    urgent: bool = False
+    problem: frozenset[str] = frozenset({"on"})
+    fine: frozenset[str] | None = None
+
+    def is_problem(self, state: str) -> bool:
+        if self.fine is not None:
+            return state not in self.fine
+        return state in self.problem
+
+
+BINARY_SENSOR = "binary_sensor"
+# Binary sensors with these device classes are fault sensors (#48).
+URGENT_CLASSES = frozenset({"smoke", "gas", "carbon_monoxide"})
+FAULT_CLASSES = URGENT_CLASSES | {"heat", "problem", "safety", "moisture"}
+
+# A fault sensor without a default: listed as open work, no level (ADR-0008).
+UNSET = Fault(None)
+
+_AT_ONCE = timedelta(0)
+_HOUR = timedelta(hours=1)
+# Measured over 10 days (#48): a tumble dryer had a problem for 43 seconds,
+# vacuums report `washboard_level` for seconds on every return to the dock.
+_FIVE_MINUTES = timedelta(minutes=5)
+
+_SHELLY_URGENT = ("overheating", "overpowering")
+_SHELLY_CRITICAL = ("overcurrent", "overvoltage")
+_PROBLEM_AFTER_FIVE_MINUTES = frozenset(
+    {
+        "aquaforte_dm_vario_local",
+        "bora_dryer",
+        "miele",
+        "rpi_power",
+        "solar_twin",
+        "unifiprotect",
+        "vzug",
+    }
+)
+
+
+def _with_channel(*keys: str) -> tuple[str, ...]:
+    """The keys, each also with the `_with_channel_name` Shelly adds."""
+    return (*keys, *(f"{key}_with_channel_name" for key in keys))
+
+
+def _binary(e: Entity, integration: str, *keys: str) -> bool:
+    return (
+        e.domain == BINARY_SENSOR
+        and e.integration == integration
+        and e.translation_key in keys
+    )
+
+
+def _of_class(e: Entity, *classes: str) -> bool:
+    return e.domain == BINARY_SENSOR and e.device_class in classes
+
+
+def _sensor(e: Entity, integration: str, *keys: str) -> bool:
+    return (
+        e.domain == "sensor"
+        and e.integration == integration
+        and e.translation_key in keys
+    )
+
+
+# First match wins; None means the sensor is not watched. The rows were set by
+# the owner in #48 (docs/upstream.md, "Faults").
+FAULT_RULES: tuple[tuple[Callable[[Entity], bool], Fault | None], ...] = (
+    (
+        lambda e: _of_class(e, *URGENT_CLASSES),
+        Fault(Level.CRITICAL, _AT_ONCE, urgent=True),
+    ),
+    (lambda e: _of_class(e, "heat"), Fault(Level.CRITICAL, _AT_ONCE)),
+    (
+        lambda e: _binary(
+            e, "unifiprotect", "smoke_alarm_detected", "co_alarm_detected"
+        ),
+        Fault(Level.CRITICAL, _AT_ONCE, urgent=True),
+    ),
+    (
+        lambda e: _binary(e, "shelly", *_with_channel(*_SHELLY_URGENT)),
+        Fault(Level.CRITICAL, _AT_ONCE, urgent=True),
+    ),
+    (
+        lambda e: _binary(e, "shelly", *_with_channel(*_SHELLY_CRITICAL)),
+        Fault(Level.CRITICAL, _AT_ONCE),
+    ),
+    (lambda e: _binary(e, "shelly", "restart_required"), Fault(Level.INFO, _HOUR)),
+    # Measured over 10 days (#48): a lock reported `jammed` for less than 2
+    # seconds four times while locking, and once for almost 8 hours.
+    (
+        lambda e: e.domain == "lock",
+        Fault(Level.CRITICAL, timedelta(minutes=1), problem=frozenset({"jammed"})),
+    ),
+    (
+        lambda e: _binary(
+            e,
+            "synology_dsm",
+            "disk_exceed_bad_sector_thr",
+            "disk_below_remain_life_thr",
+        ),
+        Fault(Level.CRITICAL, _FIVE_MINUTES),
+    ),
+    # Advice on settings, not a defect.
+    (lambda e: _binary(e, "synology_dsm", "status"), Fault(Level.INFO, _HOUR)),
+    (
+        lambda e: e.integration == "brother" and _of_class(e, *FAULT_CLASSES),
+        Fault(Level.INFO, _HOUR),
+    ),
+    # Also says that a programme has finished.
+    (lambda e: _binary(e, "miele", "notification_active"), None),
+    (
+        lambda e: (
+            e.integration in _PROBLEM_AFTER_FIVE_MINUTES and _of_class(e, "problem")
+        ),
+        Fault(Level.DAILY, _FIVE_MINUTES),
+    ),
+    (
+        lambda e: _sensor(e, "dreame_vacuum", "error"),
+        Fault(Level.DAILY, _FIVE_MINUTES, fine=frozenset({"no_error"})),
+    ),
+    (
+        lambda e: _sensor(e, "husqvarna_automower", "error"),
+        Fault(
+            Level.DAILY, _FIVE_MINUTES, fine=frozenset({"no_error", "wait_updating"})
+        ),
+    ),
+    (
+        lambda e: _sensor(e, "huawei_solar", "alarm", "alarms"),
+        Fault(Level.DAILY, _FIVE_MINUTES, fine=frozenset({"None"})),
+    ),
+    # A leak, or just rain.
+    (lambda e: _of_class(e, "moisture"), UNSET),
+    (lambda e: _of_class(e, "problem", "safety"), UNSET),
+)
+
+
+def fault_default(entity: Entity) -> Fault | None:
+    """The default of a fault sensor, `UNSET` without one.
+
+    None when the entity is no fault sensor, or one that is not watched.
+    """
+    for matches, default in FAULT_RULES:
+        if matches(entity):
+            return default
+    return None
