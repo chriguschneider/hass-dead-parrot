@@ -26,6 +26,19 @@ release notes.
   sensor and counted in `sensor.dead_parrot_health` until you confirm it
   with the new action `dead_parrot.confirm`; everything present when you
   update counts as known. Requires restart.
+- **Access points that keep dropping out.** UniFi network equipment that goes
+  offline 5 times within an hour is `critical`, even when each dropout lasts
+  only a minute; it ends after 3 hours without one, and a restart does not lose
+  it. Requires restart.
+- **Explained by what a device hangs on.** When a bridge or the access point a
+  client was last connected to has a problem, the devices that went offline or
+  weaker with it say so (`cause`) and drop to `info`; the house sensor counts
+  them as `affected` instead of under a level. An integration that does not
+  load for 15 minutes is listed in `integrations` on
+  `sensor.dead_parrot_health`, which is then at least `daily`. A single
+  wireless device that is gone now waits for the waiting time of its kind like
+  every other device; many that vanish together are still `daily` at once.
+  Requires restart.
 
 - **Health on every device.** Each watched device gets a sensor *Health* on
   its own device page: `ok`, `info`, `daily`, `critical`, or unknown while
