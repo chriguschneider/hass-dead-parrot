@@ -163,6 +163,26 @@ picker; there is no resource to add.
 type: custom:wireless-baseline-card
 ```
 
+| Key | Meaning | Default |
+|---|---|---|
+| `entity` | The incidents sensor. | `sensor.wireless_baseline_incidents` |
+| `expanded` | Start open. | `false` |
+
+Closed, the card is one line: "Wireless as usual", or what is wrong and for
+how many devices. Red means a device is gone, orange that one is weaker.
+Tap it to see the devices, grouped by how their connection changed:
+
+- **Gone**: no signal any more.
+- **Weaker**: clearly weaker than usual.
+- **Better**: clearly better than usual. This is news, not a problem.
+- **For a long time**: problems open for 14 days (`ongoing`), folded away.
+
+The largest change comes first. The bars show the usual level on the left and
+the current one on the right. Several devices that went bad together are one
+entry with a hint on the likely cause. Tap a device for its exact levels,
+**This is normal now** and **Open device**. The last line counts the devices
+that are as usual or still learning; tap it to list them.
+
 [`examples/dashboard.yaml`](examples/dashboard.yaml) is a Markdown card (no
 custom cards) that lists open incidents with their devices, usual and
 current level.
