@@ -502,9 +502,12 @@ export class WirelessBaselineCard extends Base {
     const text = el('span', 'text');
     text.append(el('div', 'title', head.title));
     if (head.secondary) text.append(el('div', 'secondary', head.secondary));
-    const chevron = icon(this._expanded ? 'up' : 'down');
-    chevron.classList.add('chevron');
-    headButton.append(badge, text, chevron);
+    headButton.append(badge, text);
+    if (summary) {
+      const chevron = icon(this._expanded ? 'up' : 'down');
+      chevron.classList.add('chevron');
+      headButton.append(chevron);
+    }
     card.append(headButton);
 
     if (this._expanded && summary) card.append(this._body(summary, ctx));
@@ -536,8 +539,8 @@ export class WirelessBaselineCard extends Base {
       const label = el('span', 'text');
       label.append(el('span', 'name', `${t.group[name]} · `), el('span', 'count', String(groupCount(entries))));
       groupHead.append(el('span', 'dot'), label);
-      if (collapsible && !open) {
-        const more = icon('right');
+      if (collapsible) {
+        const more = icon(open ? 'up' : 'right');
         more.classList.add('chevron');
         groupHead.append(more);
       }
@@ -607,7 +610,9 @@ export class WirelessBaselineCard extends Base {
     text.append(el('div', 'name', t.sharedEntry(entry.devices.length, incident.radio)));
     const meta = [formatSince(incident.since, ctx), t.check[incident.radio]].filter(Boolean).join(' · ');
     if (meta) text.append(el('div', 'secondary', meta));
-    button.append(text);
+    const more = icon(open ? 'up' : 'right');
+    more.classList.add('chevron');
+    button.append(text, more);
     wrap.append(button);
 
     if (open) {
