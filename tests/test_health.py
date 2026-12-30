@@ -123,36 +123,51 @@ async def test_health_sits_on_the_existing_device(
     assert house.attributes["unknown"] == 0
 
 
-async def test_gone_is_daily_and_counted_in_the_house(
+async def test_single_gone_waits_and_five_together_are_daily(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:
+    """`gone_after` belongs to the incidents only (#46)."""
     freezer.move_to(T0)
-    gone = _sensor(hass, "wifi_drop_1")
+    single = _sensor(hass, "wifi_drop_1")
     fine = _sensor(hass, "wifi_fine_1")
     await _setup(hass, config_entry)
-    hass.states.async_set(gone.entity_id, STATE_UNAVAILABLE)
-    await _check_at(hass, config_entry, freezer, 6)
+    hass.states.async_set(single.entity_id, STATE_UNAVAILABLE)
+    await _check_at(hass, config_entry, freezer, 10)
 
-    state = hass.states.get(_health_id(hass, gone))
-    assert state.state == "daily"
+    # Away for 10 minutes: the waiting time of `defaults.py` decides alone.
+    state = hass.states.get(_health_id(hass, single))
+    assert state.state == "ok"
     checks = state.attributes["checks"]
-    assert checks["offline"]["reason"] == "gone"
-    assert checks["offline"]["level"] == "daily"
-    assert datetime.fromisoformat(checks["offline"]["since"]) == T0 + timedelta(
-        minutes=6
-    )
+    assert checks["offline"]["answer"] == "ok"
+    assert checks["offline"]["reason"] == "waiting"
     # No value: the signal cannot be judged.
     assert checks["signal"]["answer"] == "unknown"
+    assert hass.states.get(HOUSE).state == "ok"
+
+    # Five of one radio that vanish together are worth knowing at once.
+    together = [_sensor(hass, f"wifi_drop_{n}") for n in range(2, 6)]
+    await async_wait_recording_done(hass)
+    await _check_at(hass, config_entry, freezer, 11)
+    for sensor in together:
+        hass.states.async_set(sensor.entity_id, STATE_UNAVAILABLE)
+    await _check_at(hass, config_entry, freezer, 17)
+
+    for sensor in (single, *together):
+        state = hass.states.get(_health_id(hass, sensor))
+        assert state.state == "daily"
+        assert state.attributes["checks"]["offline"]["reason"] == "gone"
+        assert state.attributes["checks"]["offline"]["level"] == "daily"
     assert hass.states.get(_health_id(hass, fine)).state == "ok"
 
     house = hass.states.get(HOUSE)
     assert house.state == "daily"
     assert house.attributes == house.attributes | {
         "critical": 0,
-        "daily": 1,
+        "daily": 5,
         "info": 0,
         "ok": 1,
         "unknown": 0,
+        "affected": 0,
     }
 
 
@@ -226,12 +241,13 @@ async def test_unknown_for_bthome_and_while_learning(
     assert state.state == "ok"
     assert state.attributes["checks"]["signal"]["answer"] == "unknown"
 
+    # Away: `offline` waits, and the signal still says nothing (#46).
     hass.states.async_set(new.entity_id, STATE_UNAVAILABLE)
     await _check_at(hass, config_entry, freezer, 1)
     state = hass.states.get(_health_id(hass, new))
-    assert state.state == "unknown"
-    assert hass.states.get(HOUSE).state == "unknown"
-    assert hass.states.get(HOUSE).attributes["unknown"] == 1
+    assert state.state == "ok"
+    assert state.attributes["checks"]["offline"]["reason"] == "waiting"
+    assert state.attributes["checks"]["signal"]["answer"] == "unknown"
 
 
 async def test_new_device_gets_its_sensor_without_a_reload(

@@ -26,15 +26,23 @@ NETWORK_OFFLINE = frozenset(
 
 
 def check(
-    *, gone_since: datetime | None, available: bool, platform: str | None
+    *,
+    gone_since: datetime | None,
+    shared: bool,
+    available: bool,
+    platform: str | None,
 ) -> CheckResult:
     """The `offline` result of one signal sensor.
 
     `gone_since` is the start of the open `gone` problem in an incident, None
-    without one; `available` is True when the sensor has a state other than
-    `unavailable`.
+    without one; `shared` tells whether that incident is shared; `available`
+    is True when the sensor has a state other than `unavailable`.
+
+    `gone_after` belongs to the incidents: a single `gone` says nothing here,
+    the waiting time of `defaults.py` decides alone. Many devices of one radio
+    that vanish together are worth knowing at once (#46).
     """
-    if gone_since is not None:
+    if gone_since is not None and shared:
         return CheckResult(Answer.PROBLEM, Level.DAILY, GONE, since=gone_since)
     if platform in NEVER_UNAVAILABLE or not available:
         return CheckResult(Answer.UNKNOWN)

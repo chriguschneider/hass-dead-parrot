@@ -24,7 +24,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
-from .levels import device_level, house_counts
+from .levels import house_counts, house_entry
 
 TO_REDACT = {
     CONF_API_KEY,
@@ -56,6 +56,7 @@ async def async_get_config_entry_diagnostics(
         radio: sum(c.radio == radio and c.better_since is not None for c in checks)
         for radio in sorted({c.radio for c in checks})
     }
+    entries = [house_entry(r.values()) for r in coordinator.health.values()]
     devices = sorted(
         (
             {
@@ -94,9 +95,9 @@ async def async_get_config_entry_diagnostics(
             "better_by_radio": better_by_radio,
             "devices": devices,
             "devices_by_integration": _by_integration(coordinator),
-            "health": house_counts(
-                device_level(r.values()) for r in coordinator.health.values()
-            ),
+            "health": house_counts(e for e in entries if e is not None),
+            "affected": entries.count(None),
+            "integrations_not_loaded": len(coordinator.devices.integrations),
             "new": sum(d in coordinator.devices.new for d in coordinator.health),
         },
         TO_REDACT,

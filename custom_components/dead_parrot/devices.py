@@ -51,6 +51,11 @@ class Device:
     `entities` are the entity ids whose states tell whether it is offline;
     `network_state` replaces them for network equipment. `default` is None
     when `offline` is not checked for this kind of device.
+
+    What it hangs on (#46): `via` are the `via_device_id`s of its registry
+    entries, `trackers` the `device_tracker` entities of its network clients,
+    whose `ap_mac` names the access point; `macs` its own `mac` connections,
+    formatted, by which an access point is found.
     """
 
     id: str
@@ -60,6 +65,9 @@ class Device:
     entities: tuple[str, ...]
     network_state: str | None
     default: Default | None
+    via: frozenset[str] = frozenset()
+    trackers: tuple[str, ...] = ()
+    macs: frozenset[str] = frozenset()
 
     @property
     def never_unavailable(self) -> bool:
@@ -193,4 +201,22 @@ def _device(main: _Candidate, group: list[_Candidate]) -> Device:
         ),
         network_state=network_state,
         default=offline_default(main.kind),
+        via=frozenset(
+            c.device.via_device_id for c in group if c.device.via_device_id is not None
+        ),
+        trackers=tuple(
+            sorted(
+                e.entity_id
+                for c in group
+                if c.is_client
+                for e in c.own
+                if e.domain == "device_tracker"
+            )
+        ),
+        macs=frozenset(
+            dr.format_mac(value)
+            for c in group
+            for kind, value in c.device.connections
+            if kind == dr.CONNECTION_NETWORK_MAC
+        ),
     )

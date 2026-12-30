@@ -67,7 +67,9 @@ class CheckResult:
     """The answer of one check for one device.
 
     `level` exists only with a problem. `reason` is a short stable key,
-    `since` the start of the problem if it has a known one.
+    `since` the start of the problem if it has a known one. `cause` is the
+    device registry id of what the device hangs on when that explains the
+    problem (ADR-0008 section 5).
     """
 
     answer: Answer
@@ -75,6 +77,7 @@ class CheckResult:
     reason: str | None = None
     value: float | None = None
     since: datetime | None = None
+    cause: str | None = None
 
     def __post_init__(self) -> None:
         if (self.level is None) == (self.answer is Answer.PROBLEM):
@@ -108,6 +111,19 @@ def device_level(results: Iterable[CheckResult]) -> Level | Answer:
     if levels:
         return max(levels)
     return Answer.OK if answered else Answer.UNKNOWN
+
+
+def house_entry(results: Iterable[CheckResult]) -> Level | Answer | None:
+    """What a device adds to the house; None when it only counts as affected.
+
+    Problems explained by a cause do not count under a level; the device's
+    other checks count as usual (ADR-0008 section 5).
+    """
+    results = list(results)
+    state = device_level(r for r in results if r.cause is None)
+    if isinstance(state, Level) or all(r.cause is None for r in results):
+        return state
+    return None
 
 
 def house_level(states: Iterable[Level | Answer]) -> Level | Answer:
