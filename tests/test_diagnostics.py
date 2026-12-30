@@ -12,7 +12,7 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
 
-from .helpers import BLUETOOTH, add_signal_sensor
+from .helpers import BLUETOOTH, FakeBluetooth, add_signal_sensor, bluetooth_address
 
 SECRET = "s3cr3t-api-key"
 
@@ -50,6 +50,7 @@ async def test_diagnostics_counts_without_names(
     hass: HomeAssistant,
     hass_client,
     config_entry: MockConfigEntry,
+    bluetooth: FakeBluetooth,
 ) -> None:
     wifi = add_signal_sensor(hass, "garden_sensor_rssi", device_name="Garden sensor")
     bt = add_signal_sensor(
@@ -60,7 +61,8 @@ async def test_diagnostics_counts_without_names(
         device_name="Kitchen sensor",
     )
     hass.states.async_set(wifi.entity_id, "-48")
-    hass.states.async_set(bt.entity_id, "-71")
+    hass.states.async_set(bt.entity_id, "-90")
+    bluetooth.heard[bluetooth_address(hass, bt)] = [-71]
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 

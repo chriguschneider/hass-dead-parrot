@@ -11,6 +11,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, IntegrationData
 from .services import async_setup_services
+from .sources import async_clear_measured
 from .store import IncidentStore
 
 PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.EVENT, Platform.SENSOR]
@@ -57,8 +58,9 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
-    """Delete the stored incidents when the integration is removed."""
+    """Delete the stored incidents and measured statistics on removal."""
     await IncidentStore(hass).async_remove()
+    await async_clear_measured(hass)
 
 
 async def _async_update_listener(

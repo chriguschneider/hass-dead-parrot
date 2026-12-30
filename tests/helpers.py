@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from types import SimpleNamespace
 
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import async_import_statistics
@@ -68,6 +69,34 @@ def mark_loaded(
     source = hass.config_entries.async_get_entry(sensor.config_entry_id)
     assert isinstance(source, MockConfigEntry)
     source.mock_state(hass, state)
+
+
+class FakeBluetooth:
+    """Stands in for `homeassistant.components.bluetooth`: what scanners hear.
+
+    `heard` maps an address to the RSSI of each scanner that hears it now.
+    """
+
+    def __init__(self) -> None:
+        self.heard: dict[str, list[int]] = {}
+
+    def async_scanner_devices_by_address(
+        self, hass: HomeAssistant, address: str, connectable: bool = True
+    ) -> list[SimpleNamespace]:
+        assert connectable is False
+        return [
+            SimpleNamespace(advertisement=SimpleNamespace(rssi=rssi))
+            for rssi in self.heard.get(address, ())
+        ]
+
+
+def bluetooth_address(hass: HomeAssistant, sensor: er.RegistryEntry) -> str:
+    """The address the Bluetooth manager knows the sensor's device by."""
+    device = dr.async_get(hass).async_get(sensor.device_id)
+    assert device is not None
+    return next(
+        v.upper() for k, v in device.connections if k == dr.CONNECTION_BLUETOOTH
+    )
 
 
 def import_means(
