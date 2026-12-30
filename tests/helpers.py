@@ -60,6 +60,58 @@ def add_signal_sensor(
     )
 
 
+def add_device(
+    hass: HomeAssistant,
+    integration: str,
+    entities: tuple[tuple[str, str | None], ...] = (("sensor", None),),
+    *,
+    mac: str | None = None,
+    source: MockConfigEntry | None = None,
+    disabled_by: dr.DeviceEntryDisabler | None = None,
+    entry_type: dr.DeviceEntryType | None = None,
+    state: str | None = "on",
+) -> dr.DeviceEntry:
+    """A device of `integration` with entities `(domain, translation key)`.
+
+    Every entity gets `state`, None for none.
+    """
+    n = next(_counter)
+    if source is None:
+        source = MockConfigEntry(domain=integration)
+        source.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=source.entry_id,
+        identifiers={(integration, f"device_{n}")},
+        connections=set() if mac is None else {(dr.CONNECTION_NETWORK_MAC, mac)},
+        name=f"Test device {n}",
+        disabled_by=disabled_by,
+        entry_type=entry_type,
+    )
+    ent_reg = er.async_get(hass)
+    for i, (domain, key) in enumerate(entities):
+        entity = ent_reg.async_get_or_create(
+            domain,
+            integration,
+            f"device_{n}_{i}",
+            suggested_object_id=f"test_{n}_{i}",
+            config_entry=source,
+            device_id=device.id,
+            translation_key=key,
+        )
+        if state is not None:
+            hass.states.async_set(entity.entity_id, state)
+    return device
+
+
+def device_entities(hass: HomeAssistant, device: dr.DeviceEntry) -> list[str]:
+    """Entity ids of the device's own integration."""
+    return sorted(
+        e.entity_id
+        for e in er.async_entries_for_device(er.async_get(hass), device.id)
+        if e.config_entry_id == device.config_entry_id
+    )
+
+
 def mark_loaded(
     hass: HomeAssistant,
     sensor: er.RegistryEntry,

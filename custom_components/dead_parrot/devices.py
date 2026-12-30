@@ -117,7 +117,7 @@ def _candidates(hass: HomeAssistant) -> list[_Candidate]:
             own.setdefault(entity.device_id, []).append(entity)
 
     candidates = []
-    for device in dr.async_get(hass).devices.values():
+    for device in dr.async_get(hass).devices:
         if device.disabled or device.entry_type is dr.DeviceEntryType.SERVICE:
             continue
         entry = hass.config_entries.async_get_entry(device.config_entry_id)

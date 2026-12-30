@@ -63,6 +63,7 @@ async def async_setup_entry(
     def _sync() -> None:
         watched = coordinator.health.keys()
         ent_reg = er.async_get(hass)
+        dev_reg = dr.async_get(hass)
         for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
             device_id = entity.unique_id.removesuffix(_HEALTH_SUFFIX)
             if (
@@ -70,11 +71,14 @@ async def async_setup_entry(
                 and entity.unique_id.endswith(_HEALTH_SUFFIX)
                 and entity.unique_id != house_unique_id
                 and device_id not in watched
+                # Home Assistant disables the entities of a disabled device and
+                # enables them with it; one removed now would come back
+                # disabled.
+                and not _is_disabled(dev_reg, device_id)
             ):
                 ent_reg.async_remove(entity.entity_id)
         added.intersection_update(watched)
 
-        dev_reg = dr.async_get(hass)
         new = []
         for device_id in sorted(watched - added):
             if (device := dev_reg.async_get(device_id)) is not None:
@@ -85,6 +89,11 @@ async def async_setup_entry(
 
     _sync()
     entry.async_on_unload(coordinator.async_add_listener(_sync))
+
+
+def _is_disabled(dev_reg: dr.DeviceRegistry, device_id: str) -> bool:
+    device = dev_reg.async_get(device_id)
+    return device is not None and device.disabled
 
 
 class IncidentsSensor(
