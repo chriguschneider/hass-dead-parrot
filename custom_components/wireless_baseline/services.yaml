@@ -1,0 +1,10 @@
+accept:
+  fields:
+    incident_id:
+      example: "3"
+      selector:
+        text:
+    device_id:
+      selector:
+        device:
+get_devices:

@@ -22,6 +22,17 @@ release notes.
 - Devices that are weaker than usual or gone become incidents; incidents and
   "this is normal now" survive a restart or reload, and nothing is announced
   twice. Removing the integration deletes its stored file.
+- `sensor.wireless_baseline_incidents` counts the open incidents and lists
+  them with their devices (name, area, entity, usual and current level);
+  incidents open for 14 days stay listed but no longer count. The list is not
+  written to the recorder.
+- `event.wireless_baseline_incident` fires `opened`, `grown`, `closed` and
+  `accepted` with the incident, for automations and phone messages.
+- `button.wireless_baseline_accept_all` and the action
+  `wireless_baseline.accept` (one incident or one device) say "this is normal
+  now"; the device learns its usual level again from then on.
+- The action `wireless_baseline.get_devices` returns every watched device with
+  its radio, usual level, spread, current value and status.
 - Diagnostics show how many devices per radio are normal, weaker or still
   learning, with their numbers but without any name.
 

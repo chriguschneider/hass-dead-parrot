@@ -1,0 +1,27 @@
+{
+  "entity": {
+    "button": {
+      "accept_all": {
+        "default": "mdi:check-all"
+      }
+    },
+    "event": {
+      "incident": {
+        "default": "mdi:wifi-alert"
+      }
+    },
+    "sensor": {
+      "incidents": {
+        "default": "mdi:wifi-alert"
+      }
+    }
+  },
+  "services": {
+    "accept": {
+      "service": "mdi:check"
+    },
+    "get_devices": {
+      "service": "mdi:format-list-bulleted"
+    }
+  }
+}

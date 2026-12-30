@@ -9,5 +9,66 @@
     "abort": {
       "single_instance_allowed": "Bereits eingerichtet. Es ist nur eine Konfiguration möglich."
     }
+  },
+  "entity": {
+    "button": {
+      "accept_all": {
+        "name": "Alle akzeptieren"
+      }
+    },
+    "event": {
+      "incident": {
+        "name": "Vorfall",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "opened": "Eröffnet",
+              "grown": "Gewachsen",
+              "closed": "Geschlossen",
+              "accepted": "Akzeptiert"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "incidents": {
+        "name": "Vorfälle"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Wireless Baseline ist nicht eingerichtet oder nicht geladen."
+    },
+    "unknown_incident": {
+      "message": "Es gibt keinen offenen Vorfall mit der ID {incident_id}."
+    },
+    "unknown_device": {
+      "message": "Das Gerät {device_id} wird von Wireless Baseline nicht beobachtet."
+    },
+    "no_open_incident": {
+      "message": "Das Gerät {device_id} gehört zu keinem offenen Vorfall."
+    }
+  },
+  "services": {
+    "accept": {
+      "name": "Akzeptieren",
+      "description": "Das ist jetzt normal: schliesst einen Vorfall oder nimmt ein Gerät aus seinem Vorfall. Das Gerät lernt seinen üblichen Pegel ab jetzt neu.",
+      "fields": {
+        "incident_id": {
+          "name": "Vorfall",
+          "description": "Die ID eines offenen Vorfalls, wie sie der Vorfall-Sensor auflistet."
+        },
+        "device_id": {
+          "name": "Gerät",
+          "description": "Ein beobachtetes Gerät, das zu einem offenen Vorfall gehört."
+        }
+      }
+    },
+    "get_devices": {
+      "name": "Geräte abrufen",
+      "description": "Liefert jedes beobachtete Gerät mit Funk, üblichem Pegel, Streuung, aktuellem Wert und Status."
+    }
   }
 }

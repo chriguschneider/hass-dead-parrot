@@ -1,0 +1,324 @@
+"""Incidents sensor, incident event, accept-all button and the actions.
+
+Time is frozen; every check is run by hand with `coordinator.async_refresh()`.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from homeassistant.components.recorder.history import get_significant_states
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.components.recorder.common import (
+    async_wait_recording_done,
+)
+
+from custom_components.wireless_baseline.const import DOMAIN
+
+from .helpers import add_signal_sensor, import_means, mark_loaded
+
+T0 = datetime(2026, 12, 10, 12, 0, tzinfo=dt_util.get_default_time_zone())
+
+SENSOR = "sensor.wireless_baseline_incidents"
+EVENT = "event.wireless_baseline_incident"
+BUTTON = "button.wireless_baseline_accept_all"
+
+
+@pytest.fixture(autouse=True)
+async def _unmark_sources(hass: HomeAssistant):
+    """Sources marked as loaded would be unloaded, and imported, at teardown."""
+    yield
+    for entry in hass.config_entries.async_entries():
+        if entry.domain != DOMAIN and entry.state is ConfigEntryState.LOADED:
+            entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
+
+
+def _sensor(hass: HomeAssistant, name: str) -> er.RegistryEntry:
+    entry = add_signal_sensor(hass, name)
+    mark_loaded(hass, entry)
+    hass.states.async_set(entry.entity_id, "-50")
+    # 30 days at -50 dBm: usual level -50, spread 0, limit 10 dB.
+    import_means(
+        hass,
+        entry.entity_id,
+        [(T0.replace(hour=3) - timedelta(days=d), -50.0) for d in range(30)],
+    )
+    return entry
+
+
+def _events(hass: HomeAssistant) -> list[tuple[str, dict[str, Any]]]:
+    """Event type and attributes of every state the event entity writes."""
+    seen: list[tuple[str, dict[str, Any]]] = []
+
+    @callback
+    def _changed(event: Event) -> None:
+        new = event.data["new_state"]
+        if event.data["entity_id"] != EVENT or new is None:
+            return
+        # The first state, and `unavailable` at unload, carry no event.
+        if (event_type := new.attributes.get("event_type")) is not None:
+            seen.append((event_type, dict(new.attributes)))
+
+    hass.bus.async_listen("state_changed", _changed)
+    return seen
+
+
+async def _setup(
+    hass: HomeAssistant, entry: MockConfigEntry, sensors: list[er.RegistryEntry]
+):
+    await async_wait_recording_done(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry.runtime_data.coordinator
+
+
+async def _check_at(hass: HomeAssistant, freezer, minutes: float) -> None:
+    freezer.move_to(T0 + timedelta(minutes=minutes))
+    coordinator = next(
+        iter(hass.config_entries.async_loaded_entries(DOMAIN))
+    ).runtime_data.coordinator
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+
+def _drop(hass: HomeAssistant, sensors: list[er.RegistryEntry]) -> None:
+    for sensor in sensors:
+        hass.states.async_set(sensor.entity_id, STATE_UNAVAILABLE)
+
+
+async def test_entities_on_one_service_device(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    await _setup(hass, config_entry, [])
+    registry = er.async_get(hass)
+    device_ids = {registry.async_get(e).device_id for e in (SENSOR, EVENT, BUTTON)}
+    assert len(device_ids) == 1
+    device = dr.async_get(hass).async_get(device_ids.pop())
+    assert device.entry_type is dr.DeviceEntryType.SERVICE
+    assert hass.states.get(SENSOR).state == "0"
+    assert hass.states.get(SENSOR).attributes["incidents"] == []
+
+
+async def test_five_drop_one_opened_and_one_closed(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensors = [_sensor(hass, f"wifi_drop_{i}") for i in range(5)]
+    events = _events(hass)
+    await _setup(hass, config_entry, sensors)
+    assert hass.states.get(SENSOR).attributes["watched"] == 5
+
+    _drop(hass, sensors)
+    await _check_at(hass, freezer, 6)
+    assert [kind for kind, _ in events] == ["opened"]
+    opened = events[0][1]
+    assert opened["kind"] == "gone"
+    assert opened["radio"] == "wifi"
+    assert opened["end"] is None
+    assert sorted(d["entity"] for d in opened["devices"]) == sorted(
+        s.entity_id for s in sensors
+    )
+    state = hass.states.get(SENSOR)
+    assert state.state == "1"
+    (listed,) = state.attributes["incidents"]
+    assert listed["id"] == opened["id"]
+    assert listed["ongoing"] is False
+    assert len(listed["devices"]) == 5
+
+    for sensor in sensors:
+        hass.states.async_set(sensor.entity_id, "-50")
+    await _check_at(hass, freezer, 10)
+    await _check_at(hass, freezer, 70)
+    assert [kind for kind, _ in events] == ["opened", "closed"]
+    closed = events[1][1]
+    assert closed["id"] == opened["id"]
+    assert datetime.fromisoformat(closed["end"]) == T0 + timedelta(minutes=70)
+    assert len(closed["devices"]) == 5
+    assert hass.states.get(SENSOR).state == "0"
+    assert hass.states.get(SENSOR).attributes["incidents"] == []
+
+
+async def test_ongoing_is_listed_but_not_counted(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    await _setup(hass, config_entry, [sensor])
+    _drop(hass, [sensor])
+    await _check_at(hass, freezer, 6)
+    assert hass.states.get(SENSOR).state == "1"
+
+    await _check_at(hass, freezer, 15 * 24 * 60)
+    state = hass.states.get(SENSOR)
+    assert state.state == "0"
+    (listed,) = state.attributes["incidents"]
+    assert listed["ongoing"] is True
+
+
+async def test_names_are_read_when_built(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    await _setup(hass, config_entry, [sensor])
+    _drop(hass, [sensor])
+    await _check_at(hass, freezer, 6)
+    (device,) = hass.states.get(SENSOR).attributes["incidents"][0]["devices"]
+    assert device == {
+        "name": "wifi_drop_1",
+        "area": None,
+        "entity": sensor.entity_id,
+        "usual": -50.0,
+        "current": None,
+    }
+
+    area = ar.async_get(hass).async_create("Garden")
+    dr.async_get(hass).async_update_device(
+        sensor.device_id, name_by_user="Garden sensor", area_id=area.id
+    )
+    await _check_at(hass, freezer, 11)
+    (device,) = hass.states.get(SENSOR).attributes["incidents"][0]["devices"]
+    assert device["name"] == "Garden sensor"
+    assert device["area"] == "Garden"
+
+
+@pytest.mark.parametrize("how", ["incident", "device", "button"])
+async def test_accept_closes_and_relearns(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, how: str
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    events = _events(hass)
+    coordinator = await _setup(hass, config_entry, [sensor])
+    _drop(hass, [sensor])
+    await _check_at(hass, freezer, 6)
+    incident_id = events[0][1]["id"]
+
+    if how == "incident":
+        await hass.services.async_call(
+            DOMAIN, "accept", {"incident_id": incident_id}, blocking=True
+        )
+    elif how == "device":
+        await hass.services.async_call(
+            DOMAIN, "accept", {"device_id": sensor.device_id}, blocking=True
+        )
+    else:
+        await hass.services.async_call(
+            "button", "press", {"entity_id": BUTTON}, blocking=True
+        )
+    await hass.async_block_till_done()
+
+    assert [kind for kind, _ in events] == ["opened", "accepted"]
+    assert events[1][1]["id"] == incident_id
+    assert coordinator.incidents.incidents == []
+    assert coordinator.data[sensor.id].status == "learning"
+    assert hass.states.get(SENSOR).state == "0"
+
+
+@pytest.mark.parametrize(
+    ("data", "key"),
+    [
+        ({"incident_id": "99"}, "unknown_incident"),
+        ({"device_id": "not-a-device"}, "unknown_device"),
+        ({"device_id": "WATCHED"}, "no_open_incident"),
+    ],
+)
+async def test_accept_unknown_is_a_validation_error(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    data: dict[str, str],
+    key: str,
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    await _setup(hass, config_entry, [sensor])
+    if data.get("device_id") == "WATCHED":
+        data = {"device_id": sensor.device_id}
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(DOMAIN, "accept", data, blocking=True)
+    assert err.value.translation_key == key
+
+
+async def test_accept_needs_exactly_one_target(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    await _setup(hass, config_entry, [])
+    with pytest.raises(Exception, match="at least one"):
+        await hass.services.async_call(DOMAIN, "accept", {}, blocking=True)
+    with pytest.raises(Exception, match="exclusion"):
+        await hass.services.async_call(
+            DOMAIN, "accept", {"incident_id": "1", "device_id": "x"}, blocking=True
+        )
+
+
+async def test_actions_need_a_loaded_entry(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    await _setup(hass, config_entry, [])
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "get_devices", {}, blocking=True, return_response=True
+        )
+    assert err.value.translation_key == "not_loaded"
+
+
+async def test_get_devices(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    await _setup(hass, config_entry, [sensor])
+    response = await hass.services.async_call(
+        DOMAIN, "get_devices", {}, blocking=True, return_response=True
+    )
+    assert response == {
+        "devices": [
+            {
+                "name": "wifi_drop_1",
+                "area": None,
+                "entity": sensor.entity_id,
+                "radio": "wifi",
+                "usual": -50.0,
+                "spread": 0.0,
+                "current": -50.0,
+                "status": "normal",
+            }
+        ]
+    }
+
+
+async def test_incident_list_is_not_recorded(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    await _setup(hass, config_entry, [sensor])
+    _drop(hass, [sensor])
+    await _check_at(hass, freezer, 6)
+    assert hass.states.get(SENSOR).attributes["incidents"]
+    assert hass.states.get(EVENT).attributes["devices"]
+    await async_wait_recording_done(hass)
+
+    states = await hass.async_add_executor_job(
+        get_significant_states, hass, T0 - timedelta(hours=1), None, [SENSOR, EVENT]
+    )
+    sensor_states = states[SENSOR]
+    assert sensor_states
+    for state in sensor_states:
+        assert "incidents" not in state.attributes
+        assert "watched" in state.attributes
+    for state in states[EVENT]:
+        assert "devices" not in state.attributes

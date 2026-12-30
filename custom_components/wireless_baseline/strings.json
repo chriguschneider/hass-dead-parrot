@@ -9,5 +9,66 @@
     "abort": {
       "single_instance_allowed": "Already configured. Only a single configuration is possible."
     }
+  },
+  "entity": {
+    "button": {
+      "accept_all": {
+        "name": "Accept all"
+      }
+    },
+    "event": {
+      "incident": {
+        "name": "Incident",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "opened": "Opened",
+              "grown": "Grown",
+              "closed": "Closed",
+              "accepted": "Accepted"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "incidents": {
+        "name": "Incidents"
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Wireless Baseline is not set up or not loaded."
+    },
+    "unknown_incident": {
+      "message": "There is no open incident with the id {incident_id}."
+    },
+    "unknown_device": {
+      "message": "The device {device_id} is not watched by Wireless Baseline."
+    },
+    "no_open_incident": {
+      "message": "The device {device_id} is not part of an open incident."
+    }
+  },
+  "services": {
+    "accept": {
+      "name": "Accept",
+      "description": "This is normal now: closes an incident, or takes one device out of its incident. The device learns its usual level again from now on.",
+      "fields": {
+        "incident_id": {
+          "name": "Incident",
+          "description": "The id of an open incident, as listed on the incidents sensor."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "A watched device that is part of an open incident."
+        }
+      }
+    },
+    "get_devices": {
+      "name": "Get devices",
+      "description": "Returns every watched device with its radio, usual level, spread, current value and status."
+    }
   }
 }
