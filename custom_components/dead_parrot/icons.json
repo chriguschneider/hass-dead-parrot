@@ -29,6 +29,9 @@
     "accept": {
       "service": "mdi:check"
     },
+    "confirm": {
+      "service": "mdi:check-decagram-outline"
+    },
     "get_devices": {
       "service": "mdi:format-list-bulleted"
     }

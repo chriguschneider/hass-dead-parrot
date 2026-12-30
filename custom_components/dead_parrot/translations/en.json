@@ -106,6 +106,16 @@
         }
       }
     },
+    "confirm": {
+      "name": "Confirm",
+      "description": "This device is known now: it is no longer marked as new. Without a device, every new device is confirmed.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "A new device. Leave empty to confirm all."
+        }
+      }
+    },
     "get_devices": {
       "name": "Get devices",
       "description": "Returns every watched device with its radio, usual level, spread, current value and status."

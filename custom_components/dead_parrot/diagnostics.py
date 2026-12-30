@@ -23,7 +23,8 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 
 from .const import VERSION
-from .coordinator import IntegrationConfigEntry
+from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
+from .levels import device_level, house_counts
 
 TO_REDACT = {
     CONF_API_KEY,
@@ -92,9 +93,26 @@ async def async_get_config_entry_diagnostics(
             "devices_by_radio": by_radio,
             "better_by_radio": better_by_radio,
             "devices": devices,
+            "devices_by_integration": _by_integration(coordinator),
+            "health": house_counts(
+                device_level(r.values()) for r in coordinator.health.values()
+            ),
+            "new": sum(d in coordinator.devices.new for d in coordinator.health),
         },
         TO_REDACT,
     )
+
+
+def _by_integration(coordinator: IntegrationCoordinator) -> dict[str, dict[str, int]]:
+    """Devices per integration and level of `offline`; `off` when not checked."""
+    counts = Counter(
+        (d.integration, "off" if d.default is None else d.default.level.value)
+        for d in coordinator.devices.devices.values()
+    )
+    by_integration: dict[str, dict[str, int]] = {}
+    for (integration, level), count in sorted(counts.items()):
+        by_integration.setdefault(integration, {})[level] = count
+    return by_integration
 
 
 def _round(value: float | None) -> float | None:

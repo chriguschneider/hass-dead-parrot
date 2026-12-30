@@ -7,4 +7,9 @@ accept:
     device_id:
       selector:
         device:
+confirm:
+  fields:
+    device_id:
+      selector:
+        device:
 get_devices:

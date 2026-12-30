@@ -22,6 +22,15 @@ STARTUP_GRACE = timedelta(minutes=10)
 # produced it (`coordinator.DeviceCheck` by registry id), sent once per step.
 SIGNAL_STEP = f"{DOMAIN}_step"
 
+# Dispatcher signals sent when the health of devices changed between two runs
+# of the coordinator: one for the house, one per device.
+SIGNAL_HEALTH = f"{DOMAIN}_health"
+
+
+def signal_device_health(device_id: str) -> str:
+    """The signal for the Health sensor of one device."""
+    return f"{SIGNAL_HEALTH}_{device_id}"
+
 RADIO_WIFI = "wifi"
 RADIO_BLUETOOTH = "bluetooth"
 RADIOS = (RADIO_WIFI, RADIO_BLUETOOTH)
