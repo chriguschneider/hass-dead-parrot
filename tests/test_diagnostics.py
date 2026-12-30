@@ -12,6 +12,8 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
 
+from .helpers import BLUETOOTH, add_signal_sensor
+
 SECRET = "s3cr3t-api-key"
 
 
@@ -42,3 +44,36 @@ async def test_diagnostics_redact_secrets_and_location(
     assert SECRET not in dumped
     assert "46.948" not in dumped
     assert "coordinator" in result
+
+
+async def test_diagnostics_counts_without_names(
+    hass: HomeAssistant,
+    hass_client,
+    config_entry: MockConfigEntry,
+) -> None:
+    wifi = add_signal_sensor(hass, "garden_sensor_rssi", device_name="Garden sensor")
+    bt = add_signal_sensor(
+        hass,
+        "kitchen_sensor_rssi",
+        platform="bthome",
+        connection=BLUETOOTH,
+        device_name="Kitchen sensor",
+    )
+    hass.states.async_set(wifi.entity_id, "-48")
+    hass.states.async_set(bt.entity_id, "-71")
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await get_diagnostics_for_config_entry(hass, hass_client, config_entry)
+
+    assert result["devices_by_radio"] == {
+        "bluetooth": {"learning": 1},
+        "wifi": {"learning": 1},
+    }
+    assert sorted(d["current"] for d in result["devices"]) == [-71.0, -48.0]
+    dumped = json.dumps(result).lower()
+    for entry in (wifi, bt):
+        assert entry.id not in dumped
+        assert entry.device_id not in dumped
+    for leak in ("garden", "kitchen", "sensor.", "02:00:00"):
+        assert leak not in dumped

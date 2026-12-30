@@ -32,3 +32,12 @@ async def test_second_entry_is_refused(hass: HomeAssistant) -> None:
     )
     assert second["type"] is FlowResultType.ABORT
     assert second["reason"] == "single_instance_allowed"
+
+
+async def test_no_update_interval_option(hass: HomeAssistant) -> None:
+    # The check runs every five minutes; the scaffold's option is gone.
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert not result["result"].supports_options
