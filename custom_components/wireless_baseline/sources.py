@@ -35,6 +35,7 @@ class SignalSensor:
     entity_id: str
     device_id: str
     radio: str
+    config_entry_id: str | None
 
 
 def radio_of(connections: Iterable[tuple[str, str]]) -> str | None:
@@ -77,7 +78,7 @@ def async_discover(hass: HomeAssistant) -> dict[str, SignalSensor]:
         # The registry id is stable across renames, so the choice is too.
         if chosen is None or entry.id < chosen.registry_id:
             by_device[device.id] = SignalSensor(
-                entry.id, entry.entity_id, device.id, radio
+                entry.id, entry.entity_id, device.id, radio, entry.config_entry_id
             )
     return {s.registry_id: s for s in by_device.values()}
 

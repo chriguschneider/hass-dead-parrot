@@ -2,26 +2,49 @@
 
 One coordinator per config entry runs the check every five minutes; entities
 read ``coordinator.data`` and are told about new data through the
-coordinator's listeners.
+coordinator's listeners. Each check also feeds ``incidents.update``; the steps
+it returns go out once through the ``SIGNAL_STEP`` dispatcher signal.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+    ConfigEntryState,
+)
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import sources
-from .baseline import WINDOW_DAYS, BaselineResult, evaluate
-from .const import CHECK_INTERVAL, DOMAIN
+from . import incidents, sources
+from .baseline import LEARNING, WINDOW_DAYS, BaselineResult, evaluate, is_recovered
+from .const import (
+    CHECK_INTERVAL,
+    DOMAIN,
+    GONE_AFTER,
+    SIGNAL_STEP,
+    STARTUP_GRACE,
+)
+from .store import IncidentStore
 
 _LOGGER = logging.getLogger(__name__)
+
+_LONG_AGO = datetime.min.replace(tzinfo=UTC)
+_NOT_YET = datetime.max.replace(tzinfo=UTC)
 
 
 @dataclass
@@ -36,7 +59,11 @@ type IntegrationConfigEntry = ConfigEntry[IntegrationData]
 
 @dataclass(frozen=True, slots=True)
 class DeviceCheck:
-    """One device's signal sensor and how it compares with its usual level."""
+    """One device's signal sensor and how it compares with its usual level.
+
+    ``status`` is what was reported to ``incidents.update``: it adds `gone`
+    and keeps an open problem until the device has recovered.
+    """
 
     entity_id: str
     device_id: str
@@ -44,13 +71,14 @@ class DeviceCheck:
     current: float | None
     mean_24h: float | None
     result: BaselineResult
+    status: str
 
 
 class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     """Compare every wireless device with its usual level.
 
     ``data`` is keyed by entity registry id, so a renamed sensor keeps its
-    identity (ADR-0002).
+    identity (ADR-0002). The same id is the device key in the incidents.
     """
 
     config_entry: IntegrationConfigEntry
@@ -68,26 +96,100 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self._hourly: dict[str, float | None] = {}
         self._hourly_hour: datetime | None = None
 
+        self._store = IncidentStore(hass)
+        self.incidents = incidents.State()
+        self.accepted: dict[str, datetime] = {}
+        # Sensors seen with a state other than `unavailable` since setup; one
+        # that never was is not reported as gone.
+        self._seen: set[str] = set()
+        # Unavailable time counts only from these moments on (ADR-0003). Home
+        # Assistant keeps no start time: when it is already running, it
+        # started before this entry and long enough ago.
+        self._count_from = _LONG_AGO if hass.is_running else _NOT_YET
+        self._loaded_at: dict[str, datetime] = {}
+
+    async def async_load_store(self) -> None:
+        """Read open incidents and accepted moments; never fails the setup."""
+        self.incidents, self.accepted = await self._store.async_load()
+
+    async def async_save_now(self) -> None:
+        """Write the state at once, e.g. before the entry unloads."""
+        await self._store.async_save(self.incidents, self.accepted)
+
     @callback
     def async_start_listening(self) -> None:
-        """Check again soon when a sensor is added, removed or renamed."""
-        self.config_entry.async_on_unload(
+        """Follow registry changes, the start of HA and other integrations."""
+        entry = self.config_entry
+        entry.async_on_unload(
             self.hass.bus.async_listen(
                 er.EVENT_ENTITY_REGISTRY_UPDATED,
                 self._async_registry_updated,
                 event_filter=_is_sensor_event,
             )
         )
+        entry.async_on_unload(
+            async_dispatcher_connect(
+                self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed
+            )
+        )
+        if self._count_from is _NOT_YET:
+            entry.async_on_unload(async_at_started(self.hass, self._async_started))
+
+    @callback
+    def _async_started(self, hass: HomeAssistant) -> None:
+        self._count_from = dt_util.utcnow() + STARTUP_GRACE
+
+    @callback
+    def _async_entry_changed(
+        self, change: ConfigEntryChange, entry: ConfigEntry
+    ) -> None:
+        # A reload makes every sensor of that integration unavailable for a
+        # moment; the time before it is loaded again does not count.
+        if entry.state is ConfigEntryState.LOADED:
+            self._loaded_at[entry.entry_id] = dt_util.utcnow()
 
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]
     ) -> None:
         await self.async_request_refresh()
 
-    def _history_days(self) -> int:
-        # The frozen window of ADR-0003 needs the days since the oldest open
-        # problem on top; incidents are not tracked yet.
-        return WINDOW_DAYS
+    def _history_days(self, today: date) -> int:
+        # ADR-0003, frozen: 60 days before the oldest open problem began.
+        open_since = [
+            _days_ago(today, m.start)
+            for i in self.incidents.incidents
+            for m in i.members.values()
+            if m.end is None
+        ]
+        return WINDOW_DAYS + max(open_since, default=0)
+
+    async def async_accept_incident(self, incident_id: str) -> None:
+        """Accept one incident: this is normal now (ADR-0003)."""
+        now = dt_util.now()
+        steps, restart = incidents.accept_incident(self.incidents, incident_id, now)
+        await self._async_accepted(steps, restart)
+
+    async def async_accept_device(self, registry_id: str) -> None:
+        """Accept one device: this is normal now (ADR-0003)."""
+        now = dt_util.now()
+        steps, restart = incidents.accept_device(self.incidents, registry_id, now)
+        await self._async_accepted(steps, restart)
+
+    async def _async_accepted(
+        self, steps: list[incidents.Step], restart: dict[str, datetime]
+    ) -> None:
+        if not restart:
+            return
+        self.accepted |= restart
+        self._store.async_delay_save(self.incidents, self.accepted)
+        self._send(steps)
+        # The accepted devices are `learning` now; open cards must see that.
+        await self.async_refresh()
+
+    @callback
+    def _send(self, steps: list[incidents.Step]) -> None:
+        for step in steps:
+            async_dispatcher_send(self.hass, SIGNAL_STEP, step)
 
     async def _async_update_data(self) -> dict[str, DeviceCheck]:
         found = sources.async_discover(self.hass)
@@ -95,16 +197,17 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         now = dt_util.now()
         today = now.date()
         hour = now.replace(minute=0, second=0, microsecond=0)
+        days = self._history_days(today)
 
         if self._daily_day != today:
             self._daily = await sources.async_read_daily(
-                self.hass, entity_ids, today, self._history_days()
+                self.hass, entity_ids, today, days
             )
             self._daily_day = today
         elif missing := entity_ids - self._daily.keys():
             # A new or renamed sensor: read just those, in one query.
             self._daily |= await sources.async_read_daily(
-                self.hass, missing, today, self._history_days()
+                self.hass, missing, today, days
             )
 
         if self._hourly_hour != hour:
@@ -113,21 +216,98 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         elif missing := entity_ids - self._hourly.keys():
             self._hourly |= await sources.async_read_24h(self.hass, missing, now)
 
+        self._forget_old_accepts(now)
         checks: dict[str, DeviceCheck] = {}
         for registry_id, sensor in found.items():
+            state = self.hass.states.get(sensor.entity_id)
+            if state is not None and state.state != STATE_UNAVAILABLE:
+                self._seen.add(registry_id)
             current = sources.current_value(self.hass, sensor.entity_id)
             mean_24h = self._hourly.get(sensor.entity_id)
+            problem = self.incidents.open_problem(registry_id)
+            member = None if problem is None else problem.members[registry_id]
+
+            series = self._daily.get(sensor.entity_id, [])
+            if (accepted := self.accepted.get(registry_id)) is not None:
+                series = _history_after(series, today, accepted)
+            result = evaluate(
+                series,
+                mean_24h,
+                current,
+                None if member is None else _day_index(series, today, member.start),
+            )
+            if self._is_gone(registry_id, sensor, state):
+                status = incidents.GONE
+            elif current is None:
+                # No value says nothing: leave an open problem as it is.
+                status = incidents.LEARNING
+            elif member is None:
+                status = result.status
+            elif result.status == LEARNING or is_recovered(result, current):
+                # The hour of ADR-0003 is counted in incidents.py.
+                status = incidents.NORMAL
+            else:
+                status = incidents.WEAKER
             checks[registry_id] = DeviceCheck(
                 entity_id=sensor.entity_id,
                 device_id=sensor.device_id,
                 radio=sensor.radio,
                 current=current,
                 mean_24h=mean_24h,
-                result=evaluate(
-                    self._daily.get(sensor.entity_id, ()), mean_24h, current
-                ),
+                result=result,
+                status=status,
             )
+
+        before = incidents.to_json(self.incidents)
+        steps = incidents.update(
+            self.incidents,
+            now,
+            {rid: incidents.Device(c.radio, c.status) for rid, c in checks.items()},
+        )
+        if incidents.to_json(self.incidents) != before:
+            self._store.async_delay_save(self.incidents, self.accepted)
+        self._send(steps)
         return checks
+
+    def _is_gone(
+        self, registry_id: str, sensor: sources.SignalSensor, state: State | None
+    ) -> bool:
+        """`unavailable` for 5 minutes of the time that counts (ADR-0003)."""
+        if (
+            state is None
+            or state.state != STATE_UNAVAILABLE
+            or registry_id not in self._seen
+        ):
+            return False
+        count_from = max(state.last_changed, self._count_from)
+        if (entry_id := sensor.config_entry_id) is not None:
+            entry = self.hass.config_entries.async_get_entry(entry_id)
+            if entry is None or entry.state is not ConfigEntryState.LOADED:
+                return False
+            count_from = max(count_from, self._loaded_at.get(entry_id, _LONG_AGO))
+        return dt_util.utcnow() - count_from >= GONE_AFTER
+
+    def _forget_old_accepts(self, now: datetime) -> None:
+        # Older than the window, an accepted moment cuts nothing any more.
+        limit = timedelta(days=WINDOW_DAYS + 1)
+        self.accepted = {d: t for d, t in self.accepted.items() if now - t <= limit}
+
+
+def _days_ago(today: date, moment: datetime) -> int:
+    return (today - dt_util.as_local(moment).date()).days
+
+
+def _day_index(series: Sequence[float | None], today: date, moment: datetime) -> int:
+    """Index in a series of the days before `today` of the day of `moment`."""
+    return max(0, len(series) - _days_ago(today, moment))
+
+
+def _history_after(
+    series: list[float | None], today: date, accepted: datetime
+) -> list[float | None]:
+    """The series without the accepted day and the days before it."""
+    keep = min(len(series), max(0, _days_ago(today, accepted) - 1))
+    return [None] * (len(series) - keep) + series[len(series) - keep :]
 
 
 @callback

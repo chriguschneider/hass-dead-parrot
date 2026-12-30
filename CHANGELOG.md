@@ -15,6 +15,13 @@ release notes.
   compares it with its own usual level from Home Assistant's long-term
   statistics, every five minutes. New, renamed, enabled or disabled sensors
   are picked up without a restart.
+- A device whose signal sensor stays `unavailable` for five minutes is
+  reported as gone. Nothing is reported in the first ten minutes after Home
+  Assistant starts, while the device's integration is not loaded or is being
+  reloaded, or for a sensor that has not had a value since setup.
+- Devices that are weaker than usual or gone become incidents; incidents and
+  "this is normal now" survive a restart or reload, and nothing is announced
+  twice. Removing the integration deletes its stored file.
 - Diagnostics show how many devices per radio are normal, weaker or still
   learning, with their numbers but without any name.
 
