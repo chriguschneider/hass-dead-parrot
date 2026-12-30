@@ -63,6 +63,20 @@ states and long-term statistics.
   6 of 10 days had something new, mostly lamps without power for a while;
   with 12 hours two real outages were left. The modules of `huawei_solar`
   sleep at night, up to 16.2 hours.
+- **Dropouts** (#46, measured by the owner on one system over 10 days): one
+  UniFi access point was `disconnected` 1,718 times for 63 seconds on average,
+  about 7 times an hour. The six other access points had no dropout at all;
+  all of them were `unavailable` only while Home Assistant or the controller
+  restarted. A waiting time of 15 minutes never sees such an access point.
+- **Access point of a client:** the UniFi `device_tracker` of a client names
+  its access point in the attribute `ap_mac` only while the client is
+  connected; an offline client has only `mac`, `name` and `oui`
+  (`CLIENT_CONNECTED_ATTRIBUTES` and `extra_state_attributes` in
+  `homeassistant/components/unifi/device_tracker.py`). The access point's
+  device registry entry carries its MAC as `mac` connection
+  (`homeassistant/components/unifi/entity.py`, `async_device_device_info_fn`).
+  Read 2026-12-30, source of the Home Assistant version in
+  `requirements_test.txt`.
 - **Helpers** such as `battery_notes` add entities to the device of another
   integration under a config entry of their own; they say nothing about the
   device.

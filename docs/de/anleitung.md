@@ -84,6 +84,42 @@ Assistant und solange die Integration des Geräts nicht geladen ist, beginnt
 und endet nichts. Hinzugefügte, entfernte, umbenannte, aktivierte oder
 deaktivierte Geräte werden ohne Neustart erkannt.
 
+Ein Funkgerät, dessen Signalsensor `gone_after` Minuten nicht verfügbar ist,
+gilt für die Vorfälle als weg. Für seinen Zustand sagt das allein nichts: Es
+entscheidet die Wartezeit oben. Nur wenn es Teil eines gemeinsamen Vorfalls ist
+(viele Geräte einer Funkart verschwinden zusammen), ist es sofort `daily`.
+
+### Aussetzer
+
+Ein Netzwerkgerät von UniFi, das immer wieder kurz aussetzt, ist nie 15 Minuten
+am Stück offline und trotzdem kaputt. Die Prüfung `dropouts` zählt jeden Wechsel
+seines Zustandssensors von online zu offline (`disconnected`,
+`heartbeat_missed`, `isolated`, `adoption_failed`); `unavailable` und
+`unknown` dazwischen sind kein Aussetzer. Fünf Aussetzer innert einer Stunde
+sind ein Problem der Stufe `critical`, mit den Aussetzern der letzten Stunde als
+`value` und dem ersten davon als `since`. Es endet nach 3 Stunden ohne
+Aussetzer. Gemessen auf einem System: Ein Access Point setzte etwa 7 Mal pro
+Stunde für eine Minute aus, die sechs anderen nie. Andere Geräte werden noch
+nicht auf Aussetzer geprüft.
+
+### Woran ein Gerät hängt
+
+Ein Gerät hängt an seiner Bridge (dem Gerät, über das es in Home Assistant
+verbunden ist) und, bei einem WLAN-Gerät, das UniFi auch als Client sieht, am
+Access Point, mit dem der Client zuletzt verbunden war. Begann das Problem
+`offline` oder `weaker` des Geräts höchstens 30 Minuten vor dem Problem
+(`offline` oder `dropouts`) dessen, woran es hängt, oder währenddessen, ist es
+erklärt: Es erhält `cause` mit der Geräte-ID der Bridge oder des Access Points,
+und seine Stufe sinkt auf `info`. Ein solches Gerät zählt in
+`sensor.dead_parrot_health` als `affected`, nicht unter einer Stufe; seine
+übrigen Prüfungen zählen wie gewohnt. Ist die Ursache vorbei, haben ihre Geräte
+15 Minuten Zeit, zurückzukommen.
+
+Ist die Integration eines Geräts 15 Minuten lang nicht geladen (die
+Einrichtung schlug fehl oder wartet auf einen neuen Versuch), ist `offline` ihrer
+Geräte unbekannt mit `reason: integration`, und `sensor.dead_parrot_health`
+führt die Integration in `integrations` auf und ist mindestens `daily`.
+
 ### Neue Geräte
 
 Alles, was beim ersten Lauf von Dead Parrot vorhanden ist, gilt als bekannt.
@@ -137,16 +173,18 @@ wenn ich es bis morgen liegen lasse?*
 
 | Zustand | Bedeutung |
 |---|---|
-| `critical` (Kritisch) | Sofort handeln: Ein Netzwerkgerät oder ein Schloss ist offline. |
-| `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist weg, oder sein Signal ist zusammen mit vielen anderen Geräten schwächer als üblich. |
-| `info` (Info) | Gut zu wissen: Das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist). |
+| `critical` (Kritisch) | Sofort handeln: Ein Netzwerkgerät oder ein Schloss ist offline, oder ein Netzwerkgerät setzt immer wieder aus. |
+| `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist länger offline, als seine Art erlaubt, oder es ist zusammen mit vielen anderen Geräten weg oder schwächer als üblich. |
+| `info` (Info) | Gut zu wissen: Das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist), oder das Problem ist durch das erklärt, woran das Gerät hängt. |
 | `ok` (In Ordnung) | Keine Prüfung fand ein Problem, und mindestens eine konnte es beurteilen. |
 | unbekannt | Noch nichts messbar: lernt noch, kein Wert, nichts, was es sagen kann, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
 
 Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
-`checks` listet sie auf (`signal`, `offline`), je mit `answer` (`problem`,
-`ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`),
-`value` (dBm) und `since`; es wird nicht in der Datenbank gespeichert. Das
+`checks` listet sie auf (`signal`, `offline`, `dropouts`), je mit `answer`
+(`problem`, `ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`,
+`waiting`, `dropouts`, `integration`), `value` (dBm oder Aussetzer der letzten
+Stunde) und `since`, dazu `cause`, wenn das Problem durch das erklärt ist, woran
+das Gerät hängt; es wird nicht in der Datenbank gespeichert. Das
 Attribut `new` ist bei einem neuen Gerät `true`, bis es bestätigt ist. Ein
 Gerät, das nicht
 mehr überwacht wird, verliert den Sensor; ein Sensor, den Sie deaktiviert
@@ -160,7 +198,7 @@ und es löst kein Ereignis aus.
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte. Die Attribute `critical`, `daily`, `info`, `ok` und `unknown` zählen die Geräte; jedes Gerät zählt einmal. `new` zählt die noch nicht bestätigten Geräte. |
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte. |
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
@@ -185,7 +223,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 |---|---|---|
 | `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth. Mindestens eine. Offline wird bei jedem Gerät geprüft. | beide |
 | `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. | keine |
-| `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät als weg gilt (1 bis 1440). | 5 |
+| `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät in einem Vorfall als weg gilt (1 bis 1440). Sein Zustand wartet die Wartezeit seiner Art ab, ausser der Vorfall ist gemeinsam. | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
 
 ## Was tun bei einem Vorfall
@@ -247,6 +285,9 @@ Geräten, dem üblichen und dem aktuellen Wert auflistet.
   letzten Wert eines toten Geräts behalten, fallen so nicht auf.
 - Es beobachtet nur. Es verbindet oder startet keine Geräte neu und spricht mit
   keinem Router oder Access Point.
+- Aussetzer werden nur bei Netzwerkgeräten von UniFi gezählt. Eine Ursache
+  wird eine Stufe weiter oben gesucht: eine Bridge oder der Access Point eines
+  UniFi-Clients.
 - Das Signal nur von WLAN- und Bluetooth-Geräten. Zigbee-, Z-Wave- und
   Thread-Geräte werden auf offline geprüft, nicht auf ihr Signal.
 - Ein Gerät braucht 7 Tage Verlauf, bevor sein Signal beurteilt wird.

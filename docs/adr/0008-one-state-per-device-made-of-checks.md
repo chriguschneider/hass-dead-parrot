@@ -164,8 +164,8 @@ Decided by: owner.
 
 ## Open
 
-- The limit for `dropouts`: 5 within an hour for access points fits the
-  measurement; the limit for other devices is measured before it is set.
+- The limit of `dropouts` for devices other than UniFi network equipment is
+  measured before it is set (see the amendment of the third step).
 
 ## Amendment 2026-12-30: first step (#42)
 
@@ -190,9 +190,46 @@ Decided by: owner.
 - While the waiting time runs, `offline` answers `ok` with `reason: waiting`
   and `since`. A wireless device keeps the stricter result of its signal
   sensor (gone after `gone_after`) next to it; the worse of the two counts.
+  *Corrected by the third step (#46): only a `gone` problem of a shared
+  incident.*
 - The start of an outage and the new devices are kept in
   `.storage/dead_parrot.devices`, keyed by the main device registry id. That
   file is removed with the integration.
 - The Health sensor of a disabled device is left to Home Assistant, which
   disables it with the device and enables it again; it is not removed.
 Decided by: owner (#44).
+
+## Amendment 2026-12-30: third step (#46)
+
+- **One rule for `offline`.** `gone_after` belongs to the incidents only. For
+  the health of a device a single `gone` problem says nothing; the waiting time
+  and level of `defaults.py` decide alone. A `gone` problem in a **shared**
+  incident stays `daily`, as for `signal`. Devices whose `offline` is not
+  checked by default stay unchecked in both cases.
+- **`dropouts`** (the limit moved here from "Open"). Measured on one system in
+  10 days: one access point was `disconnected` 1,718 times for 63 seconds on
+  average, about 7 times an hour; the six other access points had no dropout
+  and were `unavailable` only while Home Assistant or the controller restarted
+  (docs/upstream.md, "Dropouts"). For UniFi network equipment only: a dropout
+  is one change of its `device_state` entity from an online state to an
+  offline one (the lists of section 4), counted from state change events;
+  `unavailable` and `unknown` are no dropout and do not end one. Five within
+  one hour are a `critical` problem, with the dropouts of the last hour as
+  value and the first as since; it ends after 3 hours without one. The moments
+  of the last 3 hours are kept in `.storage/dead_parrot.devices`.
+- **What a device hangs on:** the access point named by `ap_mac` of its
+  UniFi client's `device_tracker` (the last one, kept in
+  `.storage/dead_parrot.devices`), and the `via_device_id` of any of its
+  registry entries. A problem of `offline` or `dropouts` of that device
+  explains the device's `offline` (`gone`) or `signal` (`weaker`) problem that
+  began at most 30 minutes before it or during it: the result gets
+  `cause: <device registry id>` and level `info`, and the house counts the
+  device as `affected`, not under a level. A cause that is over explains for
+  15 more minutes.
+- **An integration not loaded** (`setup_retry`, `setup_error`,
+  `failed_unload`) for 15 minutes makes `offline` of its devices `unknown` with
+  `reason: integration`. No device is named after it; the house lists it in
+  `integrations` and is at least `daily`.
+- The incidents do not take the cause over yet.
+
+Decided by: owner (#46).

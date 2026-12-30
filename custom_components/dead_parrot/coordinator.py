@@ -35,7 +35,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import incidents, sources
+from . import causes, incidents, sources
 from .baseline import (
     LEARNING,
     WINDOW_DAYS,
@@ -62,7 +62,7 @@ from .const import (
     STARTUP_GRACE,
     signal_device_health,
 )
-from .levels import CheckResult, worse
+from .levels import Answer, CheckResult, worse
 from .store import IncidentStore
 from .watcher import DeviceWatcher
 
@@ -155,6 +155,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self.health: dict[str, dict[str, CheckResult]] = {}
         # The signal sensors' checks by main device id, as of the last run.
         self._signal_health: dict[str, dict[str, CheckResult]] = {}
+        # The last problem of every device others may hang on (#46).
+        self._spans: dict[str, causes.Span] = {}
         self.devices = DeviceWatcher(
             hass, self._excluded, self.count_from, self._async_devices_changed
         )
@@ -258,16 +260,25 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
 
     @callback
     def _async_devices_changed(self, device_ids: set[str] | None) -> None:
-        """The watcher judged again between two runs."""
+        """The watcher judged again between two runs.
+
+        A device's change can explain the problems of the devices that hang
+        on it, so every device is looked at again and only those that changed
+        are told.
+        """
         if self.data is None:
             return
+        before = self.health
+        self.health = self._health()
         if device_ids is None:
-            self.health = self._merged_health()
             self.async_update_listeners()
             return
-        for device_id in device_ids:
-            if results := self._merged(device_id):
-                self.health[device_id] = results
+        changed = set(device_ids) | {
+            device_id
+            for device_id in before.keys() | self.health.keys()
+            if before.get(device_id) != self.health.get(device_id)
+        }
+        for device_id in changed:
             async_dispatcher_send(self.hass, signal_device_health(device_id))
         async_dispatcher_send(self.hass, SIGNAL_HEALTH)
 
@@ -277,19 +288,41 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self.devices.async_confirm(device_id)
 
     def _merged(self, device_id: str) -> dict[str, CheckResult]:
-        """The signal checks and `offline` of the watcher of one device."""
+        """The signal checks and those of the watcher of one device.
+
+        `offline` is the watcher's: its waiting time and level decide alone.
+        The signal sensor adds only a `gone` problem of a shared incident
+        (#46). A device whose `offline` is not checked has none at all.
+        """
         results = dict(self._signal_health.get(device_id, {}))
-        if (offline_result := self.devices.results.get(device_id)) is not None:
-            results[OFFLINE] = (
-                worse(results[OFFLINE], offline_result)
-                if OFFLINE in results
-                else offline_result
-            )
+        from_signal = results.pop(OFFLINE, None)
+        device = self.devices.devices.get(device_id)
+        own = self.devices.results.get(device_id)
+        if own is not None:
+            results |= own
+            if from_signal is not None and from_signal.answer is Answer.PROBLEM:
+                results[OFFLINE] = worse(own[OFFLINE], from_signal)
+        elif from_signal is not None and (device is None or device.default is not None):
+            results[OFFLINE] = from_signal
         return results
 
-    def _merged_health(self) -> dict[str, dict[str, CheckResult]]:
+    def _health(self) -> dict[str, dict[str, CheckResult]]:
+        """The checks of every device, those explained by a cause at `info`."""
         ids = self._signal_health.keys() | self.devices.results.keys()
-        return {device_id: self._merged(device_id) for device_id in sorted(ids)}
+        merged = {device_id: self._merged(device_id) for device_id in sorted(ids)}
+        now = dt_util.utcnow()
+        self._spans = causes.track(
+            self._spans,
+            {device_id: causes.problem_start(r) for device_id, r in merged.items()},
+            now,
+        )
+        parents = self.devices.parents
+        return {
+            device_id: causes.explain(
+                device_id, results, parents.get(device_id, ()), self._spans, now
+            )
+            for device_id, results in merged.items()
+        }
 
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]
@@ -477,7 +510,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             main = self._signal_health.setdefault(self.devices.main_of(device_id), {})
             for name, result in results.items():
                 main[name] = worse(main[name], result) if name in main else result
-        self.health = self._merged_health()
+        self.health = self._health()
         self._send(steps, checks)
         return checks
 
@@ -503,6 +536,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             ),
             OFFLINE: offline.check(
                 gone_since=since(incidents.GONE),
+                shared=incident is not None and incident.shared,
                 available=state is not None and state.state != STATE_UNAVAILABLE,
                 platform=sensor.platform,
             ),

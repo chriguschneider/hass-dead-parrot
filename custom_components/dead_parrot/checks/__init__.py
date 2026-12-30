@@ -6,5 +6,6 @@ what the coordinator knows into a `levels.CheckResult`.
 
 from __future__ import annotations
 
+DROPOUTS = "dropouts"
 OFFLINE = "offline"
 SIGNAL = "signal"

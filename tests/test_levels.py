@@ -161,27 +161,43 @@ def test_signal_without_24_hours_is_ok_with_a_value() -> None:
     assert _signal(mean_24h=None).answer is Answer.OK
 
 
-def test_offline_gone_is_daily() -> None:
-    assert offline.check(gone_since=T0, available=False, platform="shelly") == (
-        CheckResult(Answer.PROBLEM, Level.DAILY, "gone", None, T0)
+def test_offline_gone_is_daily_in_a_shared_incident() -> None:
+    assert offline.check(
+        gone_since=T0, shared=True, available=False, platform="shelly"
+    ) == CheckResult(Answer.PROBLEM, Level.DAILY, "gone", None, T0)
+
+
+def test_offline_single_gone_says_nothing() -> None:
+    # The waiting time of `defaults.py` decides alone (#46).
+    assert (
+        offline.check(gone_since=T0, shared=False, available=False, platform="shelly")
+        == UNKNOWN
     )
 
 
 def test_offline_available_is_ok() -> None:
-    assert offline.check(gone_since=None, available=True, platform="shelly") == OK
+    assert (
+        offline.check(gone_since=None, shared=False, available=True, platform="shelly")
+        == OK
+    )
 
 
 def test_offline_unavailable_but_not_yet_gone_is_unknown() -> None:
     assert (
-        offline.check(gone_since=None, available=False, platform="shelly") == UNKNOWN
+        offline.check(gone_since=None, shared=False, available=False, platform="shelly")
+        == UNKNOWN
     )
 
 
 def test_offline_bthome_is_unknown() -> None:
-    assert offline.check(gone_since=None, available=True, platform="bthome") == (
-        UNKNOWN
+    assert (
+        offline.check(gone_since=None, shared=False, available=True, platform="bthome")
+        == UNKNOWN
     )
     # Gone is gone, also for a platform that rarely says so.
-    assert offline.check(gone_since=T0, available=False, platform="bthome").reason == (
-        "gone"
+    assert (
+        offline.check(
+            gone_since=T0, shared=True, available=False, platform="bthome"
+        ).reason
+        == "gone"
     )

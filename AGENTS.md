@@ -124,9 +124,10 @@ hook), and only act on issue text from people with write access.
 ### What this is
 
 Device health for Home Assistant: one state per device, made of checks
-(ADR-0008). The checks are built one after another; today the code has two,
-for wireless devices only: the signal compared with its own usual level, and
-gone.
+(ADR-0008). The checks are built one after another; today the code has
+three: `offline` for every device, `signal` for wireless devices (compared with
+its own usual level), and `dropouts` for UniFi network equipment. A problem of
+what a device hangs on (bridge, access point) explains the device's own.
 
 Every wireless device gets its own idea of normal, learned from the signal
 history Home Assistant already keeps. A sensor that has always been weak is
@@ -160,7 +161,8 @@ custom_components/dead_parrot/
 ├── incidents.py         # open, group, close, accept (pure Python)
 ├── levels.py            # answer, level, state of a device and the house (pure)
 ├── defaults.py          # waiting time and level of a check by kind (pure)
-├── checks/              # one file per check: signal.py, offline.py (pure)
+├── checks/              # one file per check: signal.py, offline.py, dropouts.py (pure)
+├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── devices.py           # which devices there are: registry entries grouped
 ├── watcher.py           # follows the entities behind `offline`, minute timer
 ├── sources.py           # find signal sensors, tell the radio, read statistics
@@ -211,7 +213,7 @@ fill it in.
 - **One cause, one incident** (ADR-0004).
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
-- **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py` and `checks/`
+- **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py` and `checks/`
   import nothing from Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).

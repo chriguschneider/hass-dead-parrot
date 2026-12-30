@@ -84,12 +84,19 @@ class DeviceRecords:
 
     `known` holds every device seen so far; `offline_since` the start of an
     outage, so a restart does not reset it; `new` the devices not confirmed.
-    `first_run` is True when nothing was stored yet.
+    `dropouts` are the moments of the last 3 hours and `dropouts_since` the
+    start of a running `dropouts` problem; `access_point` the registry id of
+    the access point last named by the device's network client, which loses
+    the name while it is offline (#46). `first_run` is True when nothing was
+    stored yet.
     """
 
     known: set[str] = field(default_factory=set)
     offline_since: dict[str, datetime] = field(default_factory=dict)
     new: set[str] = field(default_factory=set)
+    dropouts: dict[str, list[datetime]] = field(default_factory=dict)
+    dropouts_since: dict[str, datetime] = field(default_factory=dict)
+    access_point: dict[str, str] = field(default_factory=dict)
     first_run: bool = False
 
     def to_json(self) -> dict[str, Any]:
@@ -100,6 +107,12 @@ class DeviceRecords:
                 record["offline_since"] = since.isoformat()
             if device_id in self.new:
                 record["new"] = True
+            if moments := self.dropouts.get(device_id):
+                record["dropouts"] = [m.isoformat() for m in moments]
+            if (since := self.dropouts_since.get(device_id)) is not None:
+                record["dropouts_since"] = since.isoformat()
+            if (access_point := self.access_point.get(device_id)) is not None:
+                record["access_point"] = access_point
             devices[device_id] = record
         return {"devices": devices}
 
@@ -135,6 +148,15 @@ class DeviceStore:
                 records.new.add(device_id)
             if (since := _moment(record.get("offline_since"))) is not None:
                 records.offline_since[device_id] = since
+            moments = record.get("dropouts")
+            if isinstance(moments, list) and (
+                kept := [m for m in map(_moment, moments) if m is not None]
+            ):
+                records.dropouts[device_id] = kept
+            if (since := _moment(record.get("dropouts_since"))) is not None:
+                records.dropouts_since[device_id] = since
+            if isinstance(access_point := record.get("access_point"), str):
+                records.access_point[device_id] = access_point
         return records
 
     @callback

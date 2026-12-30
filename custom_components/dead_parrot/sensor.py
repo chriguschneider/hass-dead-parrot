@@ -35,6 +35,7 @@ from .levels import (
     Level,
     device_level,
     house_counts,
+    house_entry,
     house_level,
 )
 
@@ -179,13 +180,17 @@ def _state(level: Level | Answer) -> str | None:
 
 
 def _check_attributes(result: CheckResult) -> dict[str, Any]:
-    return {
+    attributes = {
         "answer": result.answer.value,
         "level": None if result.level is None else result.level.value,
         "reason": result.reason,
         "value": result.value,
         "since": None if result.since is None else result.since.isoformat(),
     }
+    # Only on a problem explained by what the device hangs on (#46).
+    if result.cause is not None:
+        attributes["cause"] = result.cause
+    return attributes
 
 
 class HealthSensor(_HealthBase):
@@ -227,8 +232,9 @@ class HealthSensor(_HealthBase):
 
 
 class HouseHealthSensor(DeadParrotEntity, _HealthBase):
-    """The highest level of all devices, with the devices per state and the
-    number of new ones."""
+    """The highest level of all devices, with the devices per state, those
+    only affected by a cause, the integrations that are not loaded and the
+    number of new devices."""
 
     _signal = SIGNAL_HEALTH
 
@@ -236,19 +242,31 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
         _HealthBase.__init__(self, entry.runtime_data.coordinator)
         DeadParrotEntity.__init__(self, entry, HEALTH)
 
-    def _levels(self) -> list[Level | Answer]:
+    def _entries(self) -> list[Level | Answer | None]:
         return [
-            device_level(results.values())
+            house_entry(results.values())
             for results in self.coordinator.health.values()
         ]
 
     @property
     def native_value(self) -> str | None:
-        return _state(house_level(self._levels()))
+        level = house_level(e for e in self._entries() if e is not None)
+        # An integration that does not load is worth knowing today (#46).
+        if self.coordinator.devices.integrations and (
+            not isinstance(level, Level) or level < Level.DAILY
+        ):
+            level = Level.DAILY
+        return _state(level)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         new = self.coordinator.devices.new
-        return house_counts(self._levels()) | {
-            "new": sum(d in new for d in self.coordinator.health)
+        entries = self._entries()
+        return house_counts(e for e in entries if e is not None) | {
+            "affected": entries.count(None),
+            "integrations": [
+                {"domain": domain, "since": since.isoformat()}
+                for domain, since in self.coordinator.devices.integrations
+            ],
+            "new": sum(d in new for d in self.coordinator.health),
         }

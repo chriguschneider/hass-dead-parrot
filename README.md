@@ -134,6 +134,40 @@ restart. Nothing starts or ends in the first ten minutes after Home Assistant
 has started, or while the device's integration is not loaded. Devices added,
 removed, renamed, enabled or disabled are followed without a restart.
 
+A wireless device whose signal sensor is unavailable for `gone_after` minutes
+counts as gone for the incidents. For its health that says nothing on its
+own: the waiting time above decides. Only when it is part of a shared
+incident (many devices of one radio vanish together) is it `daily` at once.
+
+### Dropouts
+
+UniFi network equipment that keeps dropping out for a moment never stays
+offline for 15 minutes, yet it is broken. The check `dropouts` counts every
+change of its state sensor from online to offline (`disconnected`,
+`heartbeat_missed`, `isolated`, `adoption_failed`); `unavailable` and
+`unknown` in between are no dropout. Five dropouts within one hour are a
+`critical` problem, with the dropouts of the last hour as `value` and the first
+of them as `since`. It ends after 3 hours without a dropout. Measured on one
+system: one access point dropped out about 7 times an hour for a minute each,
+the six others never. Other devices are not checked for dropouts yet.
+
+### What a device hangs on
+
+A device hangs on its bridge (the device it is connected through in Home
+Assistant) and, for a Wi-Fi device that UniFi also sees as a client, on the
+access point the client was last connected to. When the device's `offline` or
+`weaker` problem began at most 30 minutes before the problem (`offline` or
+`dropouts`) of what it hangs on, or during it, the problem is explained: it gets
+`cause` with the device id of the bridge or access point, and its level drops to
+`info`. Such a device counts as `affected` in `sensor.dead_parrot_health`, not
+under a level; its other checks count as usual. When the cause is over, its
+devices have 15 minutes to come back.
+
+When a device's integration is not loaded (it failed to set up or waits for a
+retry) for 15 minutes, its devices have `offline` unknown with
+`reason: integration`, and `sensor.dead_parrot_health` lists the integration in
+`integrations` and is at least `daily`.
+
 ### New devices
 
 Everything present when Dead Parrot first runs counts as known. A device seen
@@ -182,16 +216,18 @@ for it. Its state answers *what happens if I ignore it until tomorrow?*
 
 | State | Meaning |
 |---|---|
-| `critical` | Act now: network equipment or a lock is offline. |
-| `daily` | Broken, but it can wait until tomorrow: the device is gone, or its signal is weaker than usual together with many other devices. |
-| `info` | Good to know: the signal is weaker than usual, or it is weak (-75 dBm or less over the last 24 hours, even if that is usual). |
+| `critical` | Act now: network equipment or a lock is offline, or network equipment keeps dropping out. |
+| `daily` | Broken, but it can wait until tomorrow: the device is offline for longer than its kind allows, or it is gone or its signal is weaker than usual together with many other devices. |
+| `info` | Good to know: the signal is weaker than usual, or it is weak (-75 dBm or less over the last 24 hours, even if that is usual), or the problem is explained by what the device hangs on. |
 | `ok` | No check found a problem, and at least one could tell. |
 | unknown | Nothing could be measured yet: still learning, no value, nothing that tells, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
 
 The state is the highest level of the device's checks. The attribute `checks`
-lists them (`signal`, `offline`), each with `answer` (`problem`, `ok`,
-`unknown`), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`), `value`
-(dBm) and `since`; it is not written to the recorder. The attribute `new` is
+lists them (`signal`, `offline`, `dropouts`), each with `answer` (`problem`,
+`ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`,
+`dropouts`, `integration`), `value` (dBm, or dropouts in the last hour) and
+`since`, and `cause` when the problem is explained by what the device hangs on;
+it is not written to the recorder. The attribute `new` is
 `true` for a new device until it is confirmed. A device that is no longer
 watched loses the sensor; one you disabled stays disabled.
 
@@ -202,7 +238,7 @@ that something changed. It is never an incident and sends no event.
 
 | Entity | What it is |
 |---|---|
-| `sensor.dead_parrot_health` | The highest health of all watched devices. The attributes `critical`, `daily`, `info`, `ok` and `unknown` count the devices; each device counts once. `new` counts the devices not confirmed yet. |
+| `sensor.dead_parrot_health` | The highest health of all watched devices, at least `daily` while an integration is not loaded. The attributes `critical`, `daily`, `info`, `ok`, `unknown` and `affected` (only problems explained by what the device hangs on) count the devices; each device counts once. `integrations` lists the integrations not loaded for 15 minutes (`domain`, `since`). `new` counts the devices not confirmed yet. |
 | `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
 | `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
@@ -227,7 +263,7 @@ reloads the integration; open incidents stay.
 |---|---|---|
 | `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth. At least one. Offline is checked for every device. | both |
 | `excluded_devices` | Devices to leave out, from every check. | none |
-| `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone (1 to 1440). | 5 |
+| `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone in an incident (1 to 1440). Its health waits for the waiting time of its kind, unless the incident is shared. | 5 |
 | `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |
 
 ## What to do with an incident
@@ -282,6 +318,8 @@ current level.
   last value of a dead device are not caught that way.
 - It observes. It does not reconnect or restart devices, and it talks to no
   router or access point.
+- Dropouts are counted for UniFi network equipment only. A cause is found one
+  step up: a bridge, or the access point of a UniFi client.
 - The signal of Wi-Fi and Bluetooth devices only. Zigbee, Z-Wave and Thread
   devices are checked for being offline, not for their signal.
 - A device needs 7 days of history before its signal is judged.

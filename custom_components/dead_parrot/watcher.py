@@ -1,9 +1,11 @@
-"""`offline` of every device, between the runs of the coordinator (#44).
+"""`offline` and `dropouts` of every device, between the runs of the
+coordinator (#44, #46), and what each device hangs on.
 
 Only the entities behind a check are followed, by state change events, plus
 one timer a minute for the running waiting times (ADR-0008 section 9). There
-is no loop over all states and no template. The start of an outage and the
-new devices are kept in `.storage/dead_parrot.devices`.
+is no loop over all states and no template. The start of an outage, the
+dropouts of the last 3 hours, the last access point of a client and the new
+devices are kept in `.storage/dead_parrot.devices`.
 """
 
 from __future__ import annotations
@@ -12,7 +14,8 @@ import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -24,10 +27,11 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from .checks import offline
+from .causes import INTEGRATION, INTEGRATION_AFTER
+from .checks import DROPOUTS, OFFLINE, dropouts, offline
 from .const import DOMAIN
 from .devices import Device, async_discover
-from .levels import CheckResult
+from .levels import Answer, CheckResult
 from .store import DeviceRecords, DeviceStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,9 +40,24 @@ _LOGGER = logging.getLogger(__name__)
 REGISTRY_DELAY = 5.0
 TICK = timedelta(minutes=1)
 
+# A config entry in one of these states is not loaded and stays so without
+# help; `not_loaded` and `setup_in_progress` are part of every start (#46).
+NOT_LOADED = frozenset(
+    {
+        ConfigEntryState.SETUP_RETRY,
+        ConfigEntryState.SETUP_ERROR,
+        ConfigEntryState.FAILED_UNLOAD,
+    }
+)
+
+# docs/upstream.md, "Access point of a client": the UniFi client tracker names
+# its access point in this attribute while the client is connected.
+AP_MAC = "ap_mac"
+
 
 class DeviceWatcher:
-    """The devices there are and the `offline` result of each checked one.
+    """The devices there are, the checks of each checked one, and what each
+    hangs on.
 
     `count_from(config_entry_id)` is the moment from which an outage of a
     device of that config entry may start, None while it is not loaded.
@@ -60,12 +79,19 @@ class DeviceWatcher:
         self._store = DeviceStore(hass)
         self._records = DeviceRecords()
         self.devices: dict[str, Device] = {}
-        # `offline` of every device that has it, by main registry id.
-        self.results: dict[str, CheckResult] = {}
+        # `offline` and `dropouts` of every checked device, by main registry id.
+        self.results: dict[str, dict[str, CheckResult]] = {}
+        # What each device hangs on: main ids of its bridges and access point.
+        self.parents: dict[str, frozenset[str]] = {}
         self._main_of: dict[str, str] = {}
         self._by_entity: dict[str, str] = {}
         # Offline, but not judged yet: startup, or integration not loaded.
         self._pending: set[str] = set()
+        # Config entries of the devices that are not loaded, and since when.
+        self._not_loaded: dict[str, datetime] = {}
+        # The last state of network equipment other than `unavailable` and
+        # `unknown`, by main id: those are no dropout and do not end one.
+        self._last_network: dict[str, str] = {}
         self._unsub_states: CALLBACK_TYPE | None = None
         self._listening = False
 
@@ -77,6 +103,17 @@ class DeviceWatcher:
     def main_of(self, device_id: str) -> str:
         """The main registry id of the device's group."""
         return self._main_of.get(device_id, device_id)
+
+    @property
+    def integrations(self) -> list[tuple[str, datetime]]:
+        """Domain and since of the integrations not loaded for 15 minutes."""
+        now = dt_util.utcnow()
+        found = []
+        for entry_id, since in self._not_loaded.items():
+            entry = self.hass.config_entries.async_get_entry(entry_id)
+            if entry is not None and now - since >= INTEGRATION_AFTER:
+                found.append((entry.domain, since))
+        return sorted(found)
 
     async def async_load(self) -> None:
         """Read the stored records; never fails the setup."""
@@ -155,6 +192,10 @@ class DeviceWatcher:
             self._follow()
         self._update_records()
         now = dt_util.utcnow()
+        self._update_integrations(now)
+        parents = self.parents
+        self._update_parents()
+        changed |= parents != self.parents
         results = {
             d.id: self._evaluate(d, now)
             for d in self.devices.values()
@@ -184,9 +225,79 @@ class DeviceWatcher:
         checked = {d.id for d in self.devices.values() if d.default is not None}
         for device_id in records.offline_since.keys() - checked:
             del records.offline_since[device_id]
+        network = {
+            d.id
+            for d in self.devices.values()
+            if d.default is not None and d.network_state is not None
+        }
+        for kept in (records.dropouts, records.dropouts_since, self._last_network):
+            for device_id in kept.keys() - network:
+                del kept[device_id]
+        for device_id in records.access_point.keys() - self.devices.keys():
+            del records.access_point[device_id]
+        for device_id in network - self._last_network.keys():
+            state = self.hass.states.get(self.devices[device_id].followed[0])
+            if state is not None and _known(state.state):
+                self._last_network[device_id] = state.state
         self._pending &= checked
         if records.to_json() != before:
             self._store.async_delay_save(records)
+
+    @callback
+    def _update_integrations(self, now: datetime) -> None:
+        entry_ids = {d.config_entry_id for d in self.devices.values()}
+        for entry_id in entry_ids:
+            entry = self.hass.config_entries.async_get_entry(entry_id)
+            if entry is not None and entry.state in NOT_LOADED:
+                self._not_loaded.setdefault(entry_id, now)
+            else:
+                self._not_loaded.pop(entry_id, None)
+        for entry_id in self._not_loaded.keys() - entry_ids:
+            del self._not_loaded[entry_id]
+
+    @callback
+    def _update_parents(self) -> None:
+        """What each device hangs on: its bridges and its access point.
+
+        Only reading states and the registry (ADR-0002).
+        """
+        records = self._records
+        access_points = {
+            mac: d.id
+            for d in self.devices.values()
+            if d.network_state is not None
+            for mac in d.macs
+        }
+        parents: dict[str, frozenset[str]] = {}
+        for device in self.devices.values():
+            found = {
+                main
+                for via in device.via
+                if (main := self.main_of(via)) in self.devices and main != device.id
+            }
+            for entity_id in device.trackers:
+                state = self.hass.states.get(entity_id)
+                ap_mac = None if state is None else state.attributes.get(AP_MAC)
+                if not isinstance(ap_mac, str):
+                    continue
+                access_point = access_points.get(dr.format_mac(ap_mac))
+                if (
+                    access_point is not None
+                    and records.access_point.get(device.id) != access_point
+                ):
+                    records.access_point[device.id] = access_point
+                    self._store.async_delay_save(records)
+            # An offline client loses the attribute: the last one counts.
+            access_point = records.access_point.get(device.id)
+            if (
+                access_point is not None
+                and access_point in self.devices
+                and access_point != device.id
+            ):
+                found.add(access_point)
+            if found:
+                parents[device.id] = frozenset(found)
+        self.parents = parents
 
     @callback
     def _follow(self) -> None:
@@ -202,31 +313,123 @@ class DeviceWatcher:
 
     @callback
     def _async_state_changed(self, event: Event[EventStateChangedData]) -> None:
-        device_id = self._by_entity.get(event.data["entity_id"])
-        if device_id is not None:
-            self._judge({device_id})
+        entity_id = event.data["entity_id"]
+        device_id = self._by_entity.get(entity_id)
+        if device_id is None:
+            return
+        device = self.devices.get(device_id)
+        new_state = event.data["new_state"]
+        if (
+            device is not None
+            and device.network_state == entity_id
+            and new_state is not None
+            and _known(new_state.state)
+        ):
+            # Counted from the state change events, each change once (#46).
+            last = self._last_network.get(device_id)
+            if dropouts.is_dropout(last, new_state.state):
+                records = self._records
+                moment = new_state.last_changed
+                records.dropouts[device_id] = [
+                    *dropouts.recent(records.dropouts.get(device_id, ()), moment),
+                    moment,
+                ]
+                self._store.async_delay_save(records)
+            self._last_network[device_id] = new_state.state
+        self._judge({device_id})
 
     @callback
     def _async_tick(self, now: datetime) -> None:
-        self._judge(self._records.offline_since.keys() | self._pending)
+        records = self._records
+        before = self.integrations
+        # Devices of an integration that loads again are judged once more too.
+        not_loaded_before = set(self._not_loaded)
+        self._update_integrations(dt_util.utcnow())
+        parents = self.parents
+        self._update_parents()
+        not_loaded = {
+            d.id
+            for d in self.devices.values()
+            if d.config_entry_id in self._not_loaded.keys() | not_loaded_before
+        }
+        changed = self._judge(
+            records.offline_since.keys()
+            | self._pending
+            | records.dropouts.keys()
+            | records.dropouts_since.keys()
+            | not_loaded,
+            notify=False,
+        )
+        if self.integrations != before or parents != self.parents:
+            self._on_change(None)
+        else:
+            # A cause that is over explains for a while longer: the
+            # coordinator looks again every minute, also when nothing changed.
+            self._on_change(changed)
 
     @callback
-    def _judge(self, device_ids: set[str]) -> None:
+    def _judge(self, device_ids: set[str], *, notify: bool = True) -> set[str]:
         now = dt_util.utcnow()
         changed = set()
         for device_id in device_ids:
             device = self.devices.get(device_id)
             if device is None or device.default is None:
                 continue
-            result = self._evaluate(device, now)
-            if result != self.results.get(device_id):
-                self.results[device_id] = result
+            results = self._evaluate(device, now)
+            if results != self.results.get(device_id):
+                self.results[device_id] = results
                 changed.add(device_id)
-        if changed:
+        if changed and notify:
             self._on_change(changed)
+        return changed
 
     @callback
-    def _evaluate(self, device: Device, now: datetime) -> CheckResult:
+    def _evaluate(self, device: Device, now: datetime) -> dict[str, CheckResult]:
+        """The checks of one checked device."""
+        results = {OFFLINE: self._offline(device, now)}
+        since = self._not_loaded.get(device.config_entry_id)
+        entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
+        if (
+            since is not None
+            and now - since >= INTEGRATION_AFTER
+            # Between two ticks the entry may have loaded again.
+            and entry is not None
+            and entry.state in NOT_LOADED
+        ):
+            # Its devices say nothing now; no device is named after it (#46).
+            results[OFFLINE] = CheckResult(Answer.UNKNOWN, reason=INTEGRATION)
+        if device.network_state is not None:
+            results[DROPOUTS] = self._dropouts(device, now)
+        return results
+
+    @callback
+    def _dropouts(self, device: Device, now: datetime) -> CheckResult:
+        """`dropouts` of network equipment; starts and ends its problem."""
+        records = self._records
+        kept = records.dropouts.get(device.id, [])
+        moments = dropouts.recent(kept, now)
+        old_since = records.dropouts_since.get(device.id)
+        since = dropouts.problem_since(moments, old_since, now)
+        if moments != kept or since != old_since:
+            if moments:
+                records.dropouts[device.id] = moments
+            else:
+                records.dropouts.pop(device.id, None)
+            if since is None:
+                records.dropouts_since.pop(device.id, None)
+            else:
+                records.dropouts_since[device.id] = since
+            self._store.async_delay_save(records)
+        state = self.hass.states.get(device.followed[0])
+        return dropouts.check(
+            moments=moments,
+            since=since,
+            now=now,
+            available=state is not None and state.state != STATE_UNAVAILABLE,
+        )
+
+    @callback
+    def _offline(self, device: Device, now: datetime) -> CheckResult:
         """`offline` of one device; starts and ends its outage when it may."""
         assert device.default is not None
         states = [self.hass.states.get(e) for e in device.followed]
@@ -282,3 +485,7 @@ class DeviceWatcher:
         self._records.new -= confirmed
         self._store.async_delay_save(self._records)
         self._on_change(confirmed)
+
+
+def _known(state: str) -> bool:
+    return state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
