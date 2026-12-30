@@ -9,7 +9,7 @@ import pytest
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -62,7 +62,13 @@ def _sensor(
 
 def _steps(hass: HomeAssistant) -> list[incidents.Step]:
     steps: list[incidents.Step] = []
-    async_dispatcher_connect(hass, SIGNAL_STEP, steps.append)
+
+    # A plain `steps.append` would run in the executor, after the assertions.
+    @callback
+    def _add(step: incidents.Step) -> None:
+        steps.append(step)
+
+    async_dispatcher_connect(hass, SIGNAL_STEP, _add)
     return steps
 
 
