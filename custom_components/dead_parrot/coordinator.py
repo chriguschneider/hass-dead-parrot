@@ -5,6 +5,10 @@ read ``coordinator.data`` and are told about new data through the
 coordinator's listeners. Each check also feeds ``incidents.update``; the steps
 it returns go out once through the ``SIGNAL_STEP`` dispatcher signal, with the
 numbers of the check that produced them.
+
+`offline` of every device is followed in between by the ``DeviceWatcher``; a
+change of one device reaches only its Health sensor and the house's, through
+``SIGNAL_HEALTH``.
 """
 
 from __future__ import annotations
@@ -53,11 +57,14 @@ from .const import (
     DOMAIN,
     RADIO_BLUETOOTH,
     RADIOS,
+    SIGNAL_HEALTH,
     SIGNAL_STEP,
     STARTUP_GRACE,
+    signal_device_health,
 )
 from .levels import CheckResult, worse
 from .store import IncidentStore
+from .watcher import DeviceWatcher
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -144,9 +151,13 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self._store = IncidentStore(hass)
         self.incidents = incidents.State()
         self.accepted: dict[str, datetime] = {}
-        # The checks of every watched device, by device registry id; set with
-        # `data`.
+        # The checks of every watched device, by main device registry id.
         self.health: dict[str, dict[str, CheckResult]] = {}
+        # The signal sensors' checks by main device id, as of the last run.
+        self._signal_health: dict[str, dict[str, CheckResult]] = {}
+        self.devices = DeviceWatcher(
+            hass, self._excluded, self.count_from, self._async_devices_changed
+        )
         # Sensors seen with a state other than `unavailable` since setup; one
         # that never was is not reported as gone.
         self._seen: set[str] = set()
@@ -166,11 +177,13 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     async def async_load_store(self) -> None:
         """Read open incidents and accepted moments; never fails the setup."""
         self.incidents, self.accepted = await self._store.async_load()
+        await self.devices.async_load()
 
     async def async_save_now(self) -> None:
         """Write the state at once, e.g. before the entry unloads."""
         self._write_samples()
         await self._store.async_save(self.incidents, self.accepted)
+        await self.devices.async_save_now()
 
     @callback
     def _write_samples(self) -> bool:
@@ -216,6 +229,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         )
         if self._count_from is _NOT_YET:
             entry.async_on_unload(async_at_started(self.hass, self._async_started))
+        self.devices.async_start(entry)
 
     @callback
     def _async_started(self, hass: HomeAssistant) -> None:
@@ -229,6 +243,53 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # moment; the time before it is loaded again does not count.
         if entry.state is ConfigEntryState.LOADED:
             self._loaded_at[entry.entry_id] = dt_util.utcnow()
+
+    @callback
+    def count_from(self, config_entry_id: str) -> datetime | None:
+        """From when an outage of a device of this entry may start.
+
+        None while the entry is not loaded: entities that drop out together
+        with their config entry are no dropouts of the devices (ADR-0008).
+        """
+        entry = self.hass.config_entries.async_get_entry(config_entry_id)
+        if entry is None or entry.state is not ConfigEntryState.LOADED:
+            return None
+        return max(self._count_from, self._loaded_at.get(config_entry_id, _LONG_AGO))
+
+    @callback
+    def _async_devices_changed(self, device_ids: set[str] | None) -> None:
+        """The watcher judged again between two runs."""
+        if self.data is None:
+            return
+        if device_ids is None:
+            self.health = self._merged_health()
+            self.async_update_listeners()
+            return
+        for device_id in device_ids:
+            if results := self._merged(device_id):
+                self.health[device_id] = results
+            async_dispatcher_send(self.hass, signal_device_health(device_id))
+        async_dispatcher_send(self.hass, SIGNAL_HEALTH)
+
+    @callback
+    def async_confirm(self, device_id: str | None) -> None:
+        """Confirm one new device, or all of them."""
+        self.devices.async_confirm(device_id)
+
+    def _merged(self, device_id: str) -> dict[str, CheckResult]:
+        """The signal checks and `offline` of the watcher of one device."""
+        results = dict(self._signal_health.get(device_id, {}))
+        if (offline_result := self.devices.results.get(device_id)) is not None:
+            results[OFFLINE] = (
+                worse(results[OFFLINE], offline_result)
+                if OFFLINE in results
+                else offline_result
+            )
+        return results
+
+    def _merged_health(self) -> dict[str, dict[str, CheckResult]]:
+        ids = self._signal_health.keys() | self.devices.results.keys()
+        return {device_id: self._merged(device_id) for device_id in sorted(ids)}
 
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]
@@ -315,6 +376,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
                 async_dispatcher_send(self.hass, SIGNAL_STEP, step, checks)
 
     async def _async_update_data(self) -> dict[str, DeviceCheck]:
+        self.devices.async_update_devices()
         # A device left out, or on a radio left out, is simply not there: an
         # open problem of it ends like that of a vanished device.
         found = {
@@ -410,7 +472,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             rid: replace(c, results=self._results(rid, c, found[rid]))
             for rid, c in checks.items()
         }
-        self.health = results_by_device(checks)
+        self._signal_health = {}
+        for device_id, results in results_by_device(checks).items():
+            main = self._signal_health.setdefault(self.devices.main_of(device_id), {})
+            for name, result in results.items():
+                main[name] = worse(main[name], result) if name in main else result
+        self.health = self._merged_health()
         self._send(steps, checks)
         return checks
 

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections.abc import Iterable
+from datetime import datetime, timedelta
 
 from ..levels import Answer, CheckResult, Level
 
@@ -12,6 +13,16 @@ from ..levels import Answer, CheckResult, Level
 NEVER_UNAVAILABLE = frozenset({"bthome"})
 
 GONE = "gone"
+WAITING = "waiting"
+
+UNAVAILABLE = "unavailable"
+UNKNOWN = "unknown"
+
+# States of the UniFi `device_state` sensor that mean the equipment is away;
+# it stays available itself (ADR-0008 section 4, #44).
+NETWORK_OFFLINE = frozenset(
+    {"disconnected", "heartbeat_missed", "isolated", "adoption_failed"}
+)
 
 
 def check(
@@ -28,3 +39,46 @@ def check(
     if platform in NEVER_UNAVAILABLE or not available:
         return CheckResult(Answer.UNKNOWN)
     return CheckResult(Answer.OK)
+
+
+def entities_offline(states: Iterable[str | None]) -> bool | None:
+    """True when every entity is `unavailable`; None when none has a state."""
+    known = [s for s in states if s is not None]
+    if not known:
+        return None
+    return all(s == UNAVAILABLE for s in known)
+
+
+def network_offline(state: str | None) -> bool | None:
+    """Offline from the state of network equipment.
+
+    `unavailable` is the controller that is missing, not the equipment.
+    """
+    if state is None or state in (UNAVAILABLE, UNKNOWN):
+        return None
+    return state in NETWORK_OFFLINE
+
+
+def device_check(
+    *,
+    offline: bool | None,
+    since: datetime | None,
+    now: datetime,
+    after: timedelta,
+    level: Level,
+) -> CheckResult:
+    """The `offline` result of a whole device.
+
+    `offline` is None when nothing tells; `since` is the start of the outage,
+    None while there is none or it is not judged (startup, integration not
+    loaded). While the waiting time runs the answer is `ok`, with `since`.
+    """
+    if offline is None:
+        return CheckResult(Answer.UNKNOWN)
+    if not offline:
+        return CheckResult(Answer.OK)
+    if since is None:
+        return CheckResult(Answer.UNKNOWN)
+    if now - since >= after:
+        return CheckResult(Answer.PROBLEM, level, GONE, since=since)
+    return CheckResult(Answer.OK, reason=WAITING, since=since)

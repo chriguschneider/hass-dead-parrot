@@ -1,12 +1,15 @@
-"""Open incidents and accepted moments in `.storage/dead_parrot`.
+"""Open incidents and accepted moments in `.storage/dead_parrot`, the start of
+outages and the new devices in `.storage/dead_parrot.devices`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
-Devices are keyed by entity registry id, so a rename keeps them.
+Incidents are keyed by entity registry id, devices by device registry id, so a
+rename keeps them.
 """
 
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -69,6 +72,97 @@ class IncidentStore:
     async def async_remove(self) -> None:
         """Delete the stored file."""
         await self._store.async_remove()
+
+
+DEVICES_KEY = f"{DOMAIN}.devices"
+DEVICES_VERSION = 1
+
+
+@dataclass
+class DeviceRecords:
+    """What is kept per main device registry id (#44).
+
+    `known` holds every device seen so far; `offline_since` the start of an
+    outage, so a restart does not reset it; `new` the devices not confirmed.
+    `first_run` is True when nothing was stored yet.
+    """
+
+    known: set[str] = field(default_factory=set)
+    offline_since: dict[str, datetime] = field(default_factory=dict)
+    new: set[str] = field(default_factory=set)
+    first_run: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        devices: dict[str, dict[str, Any]] = {}
+        for device_id in sorted(self.known):
+            record: dict[str, Any] = {}
+            if (since := self.offline_since.get(device_id)) is not None:
+                record["offline_since"] = since.isoformat()
+            if device_id in self.new:
+                record["new"] = True
+            devices[device_id] = record
+        return {"devices": devices}
+
+
+class DeviceStore:
+    """Load and save `.storage/dead_parrot.devices`."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(hass, DEVICES_VERSION, DEVICES_KEY)
+
+    async def async_load(self) -> DeviceRecords:
+        """The stored records; anything unreadable counts as a first run."""
+        try:
+            data = await self._store.async_load()
+        except (
+            HomeAssistantError,
+            NotImplementedError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as err:
+            _LOGGER.warning("Stored devices are unreadable, starting empty: %s", err)
+            data = None
+        if not isinstance(data, dict) or not isinstance(data.get("devices"), dict):
+            return DeviceRecords(first_run=True)
+        records = DeviceRecords()
+        for device_id, record in data["devices"].items():
+            device_id = str(device_id)
+            records.known.add(device_id)
+            if not isinstance(record, dict):
+                continue
+            if record.get("new") is True:
+                records.new.add(device_id)
+            if (since := _moment(record.get("offline_since"))) is not None:
+                records.offline_since[device_id] = since
+        return records
+
+    @callback
+    def async_delay_save(self, records: DeviceRecords) -> None:
+        """Save a little later; Store also writes a pending save at stop."""
+        data = records.to_json()
+        self._store.async_delay_save(lambda: data, SAVE_DELAY)
+
+    async def async_save(self, records: DeviceRecords) -> None:
+        """Save now, replacing a pending delayed save."""
+        await self._store.async_save(records.to_json())
+
+    async def async_remove(self) -> None:
+        """Delete the stored file."""
+        await self._store.async_remove()
+
+
+def _moment(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        moment = None
+    if moment is None or moment.tzinfo is None:
+        _LOGGER.warning("Dropping an unreadable moment")
+        return None
+    return moment
 
 
 def _to_json(state: incidents.State, accepted: dict[str, datetime]) -> dict[str, Any]:

@@ -181,3 +181,18 @@ Decided by: owner.
   `gone` is `daily`. An open problem in an incident is a problem until the
   incident lets the device go.
 Decided by: owner.
+
+## Amendment 2026-12-30: second step (#44)
+
+- `offline` exists for every device, with a waiting time and a level by kind
+  of device (`defaults.py`, table in the README). Incidents, events and the
+  card are still fed only by the wireless devices and `gone_after`.
+- While the waiting time runs, `offline` answers `ok` with `reason: waiting`
+  and `since`. A wireless device keeps the stricter result of its signal
+  sensor (gone after `gone_after`) next to it; the worse of the two counts.
+- The start of an outage and the new devices are kept in
+  `.storage/dead_parrot.devices`, keyed by the main device registry id. That
+  file is removed with the integration.
+- The Health sensor of a disabled device is left to Home Assistant, which
+  disables it with the device and enables it again; it is not removed.
+Decided by: owner (#44).

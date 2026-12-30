@@ -1,8 +1,9 @@
 # Dead Parrot: Anleitung
 
-Dead Parrot lernt, was für jedes Funkgerät in Home Assistant normal ist,
-und meldet nur echte Veränderungen. Die englische Fassung ist die
-[README](../../README.md).
+Dead Parrot gibt jedem Gerät in Home Assistant einen Zustand und meldet es,
+wenn es länger offline ist, als seine Art erlaubt. Bei Funkgeräten lernt es
+zudem, welches Signal für jedes normal ist, und meldet nur echte
+Veränderungen. Die englische Fassung ist die [README](../../README.md).
 
 ## Installation
 
@@ -33,9 +34,69 @@ eingefroren. Ein langer Ausfall wird also nie von selbst zum neuen Normal.
 
 ## Welche Geräte überwacht werden
 
-Jedes Gerät mit einem Signalsensor in dBm, über WLAN (das Gerät hat eine
-MAC-Verbindung) oder Bluetooth. Handys (`mobile_app`) und Bermuda sind
-ausgenommen, weil sie sich bewegen oder eine Distanz messen.
+**Offline** wird für jedes Gerät in Home Assistant geprüft, mit diesen
+Ausnahmen:
+
+- deaktivierte Geräte und Dienste (etwa die Sonne oder ein Backup),
+- Handys (`mobile_app`) und Bermuda, weil sie sich bewegen oder eine Distanz
+  messen,
+- Geräte ohne aktivierte Entität ihrer eigenen Integration (ein Gerät, das nur
+  Entitäten von Helfern wie Battery Notes hat),
+- Netzwerk-Clients, die keine andere Integration kennt (ein UniFi-Client),
+- die Geräte in der Option `excluded_devices`.
+
+Ein Gerät kann in Home Assistant mehrmals vorkommen: Eine WLAN-Steckdose etwa
+hat ein Gerät ihrer eigenen Integration und eines von UniFi für dieselbe
+MAC-Adresse. Dead Parrot behandelt sie als **ein** Gerät; sein Sensor Zustand
+sitzt auf dem Gerät, das nicht der Netzwerk-Client ist. Netzwerkgeräte von
+UniFi (Router, Switches, Access Points) werden überwacht.
+
+Ein Gerät ist **offline**, wenn alle aktivierten Entitäten seiner eigenen
+Integration `unavailable` sind. Tasten, Ereignisse, Szenen und Updates sagen
+darüber nichts; ein Gerät, das nur solche hat, ist unbekannt. Ein
+Netzwerkgerät von UniFi ist offline, wenn sein Zustandssensor
+`disconnected`, `heartbeat_missed`, `isolated` oder `adoption_failed` meldet;
+ist dieser Sensor `unavailable`, fehlt der Controller, und die Antwort ist
+unbekannt.
+
+Wie lange ein Gerät offline sein darf und wie dringend es dann ist, hängt von
+seiner Art ab. Es gilt die erste passende Zeile:
+
+| Gerät | Offline ist ein Problem | Stufe |
+|---|---|---|
+| `cast`, `androidtv_remote`, `samsungtv`, `samsungtv_smart`, `music_assistant`, `prusalink`, `wake_on_lan` | nicht geprüft, meist absichtlich ausgeschaltet | - |
+| `surepetcare` | nach 1 Stunde | `daily` |
+| Netzwerkgeräte von UniFi (Router, Switch, Access Point) | nach 15 Minuten | `critical` |
+| ein Gerät mit einer `lock`-Entität | nach 15 Minuten | `critical` |
+| `huawei_solar` | nach 20 Stunden; die Module schlafen nachts | `daily` |
+| `smlight` | nach 1 Stunde | `daily` |
+| alles andere | nach 12 Stunden | `daily` |
+
+Warum 12 Stunden: Mit einer Stunde gab es an 6 von 10 Tagen etwas Neues,
+meist Lampen, die eine Weile keinen Strom hatten; mit 12 Stunden blieben in 10
+Tagen zwei echte Ausfälle. Ein Gerät ganz ohne Prüfung hat keinen Sensor
+Zustand.
+
+Solange die Wartezeit läuft, antwortet die Prüfung `ok` mit `reason: waiting`
+und `since`, damit ein Dashboard es zeigen kann. Der Beginn eines Ausfalls
+übersteht einen Neustart. In den ersten zehn Minuten nach dem Start von Home
+Assistant und solange die Integration des Geräts nicht geladen ist, beginnt
+und endet nichts. Hinzugefügte, entfernte, umbenannte, aktivierte oder
+deaktivierte Geräte werden ohne Neustart erkannt.
+
+### Neue Geräte
+
+Alles, was beim ersten Lauf von Dead Parrot vorhanden ist, gilt als bekannt.
+Ein später gesehenes Gerät erhält sofort seine Standardwerte und hat auf
+seinem Sensor Zustand `new: true`, bis Sie es mit `dead_parrot.confirm`
+bestätigen.
+
+### Signal
+
+Das Signal wird für jedes Gerät mit einem Signalsensor in dBm verglichen, über
+WLAN (das Gerät hat eine MAC-Verbindung) oder Bluetooth. Die Option `radios`
+gilt nur für diesen Vergleich und für Vorfälle. Vorfälle, Ereignisse und die
+Karte kommen weiterhin nur von diesen Funkgeräten.
 
 Viele Integrationen liefern ihren Signalsensor **deaktiviert** aus. Um ein
 solches Gerät zu überwachen, öffnen Sie dessen Seite in Home Assistant, wählen
@@ -76,16 +137,18 @@ wenn ich es bis morgen liegen lasse?*
 
 | Zustand | Bedeutung |
 |---|---|
-| `critical` (Kritisch) | Sofort handeln. Noch keine Prüfung verwendet das. |
+| `critical` (Kritisch) | Sofort handeln: Ein Netzwerkgerät oder ein Schloss ist offline. |
 | `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist weg, oder sein Signal ist zusammen mit vielen anderen Geräten schwächer als üblich. |
 | `info` (Info) | Gut zu wissen: Das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist). |
 | `ok` (In Ordnung) | Keine Prüfung fand ein Problem, und mindestens eine konnte es beurteilen. |
-| unbekannt | Noch nichts messbar: lernt noch, kein Wert, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
+| unbekannt | Noch nichts messbar: lernt noch, kein Wert, nichts, was es sagen kann, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
 
 Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
 `checks` listet sie auf (`signal`, `offline`), je mit `answer` (`problem`,
-`ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`), `value` (dBm)
-und `since`; es wird nicht in der Datenbank gespeichert. Ein Gerät, das nicht
+`ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`),
+`value` (dBm) und `since`; es wird nicht in der Datenbank gespeichert. Das
+Attribut `new` ist bei einem neuen Gerät `true`, bis es bestätigt ist. Ein
+Gerät, das nicht
 mehr überwacht wird, verliert den Sensor; ein Sensor, den Sie deaktiviert
 haben, bleibt deaktiviert.
 
@@ -97,7 +160,7 @@ und es löst kein Ereignis aus.
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte. Die Attribute `critical`, `daily`, `info`, `ok` und `unknown` zählen die Geräte; jedes Gerät zählt einmal. |
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte. Die Attribute `critical`, `daily`, `info`, `ok` und `unknown` zählen die Geräte; jedes Gerät zählt einmal. `new` zählt die noch nicht bestätigten Geräte. |
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
@@ -110,6 +173,7 @@ nicht mehr.
 | Aktion | Was sie tut |
 |---|---|
 | `dead_parrot.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
+| `dead_parrot.confirm` | «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. |
 | `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, Funkart, üblichem Wert, Streuung, aktuellem Wert und Status (`normal`, `better`, `weaker`, `gone`, `learning`). |
 
 ## Optionen
@@ -119,8 +183,8 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 
 | Option | Bedeutung | Standard |
 |---|---|---|
-| `radios` | Zu überwachende Funkarten: WLAN, Bluetooth. Mindestens eine. | beide |
-| `excluded_devices` | Geräte, die ausgelassen werden. | keine |
+| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth. Mindestens eine. Offline wird bei jedem Gerät geprüft. | beide |
+| `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. | keine |
 | `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät als weg gilt (1 bis 1440). | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
 
@@ -176,10 +240,15 @@ Geräten, dem üblichen und dem aktuellen Wert auflistet.
 
 ## Grenzen
 
-- Es sieht nur Geräte mit einem Signalsensor in Home Assistant, siehe oben.
+- Das Signal vergleicht es nur bei Geräten mit einem Signalsensor in Home
+  Assistant, siehe oben. Vorfälle, Ereignisse und die Karte kommen nur von
+  ihnen.
+- Offline erkennt es an `unavailable`-Entitäten. Integrationen, die den
+  letzten Wert eines toten Geräts behalten, fallen so nicht auf.
 - Es beobachtet nur. Es verbindet oder startet keine Geräte neu und spricht mit
   keinem Router oder Access Point.
-- Nur WLAN und Bluetooth. Zigbee, Z-Wave und Thread werden nicht überwacht.
+- Das Signal nur von WLAN- und Bluetooth-Geräten. Zigbee-, Z-Wave- und
+  Thread-Geräte werden auf offline geprüft, nicht auf ihr Signal.
 - Ein Gerät braucht 7 Tage Verlauf, bevor sein Signal beurteilt wird.
 - Ein langsamer Rückgang über Monate wird nicht gemeldet: Der übliche Wert
   wandert mit.

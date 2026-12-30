@@ -106,6 +106,16 @@
         }
       }
     },
+    "confirm": {
+      "name": "Bestätigen",
+      "description": "Dieses Gerät ist jetzt bekannt und gilt nicht mehr als neu. Ohne Gerät werden alle neuen Geräte bestätigt.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Ein neues Gerät. Leer lassen, um alle zu bestätigen."
+        }
+      }
+    },
     "get_devices": {
       "name": "Geräte abrufen",
       "description": "Liefert jedes beobachtete Gerät mit Funk, üblichem Pegel, Streuung, aktuellem Wert und Status."

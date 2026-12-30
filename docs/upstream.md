@@ -41,6 +41,32 @@ states and long-term statistics.
   over an hour and no Matter entity became `unavailable`; all kept their last
   value. "Unavailable" alone does not catch that.
 
+## Devices
+
+- **One config entry, one registry entry:** in Home Assistant 2026.10 a
+  device registry entry belongs to exactly one config entry
+  (`DeviceEntry.config_entry_id`; `config_entries` and `primary_config_entry`
+  are deprecated shims). Read 2026-12-30, source of the Home Assistant version
+  in `requirements_test.txt`; checked in a test: two config entries that
+  register the same `mac` connection get two registry entries.
+- **The same device twice:** a Wi-Fi device that UniFi also sees as a network
+  client has one registry entry of its own integration and one of `unifi`,
+  with the same `mac` connection. Measured by the owner on one live system
+  (#44): 138 of 138 Wi-Fi devices.
+- **Network equipment of UniFi** (router, switch, access point) has a sensor
+  with translation key `device_state` and stays available when the equipment
+  is away; offline states are `disconnected`, `heartbeat_missed`, `isolated`
+  and `adoption_failed`. When the sensor itself is `unavailable`, the
+  controller is missing (#44). ADR-0008 section 4.
+- **Size of one real system** (#44): about 400 devices and 8,000 entities.
+- **Waiting times** (#44, measured by the owner over 10 days): with one hour,
+  6 of 10 days had something new, mostly lamps without power for a while;
+  with 12 hours two real outages were left. The modules of `huawei_solar`
+  sleep at night, up to 16.2 hours.
+- **Helpers** such as `battery_notes` add entities to the device of another
+  integration under a config entry of their own; they say nothing about the
+  device.
+
 ## Long-term statistics
 
 - **Read:** 2026-12-30, source of Home Assistant 2026.10.4
