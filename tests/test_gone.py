@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
-from homeassistant.core import CoreState, HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
@@ -45,7 +45,13 @@ async def _unmark_sources(hass: HomeAssistant):
 
 def _steps(hass: HomeAssistant) -> list[incidents.Step]:
     steps: list[incidents.Step] = []
-    async_dispatcher_connect(hass, SIGNAL_STEP, steps.append)
+
+    # A plain `steps.append` would run in the executor, after the assertions.
+    @callback
+    def _add(step: incidents.Step) -> None:
+        steps.append(step)
+
+    async_dispatcher_connect(hass, SIGNAL_STEP, _add)
     return steps
 
 
