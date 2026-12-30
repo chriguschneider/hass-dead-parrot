@@ -153,6 +153,19 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]
     ) -> None:
+        # Our own incidents sensor is no signal sensor; a refresh for it would
+        # hold back the next real change by the debouncer's cooldown.
+        entity = er.async_get(self.hass).async_get(event.data["entity_id"])
+        if entity is not None and entity.platform == DOMAIN:
+            return
+        # A renamed sensor keeps its history. Reading it again could run
+        # before the recorder has moved the statistics to the new id.
+        if (old := event.data.get("old_entity_id")) is not None:
+            new = event.data["entity_id"]
+            if old in self._daily:
+                self._daily[new] = self._daily.pop(old)
+            if old in self._hourly:
+                self._hourly[new] = self._hourly.pop(old)
         await self.async_request_refresh()
 
     def _history_days(self, today: date) -> int:
@@ -175,6 +188,19 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         """Accept one device: this is normal now (ADR-0003)."""
         now = dt_util.now()
         steps, restart = incidents.accept_device(self.incidents, registry_id, now)
+        await self._async_accepted(steps, restart)
+
+    async def async_accept_all(self) -> None:
+        """Accept every open incident, ongoing ones included."""
+        now = dt_util.now()
+        steps: list[incidents.Step] = []
+        restart: dict[str, datetime] = {}
+        for incident in list(self.incidents.incidents):
+            more, more_restart = incidents.accept_incident(
+                self.incidents, incident.id, now
+            )
+            steps += more
+            restart |= more_restart
         await self._async_accepted(steps, restart)
 
     async def _async_accepted(
@@ -270,6 +296,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         )
         if incidents.to_json(self.incidents) != before:
             self._store.async_delay_save(self.incidents, self.accepted)
+        # The event reads this check's numbers; the listeners still run after
+        # the return, as for every update.
+        self.data = checks
         self._send(steps)
         return checks
 
