@@ -51,6 +51,10 @@ async def async_get_config_entry_diagnostics(
     by_radio: dict[str, dict[str, int]] = {}
     for (radio, status), count in sorted(counts.items()):
         by_radio.setdefault(radio, {})[status] = count
+    better_by_radio = {
+        radio: sum(c.radio == radio and c.better_since is not None for c in checks)
+        for radio in sorted({c.radio for c in checks})
+    }
     devices = sorted(
         (
             {
@@ -86,6 +90,7 @@ async def async_get_config_entry_diagnostics(
                 "update_interval": str(coordinator.update_interval),
             },
             "devices_by_radio": by_radio,
+            "better_by_radio": better_by_radio,
             "devices": devices,
         },
         TO_REDACT,

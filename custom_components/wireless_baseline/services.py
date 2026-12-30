@@ -13,6 +13,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
+from .baseline import BETTER
 from .const import DOMAIN
 from .coordinator import IntegrationCoordinator
 from .entity import device_attributes
@@ -102,7 +103,8 @@ async def _async_get_devices(call: ServiceCall) -> ServiceResponse:
             "spread": (
                 None if check.result.spread is None else round(check.result.spread, 1)
             ),
-            "status": check.status,
+            # A better device is `normal` to the incidents (ADR-0003).
+            "status": BETTER if check.better_since is not None else check.status,
         }
         devices.append(device)
     devices.sort(key=lambda d: (d["name"] or "", d["entity"] or ""))
