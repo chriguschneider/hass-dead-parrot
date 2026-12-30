@@ -11,6 +11,22 @@ release notes.
 
 ### Added
 
+- **Offline for every device.** Every device in Home Assistant now gets its
+  Health sensor, not only wireless ones, and is reported when all entities of
+  its own integration stay `unavailable` for longer than its kind allows:
+  15 minutes for locks and UniFi network equipment (`critical`), 1 hour for
+  Sure Petcare and SMLIGHT, 20 hours for Huawei Solar, 12 hours for everything
+  else (`daily`). TVs, Cast and similar devices that are switched off on
+  purpose are not checked. While the waiting time runs the check says
+  `waiting`, and the start of an outage survives a restart. A Wi-Fi device
+  that also appears as a UniFi client is one device. Phones, services and
+  disabled devices are left out, and so is everything in "Devices to leave
+  out". Incidents, events and the card are unchanged. Requires restart.
+- **New devices.** A device that turns up later is marked `new` on its Health
+  sensor and counted in `sensor.dead_parrot_health` until you confirm it
+  with the new action `dead_parrot.confirm`; everything present when you
+  update counts as known. Requires restart.
+
 - **Health on every device.** Each watched device gets a sensor *Health* on
   its own device page: `ok`, `info`, `daily`, `critical`, or unknown while
   nothing can be measured yet. The attribute `checks` says why (signal weaker

@@ -26,9 +26,10 @@
 ## What it does
 
 Is that device dead, or is it only resting? Dead Parrot answers this for your
-home. It starts with wireless devices, described below; batteries, fault
-sensors and a health state for **every** device are being built
-([ADR-0008](docs/adr/0008-one-state-per-device-made-of-checks.md)).
+home. Every device gets a health state and is reported when it stays offline
+for longer than its kind allows; wireless devices are also compared with
+their own usual signal, described below. Batteries and fault sensors are being
+built ([ADR-0008](docs/adr/0008-one-state-per-device-made-of-checks.md)).
 
 Most signal warnings use one fixed limit. In a real house that is wrong twice:
 the sensor at the end of the garden has always been weak and warns forever,
@@ -87,9 +88,64 @@ outage never becomes the new normal.
 
 ## Which devices are watched
 
-Every device that has a signal sensor in dBm, on Wi-Fi (the device has a MAC
-connection) or Bluetooth. Phones (`mobile_app`) and Bermuda are left out, as
-they move or measure distance.
+**Offline** is checked for every device in Home Assistant, with these
+exceptions:
+
+- disabled devices and services (such as the sun or a backup),
+- phones (`mobile_app`) and Bermuda, as they move or measure distance,
+- devices without an enabled entity of their own integration (a device that
+  only has entities of helpers such as Battery Notes),
+- network clients that no other integration knows (a UniFi client device),
+- the devices in the option `excluded_devices`.
+
+A device can appear several times in Home Assistant: a Wi-Fi plug, for
+example, has a device of its own integration and one of UniFi for the same
+MAC address. Dead Parrot treats them as **one** device; its Health sensor is
+on the device that is not the network client. UniFi network equipment
+(routers, switches, access points) is watched.
+
+A device is **offline** when all enabled entities of its own integration are
+`unavailable`. Buttons, events, scenes and updates say nothing about that; a
+device that has only those is unknown. UniFi network equipment is offline when
+its state sensor says `disconnected`, `heartbeat_missed`, `isolated` or
+`adoption_failed`; if that sensor is `unavailable`, the controller is missing
+and the answer is unknown.
+
+How long a device may be offline, and how urgent it is then, depends on its
+kind. The first matching row counts:
+
+| Device | Offline is a problem | Level |
+|---|---|---|
+| `cast`, `androidtv_remote`, `samsungtv`, `samsungtv_smart`, `music_assistant`, `prusalink`, `wake_on_lan` | not checked, switched off on purpose most of the day | - |
+| `surepetcare` | after 1 hour | `daily` |
+| UniFi network equipment (router, switch, access point) | after 15 minutes | `critical` |
+| a device with a `lock` entity | after 15 minutes | `critical` |
+| `huawei_solar` | after 20 hours; the modules sleep at night | `daily` |
+| `smlight` | after 1 hour | `daily` |
+| everything else | after 12 hours | `daily` |
+
+Why 12 hours: with one hour, 6 of 10 days had something new, mostly lamps
+without power for a while; with 12 hours two real outages were left in 10
+days. A device with no check at all has no Health sensor.
+
+While the waiting time runs, the check answers `ok` with `reason: waiting`
+and `since`, so a dashboard can show it. The start of an outage survives a
+restart. Nothing starts or ends in the first ten minutes after Home Assistant
+has started, or while the device's integration is not loaded. Devices added,
+removed, renamed, enabled or disabled are followed without a restart.
+
+### New devices
+
+Everything present when Dead Parrot first runs counts as known. A device seen
+later gets its defaults at once and has `new: true` on its Health sensor until
+you confirm it with `dead_parrot.confirm`.
+
+### Signal
+
+The signal is compared for every device that has a signal sensor in dBm, on
+Wi-Fi (the device has a MAC connection) or Bluetooth. The option `radios`
+applies to this comparison and to incidents only. Incidents, events and the
+card still come from these wireless devices alone.
 
 Many integrations ship their signal sensor **disabled**. To watch such a
 device, open its page in Home Assistant, choose the disabled signal entity,
@@ -126,17 +182,18 @@ for it. Its state answers *what happens if I ignore it until tomorrow?*
 
 | State | Meaning |
 |---|---|
-| `critical` | Act now. No check uses it yet. |
+| `critical` | Act now: network equipment or a lock is offline. |
 | `daily` | Broken, but it can wait until tomorrow: the device is gone, or its signal is weaker than usual together with many other devices. |
 | `info` | Good to know: the signal is weaker than usual, or it is weak (-75 dBm or less over the last 24 hours, even if that is usual). |
 | `ok` | No check found a problem, and at least one could tell. |
-| unknown | Nothing could be measured yet: still learning, no value, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
+| unknown | Nothing could be measured yet: still learning, no value, nothing that tells, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
 
 The state is the highest level of the device's checks. The attribute `checks`
 lists them (`signal`, `offline`), each with `answer` (`problem`, `ok`,
-`unknown`), `level`, `reason` (`weaker`, `weak`, `gone`), `value` (dBm) and
-`since`; it is not written to the recorder. A device that is no longer watched
-loses the sensor; one you disabled stays disabled.
+`unknown`), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`), `value`
+(dBm) and `since`; it is not written to the recorder. The attribute `new` is
+`true` for a new device until it is confirmed. A device that is no longer
+watched loses the sensor; one you disabled stays disabled.
 
 "Weak" is a fixed limit on purpose: it says that coverage is thin there, not
 that something changed. It is never an incident and sends no event.
@@ -145,7 +202,7 @@ that something changed. It is never an incident and sends no event.
 
 | Entity | What it is |
 |---|---|
-| `sensor.dead_parrot_health` | The highest health of all watched devices. The attributes `critical`, `daily`, `info`, `ok` and `unknown` count the devices; each device counts once. |
+| `sensor.dead_parrot_health` | The highest health of all watched devices. The attributes `critical`, `daily`, `info`, `ok` and `unknown` count the devices; each device counts once. `new` counts the devices not confirmed yet. |
 | `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
 | `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
@@ -158,6 +215,7 @@ no longer counts.
 | Action | What it does |
 |---|---|
 | `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
+| `dead_parrot.confirm` | "I know this device": one new device (`device_id`), or every new device without one. |
 | `dead_parrot.get_devices` | Returns every watched device with `device_id`, radio, usual level, spread, current value and status (`normal`, `better`, `weaker`, `gone`, `learning`). |
 
 ## Options
@@ -167,8 +225,8 @@ reloads the integration; open incidents stay.
 
 | Option | Meaning | Default |
 |---|---|---|
-| `radios` | Radios to watch: Wi-Fi, Bluetooth. At least one. | both |
-| `excluded_devices` | Devices to leave out. | none |
+| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth. At least one. Offline is checked for every device. | both |
+| `excluded_devices` | Devices to leave out, from every check. | none |
 | `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone (1 to 1440). | 5 |
 | `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |
 
@@ -218,10 +276,14 @@ current level.
 
 ## Limits
 
-- It only sees devices that have a signal sensor in Home Assistant, see above.
+- It compares the signal only of devices that have a signal sensor in Home
+  Assistant, see above. Incidents, events and the card come only from them.
+- Offline is judged from `unavailable` entities. Integrations that keep the
+  last value of a dead device are not caught that way.
 - It observes. It does not reconnect or restart devices, and it talks to no
   router or access point.
-- Only Wi-Fi and Bluetooth. Zigbee, Z-Wave and Thread are not watched.
+- The signal of Wi-Fi and Bluetooth devices only. Zigbee, Z-Wave and Thread
+  devices are checked for being offline, not for their signal.
 - A device needs 7 days of history before its signal is judged.
 - It does not report a slow decline over months: the usual level moves with it.
 - A battery-powered BTHome device that falls silent is **not** reported as
