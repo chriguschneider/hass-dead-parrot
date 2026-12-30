@@ -30,3 +30,21 @@ One entity per watched device would double the number of signal entities.
   breaking change.
 - Typed Calendar and phone messages are blueprints on the event entity and need
   no code here.
+
+## Amendment: options (2026-12-30)
+
+The options flow has four keys. They are public like the names above. A change
+saves the options and reloads the entry; open incidents are written on unload
+and read again, so they stay.
+
+| Key | Type | Default | Limits |
+|---|---|---|---|
+| `radios` | list of `wifi`, `bluetooth` | both | at least one |
+| `excluded_devices` | list of device registry ids | empty | - |
+| `gone_after` | whole minutes | 5 (ADR-0003) | 1 to 1440 |
+| `shared_min_devices` | whole number | 5 (ADR-0004) | 2 to 50 |
+
+- A device on a radio that is off, or in `excluded_devices`, is not watched.
+  Its open problem ends like that of a vanished device: the incident closes
+  (`closed`) only when no other device is left in it.
+- There is no option for the "weaker than usual" rule (ADR-0003).

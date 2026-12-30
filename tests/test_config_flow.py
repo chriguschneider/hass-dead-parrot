@@ -35,9 +35,17 @@ async def test_second_entry_is_refused(hass: HomeAssistant) -> None:
 
 
 async def test_no_update_interval_option(hass: HomeAssistant) -> None:
-    # The check runs every five minutes; the scaffold's option is gone.
+    # The check runs every five minutes, and "weaker than usual" has no option
+    # (ADR-0003); the options are listed in tests/test_options.py.
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert not result["result"].supports_options
+    assert result["result"].supports_options
+    form = await hass.config_entries.options.async_init(result["result"].entry_id)
+    assert {str(k) for k in form["data_schema"].schema} == {
+        "radios",
+        "excluded_devices",
+        "gone_after",
+        "shared_min_devices",
+    }

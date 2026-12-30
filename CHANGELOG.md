@@ -26,6 +26,10 @@ release notes.
   them with their devices (name, area, entity, usual and current level);
   incidents open for 14 days stay listed but no longer count. The list is not
   written to the recorder.
+- Options (no YAML): which radios to watch (Wi-Fi, Bluetooth), devices to
+  leave out, minutes until a device counts as gone (default 5, 1 to 1440) and
+  devices needed for a shared incident (default 5, 2 to 50). Changes apply at
+  once and keep open incidents.
 - `event.wireless_baseline_incident` fires `opened`, `grown`, `closed` and
   `accepted` with the incident, for automations and phone messages.
 - `button.wireless_baseline_accept_all` and the action

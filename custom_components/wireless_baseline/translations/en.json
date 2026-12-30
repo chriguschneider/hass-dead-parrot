@@ -10,6 +10,37 @@
       "single_instance_allowed": "Already configured. Only a single configuration is possible."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wireless Baseline options",
+        "description": "How \"weaker than usual\" is judged cannot be changed: every device is compared with its own usual level.",
+        "data": {
+          "radios": "Radios to watch",
+          "excluded_devices": "Devices to leave out",
+          "gone_after": "Minutes until a device counts as gone",
+          "shared_min_devices": "Devices needed for a shared incident"
+        },
+        "data_description": {
+          "radios": "Devices on a radio that is not selected are not watched.",
+          "excluded_devices": "Left-out devices are not watched. An open problem of such a device ends without a closed event of its own.",
+          "gone_after": "How long a signal sensor has to stay unavailable (1 to 1440).",
+          "shared_min_devices": "Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50)."
+        }
+      }
+    },
+    "error": {
+      "no_radio": "Select at least one radio."
+    }
+  },
+  "selector": {
+    "radios": {
+      "options": {
+        "wifi": "Wi-Fi",
+        "bluetooth": "Bluetooth"
+      }
+    }
+  },
   "entity": {
     "button": {
       "accept_all": {

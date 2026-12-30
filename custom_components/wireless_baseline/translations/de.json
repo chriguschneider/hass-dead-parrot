@@ -10,6 +10,37 @@
       "single_instance_allowed": "Bereits eingerichtet. Es ist nur eine Konfiguration möglich."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Wireless-Baseline-Optionen",
+        "description": "Wie «schwächer als üblich» beurteilt wird, lässt sich nicht ändern: Jedes Gerät wird mit seinem eigenen üblichen Pegel verglichen.",
+        "data": {
+          "radios": "Zu beobachtende Funkarten",
+          "excluded_devices": "Auszulassende Geräte",
+          "gone_after": "Minuten, bis ein Gerät als weg gilt",
+          "shared_min_devices": "Geräte für einen gemeinsamen Vorfall"
+        },
+        "data_description": {
+          "radios": "Geräte einer nicht gewählten Funkart werden nicht beobachtet.",
+          "excluded_devices": "Ausgelassene Geräte werden nicht beobachtet. Ein offenes Problem eines solchen Geräts endet ohne eigenes Ereignis «closed».",
+          "gone_after": "Wie lange ein Signalsensor nicht verfügbar sein muss (1 bis 1440).",
+          "shared_min_devices": "Geräte einer Funkart, die innert 24 Stunden schlecht werden, sind ab dieser Zahl ein Vorfall (2 bis 50)."
+        }
+      }
+    },
+    "error": {
+      "no_radio": "Wähle mindestens eine Funkart."
+    }
+  },
+  "selector": {
+    "radios": {
+      "options": {
+        "wifi": "WLAN",
+        "bluetooth": "Bluetooth"
+      }
+    }
+  },
   "entity": {
     "button": {
       "accept_all": {
