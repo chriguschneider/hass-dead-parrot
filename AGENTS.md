@@ -158,10 +158,12 @@ custom_components/dead_parrot/
 ├── __init__.py          # entry setup/unload, platforms, update listener
 ├── baseline.py          # usual level, spread, "weaker than usual" (pure Python)
 ├── incidents.py         # open, group, close, accept (pure Python)
+├── levels.py            # answer, level, state of a device and the house (pure)
+├── checks/              # one file per check: signal.py, offline.py (pure)
 ├── sources.py           # find signal sensors, tell the radio, read statistics
 ├── store.py             # open incidents and accepted levels in .storage
 ├── coordinator.py       # runs the check, typed ConfigEntry + runtime_data
-├── sensor.py / event.py / button.py   # entities
+├── sensor.py / event.py / button.py   # entities (Health on each device)
 ├── services.py / services.yaml        # actions
 ├── config_flow.py       # UI setup + options flow
 ├── diagnostics.py       # counts and numbers only, no names
@@ -199,13 +201,15 @@ fill it in.
   statistics; only open incidents and accepted levels are stored (ADR-0002).
 - **No fixed limit decides alone.** A device is compared with its own usual
   level; the floor only suppresses, it never raises a warning (ADR-0003).
+  `weak` at -75 dBm is `info` only, never an incident or an event (ADR-0008).
 - **The usual level is frozen while a device has a problem** (ADR-0003).
 - **Rules are measured.** A changed number in ADR-0003 or ADR-0004 needs a run
   against `tests/fixtures/` and the result in the PR.
 - **One cause, one incident** (ADR-0004).
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
-- **`baseline.py` and `incidents.py` import nothing from Home Assistant,** so
+- **`baseline.py`, `incidents.py`, `levels.py` and `checks/` import nothing
+  from Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
 

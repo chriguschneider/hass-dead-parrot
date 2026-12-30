@@ -10,8 +10,8 @@ numbers of the check that produced them.
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from homeassistant.config_entries import (
@@ -41,6 +41,7 @@ from .baseline import (
     is_better,
     is_recovered,
 )
+from .checks import OFFLINE, SIGNAL, offline, signal
 from .const import (
     CHECK_INTERVAL,
     CONF_EXCLUDED_DEVICES,
@@ -55,6 +56,7 @@ from .const import (
     SIGNAL_STEP,
     STARTUP_GRACE,
 )
+from .levels import CheckResult, worse
 from .store import IncidentStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,6 +96,9 @@ class DeviceCheck:
     # First day of being better than usual, for a device without an open
     # problem; None when it is not, or has been for 14 days (ADR-0003).
     better_since: date | None = None
+    # The checks of this sensor by name, after the incidents were updated
+    # (ADR-0008).
+    results: Mapping[str, CheckResult] = field(default_factory=dict)
 
 
 class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
@@ -139,6 +144,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self._store = IncidentStore(hass)
         self.incidents = incidents.State()
         self.accepted: dict[str, datetime] = {}
+        # The checks of every watched device, by device registry id; set with
+        # `data`.
+        self.health: dict[str, dict[str, CheckResult]] = {}
         # Sensors seen with a state other than `unavailable` since setup; one
         # that never was is not reported as gone.
         self._seen: set[str] = set()
@@ -398,8 +406,40 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         )
         if incidents.to_json(self.incidents) != before:
             self._store.async_delay_save(self.incidents, self.accepted)
+        checks = {
+            rid: replace(c, results=self._results(rid, c, found[rid]))
+            for rid, c in checks.items()
+        }
+        self.health = results_by_device(checks)
         self._send(steps, checks)
         return checks
+
+    @callback
+    def _results(
+        self, registry_id: str, check: DeviceCheck, sensor: sources.SignalSensor
+    ) -> dict[str, CheckResult]:
+        """The checks of one sensor, from the incidents as they are now."""
+        incident = self.incidents.open_problem(registry_id)
+        member = None if incident is None else incident.members[registry_id]
+
+        def since(kind: str) -> datetime | None:
+            return None if member is None or member.kind != kind else member.start
+
+        state = self.hass.states.get(sensor.entity_id)
+        return {
+            SIGNAL: signal.check(
+                learning=check.result.status == LEARNING,
+                current=check.current,
+                mean_24h=check.mean_24h,
+                weaker_since=since(incidents.WEAKER),
+                shared=incident is not None and incident.shared,
+            ),
+            OFFLINE: offline.check(
+                gone_since=since(incidents.GONE),
+                available=state is not None and state.state != STATE_UNAVAILABLE,
+                platform=sensor.platform,
+            ),
+        }
 
     @callback
     def _current(self, sensor: sources.SignalSensor) -> float | None:
@@ -436,6 +476,23 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # Older than the window, an accepted moment cuts nothing any more.
         limit = timedelta(days=WINDOW_DAYS + 1)
         self.accepted = {d: t for d, t in self.accepted.items() if now - t <= limit}
+
+
+def results_by_device(
+    checks: Mapping[str, DeviceCheck],
+) -> dict[str, dict[str, CheckResult]]:
+    """The checks of every watched device, by device registry id.
+
+    A device with two signal sensors gets the worse result of each check.
+    """
+    devices: dict[str, dict[str, CheckResult]] = {}
+    for check in checks.values():
+        results = devices.setdefault(check.device_id, {})
+        for name, result in check.results.items():
+            results[name] = (
+                worse(results[name], result) if name in results else result
+            )
+    return devices
 
 
 def _days_ago(today: date, moment: datetime) -> int:

@@ -11,6 +11,15 @@
       }
     },
     "sensor": {
+      "health": {
+        "default": "mdi:heart-pulse",
+        "state": {
+          "ok": "mdi:check-circle-outline",
+          "info": "mdi:information-outline",
+          "daily": "mdi:alert-outline",
+          "critical": "mdi:alert-octagon"
+        }
+      },
       "incidents": {
         "default": "mdi:wifi-alert"
       }

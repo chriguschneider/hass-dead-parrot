@@ -51,6 +51,7 @@ class SignalSensor:
     radio: str
     config_entry_id: str | None
     address: str | None = None
+    platform: str | None = None
 
     @property
     def statistic_id(self) -> str:
@@ -116,6 +117,7 @@ def async_discover(hass: HomeAssistant) -> dict[str, SignalSensor]:
                 radio,
                 entry.config_entry_id,
                 _bluetooth_address(device.connections),
+                entry.platform,
             )
     return {s.registry_id: s for s in by_device.values()}
 

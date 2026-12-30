@@ -63,6 +63,15 @@
       }
     },
     "sensor": {
+      "health": {
+        "name": "Health",
+        "state": {
+          "ok": "OK",
+          "info": "Info",
+          "daily": "Daily",
+          "critical": "Critical"
+        }
+      },
       "incidents": {
         "name": "Incidents"
       }
