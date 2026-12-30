@@ -31,3 +31,11 @@ themselves.
 - It works from the first day for every sensor with a week of history.
 - A device without a signal sensor can only be reported as gone.
 - Fixing a problem (reconnecting a device) is left to automations.
+
+## Amendment 2026-12-30 (#27)
+
+What Home Assistant's Bluetooth scanners hear (`async_scanner_devices_by_address`)
+is an additional input for Bluetooth devices. The measured hourly means are
+written as external statistics into Home Assistant's own recorder, not into
+`.storage`; nothing leaves Home Assistant, and `requirements` stays empty
+(`after_dependencies: ["bluetooth"]` only). Decided by: ADR-0006.

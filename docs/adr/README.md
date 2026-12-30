@@ -46,3 +46,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0003 — Compare each device with its own usual level](0003-compare-each-device-with-its-own-usual-level.md)
 - [0004 — One cause, one incident](0004-one-cause-one-incident.md)
 - [0005 — Entities, event and actions](0005-entities-event-and-actions.md)
+- [0006 — Measure Bluetooth at the strongest scanner](0006-measure-bluetooth-at-the-strongest-scanner.md)

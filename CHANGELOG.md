@@ -19,6 +19,12 @@ release notes.
   compares it with its own usual level from Home Assistant's long-term
   statistics, every five minutes. New, renamed, enabled or disabled sensors
   are picked up without a restart.
+- Bluetooth devices are measured at the strongest Bluetooth receiver that
+  hears them, because since Home Assistant 2026.12 a BTHome signal sensor no
+  longer shows how well a device is received. Their hourly levels are kept as
+  a statistic in Home Assistant's recorder, so Bluetooth devices learn for 7
+  days first. Removing the integration deletes these statistics. Everything else works without the
+  Bluetooth integration.
 - A device whose signal sensor stays `unavailable` for five minutes is
   reported as gone. Nothing is reported in the first ten minutes after Home
   Assistant starts, while the device's integration is not loaded or is being

@@ -94,9 +94,7 @@ def bluetooth_address(hass: HomeAssistant, sensor: er.RegistryEntry) -> str:
     """The address the Bluetooth manager knows the sensor's device by."""
     device = dr.async_get(hass).async_get(sensor.device_id)
     assert device is not None
-    return next(
-        v.upper() for k, v in device.connections if k == dr.CONNECTION_BLUETOOTH
-    )
+    return next(v for k, v in device.connections if k == dr.CONNECTION_BLUETOOTH)
 
 
 def import_means(

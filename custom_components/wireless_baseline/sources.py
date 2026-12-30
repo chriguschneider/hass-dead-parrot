@@ -74,11 +74,9 @@ def radio_of(connections: Iterable[tuple[str, str]]) -> str | None:
 
 
 def _bluetooth_address(connections: Iterable[tuple[str, str]]) -> str | None:
-    # The Bluetooth manager keys devices by the upper-case address; the device
-    # registry keeps a `bluetooth` connection as the integration gave it.
-    return next(
-        (v.upper() for k, v in connections if k == dr.CONNECTION_BLUETOOTH), None
-    )
+    # `bthome` registers the address the Bluetooth manager gave it, and the
+    # device registry keeps a `bluetooth` connection unchanged.
+    return next((v for k, v in connections if k == dr.CONNECTION_BLUETOOTH), None)
 
 
 def _is_signal_sensor(entry: er.RegistryEntry) -> bool:
