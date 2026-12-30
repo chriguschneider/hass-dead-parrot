@@ -1,0 +1,8 @@
+{
+  "name": "Wireless Baseline",
+  "content_in_root": false,
+  "render_readme": true,
+  "homeassistant": "2026.10.0",
+  "zip_release": true,
+  "filename": "wireless_baseline.zip"
+}

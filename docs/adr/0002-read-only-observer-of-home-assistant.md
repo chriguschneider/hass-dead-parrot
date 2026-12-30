@@ -1,0 +1,33 @@
+# ADR-0002: A read-only observer of what Home Assistant already knows
+
+- **Status:** Accepted
+- **Date:** 2026-12-30
+
+## Context
+
+Signal data could come from routers, access points or radios. Each needs its
+own client, credentials and maintenance. Home Assistant already holds a signal
+sensor for many wireless devices and keeps its long-term statistics forever.
+Existing tools use fixed limits, or learn from only two weeks they collect
+themselves.
+
+## Decision
+
+- The only inputs are the entity, device and area registries, current states
+  and long-term statistics. `dependencies` contains `recorder`;
+  `requirements` stays empty.
+- No network access and no telemetry.
+- No action is called on another integration. Nothing is reconnected,
+  restarted, enabled or renamed.
+- No own history. `.storage/wireless_baseline*` holds open and recently closed
+  incidents and accepted levels, keyed by entity registry id so a rename keeps
+  them.
+- The radio of a device comes from its device connection (`bluetooth`, `mac`)
+  or its platform (`docs/upstream.md`), never from the entity id.
+- Diagnostics contain counts and numbers, no device, area or entity names.
+
+## Consequences
+
+- It works from the first day for every sensor with a week of history.
+- A device without a signal sensor can only be reported as gone.
+- Fixing a problem (reconnecting a device) is left to automations.

@@ -1,0 +1,73 @@
+# Upstream facts
+
+Measured facts about every external system this repo talks to: endpoints,
+file formats, units, update cadence, limits, quirks. Agents read this file
+before they touch anything that depends on an upstream, and every lookup
+table or constant in the code cites a line here, a URL or a fixture.
+
+Write what you **measured**, with the date and how (command, file), not what
+a documentation page promises. When the upstream changes, add a dated entry
+instead of rewriting history.
+
+There is no external service. The upstream is Home Assistant: its registries,
+states and long-term statistics.
+
+## Signal sensors in the registries
+
+- **Measured:** 2026-12-30, entity and device registry of one live system
+  (Home Assistant 2026.12.4), sensors with device class `signal_strength` or a
+  link quality:
+
+  | Platform | Count | Unit | Device class | Device connection | Enabled by default |
+  |---|---|---|---|---|---|
+  | `shelly` (Wi-Fi) | 138 | dBm | `signal_strength` | `mac` | yes on this system |
+  | `bthome` (Bluetooth) | 62 | dBm | `signal_strength` | `bluetooth` | 40 yes, 22 no |
+  | `mqtt` (Zigbee2MQTT) | 55 | lqi | none | none | no |
+  | `zwave_js` nodes | 5 | dBm | `signal_strength` | none | no |
+  | `zwave_js` controller noise | 8 | dBm | `signal_strength` | none | no |
+  | `bermuda` (tracking) | 12 | dBm | `signal_strength` | `bluetooth`, `ibeacon` | no |
+  | `mobile_app` | 10 | dBm | `signal_strength` | none | no |
+
+- **State class:** all device sensors above are `measurement`, so they have
+  long-term statistics once enabled. The four "current" Z-Wave controller
+  channels have none.
+- **Not a device's link quality:** Bermuda (distance tracking), `mobile_app`
+  (a phone moves) and the Z-Wave controller's background noise. Leave them out.
+- **Entity ids do not tell the radio:** both `_rssi` and `_signal_strength`
+  occur for the same platform.
+- **Matter over Thread:** no signal sensor at all, only channel, network name
+  and routing role.
+- **Silent failure:** on 2026-12-13 the Thread radio of this system hung for
+  over an hour and no Matter entity became `unavailable`; all kept their last
+  value. "Unavailable" alone does not catch that.
+
+## Long-term statistics
+
+- **Read:** 2026-12-30, source of Home Assistant 2026.10.4
+- **Call:** `homeassistant.components.recorder.statistics.statistics_during_period(
+  hass, start_time, end_time, statistic_ids, period, units, types)`, blocking,
+  so it runs through `homeassistant.helpers.recorder.get_instance(hass)
+  .async_add_executor_job(...)`. `statistic_ids` is a set of entity ids,
+  `period` `"day"` or `"hour"`, `types` `{"mean"}`.
+- **Retention:** kept forever, while states are purged after 10 days by
+  default.
+- **Days** are local days of the configured time zone.
+- **Attributes:** the recorder drops attributes above 16384 bytes
+  (`MAX_STATE_ATTRS_BYTES`). Lists of devices belong in
+  `_unrecorded_attributes`.
+
+## How signals behave
+
+- **Measured:** 2026-12-30, daily means of 138 Wi-Fi and 37 Bluetooth sensors
+  from 2026-10-01 to 2026-12-29
+- **Spread of the daily mean** (standard deviation, Wi-Fi, before the outage
+  below): median 3 dB, 90 % below 6 dB, worst 16 dB. A fixed drop alone is
+  therefore too nervous for some devices.
+- **An access point that failed again and again from about 2026-12-09:** 11
+  Wi-Fi devices opened a problem on 2026-12-10 with the rule of ADR-0003.
+  With the usual limit of -75 dBm three devices were below it that day.
+- **Bluetooth, 2026-12-05:** 14 of 37 sensors opened a problem on one day, with
+  drops of up to 46 dB, and most stayed there. Home Assistant 2026.12 was installed in the same days;
+  the cause is not known. Such a step is one incident, not 14 warnings.
+- **Devices stay on a bad access point:** the Shelly checked here looks for a
+  better one only below -80 dBm (`WiFi.GetConfig`, `roam.rssi_thr`).
