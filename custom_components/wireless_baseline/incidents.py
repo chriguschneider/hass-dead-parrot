@@ -132,9 +132,15 @@ class State:
 
 
 def update(
-    state: State, now: datetime, devices: Mapping[str, Device]
+    state: State,
+    now: datetime,
+    devices: Mapping[str, Device],
+    shared_min: int = SHARED_MIN_DEVICES,
 ) -> list[Step]:
-    """Apply one check to `state` in place and return the steps to announce."""
+    """Apply one check to `state` in place and return the steps to announce.
+
+    `shared_min` is the number of devices that make a shared incident.
+    """
     steps: list[Step] = []
     touched: set[str] = set()
 
@@ -171,7 +177,7 @@ def update(
             steps.append(_close(state, incident, now, CLOSED))
 
     for radio in sorted(new_by_radio):
-        steps.extend(_place(state, now, radio, new_by_radio[radio]))
+        steps.extend(_place(state, now, radio, new_by_radio[radio], shared_min))
 
     # A join that came too soon after the last `grown` is announced later.
     for incident in state.incidents:
@@ -202,7 +208,11 @@ def _close(state: State, incident: Incident, now: datetime, kind: str) -> Step:
 
 
 def _place(
-    state: State, now: datetime, radio: str, new: list[tuple[str, str]]
+    state: State,
+    now: datetime,
+    radio: str,
+    new: list[tuple[str, str]],
+    shared_min: int,
 ) -> list[Step]:
     """Put devices whose problem began now into an incident (ADR-0004)."""
     shared = next(
@@ -230,7 +240,7 @@ def _place(
         ),
         key=lambda i: i.start,
     )
-    if len(recent) + len(new) < SHARED_MIN_DEVICES:
+    if len(recent) + len(new) < shared_min:
         steps = []
         for device_id, kind in new:
             incident = Incident(state._new_id(), radio, now, last_joined=now)

@@ -23,6 +23,20 @@ SIGNAL_STEP = f"{DOMAIN}_step"
 
 RADIO_WIFI = "wifi"
 RADIO_BLUETOOTH = "bluetooth"
+RADIOS = (RADIO_WIFI, RADIO_BLUETOOTH)
+
+# Option keys (ADR-0005, amendment). The rule for "weaker than usual" has no
+# option on purpose (ADR-0003).
+CONF_RADIOS = "radios"
+CONF_EXCLUDED_DEVICES = "excluded_devices"
+CONF_GONE_AFTER = "gone_after"
+CONF_SHARED_MIN_DEVICES = "shared_min_devices"
+
+DEFAULT_GONE_AFTER_MINUTES = int(GONE_AFTER.total_seconds() // 60)
+GONE_AFTER_RANGE = (1, 1440)
+# Same number as incidents.SHARED_MIN_DEVICES (ADR-0004); a test keeps them equal.
+DEFAULT_SHARED_MIN_DEVICES = 5
+SHARED_MIN_DEVICES_RANGE = (2, 50)
 
 # docs/upstream.md, "Not a device's link quality": Bermuda tracks distance and
 # a phone (mobile_app) moves. The Z-Wave controller's noise sensors have no

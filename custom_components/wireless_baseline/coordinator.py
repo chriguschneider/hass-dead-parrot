@@ -34,8 +34,14 @@ from . import incidents, sources
 from .baseline import LEARNING, WINDOW_DAYS, BaselineResult, evaluate, is_recovered
 from .const import (
     CHECK_INTERVAL,
+    CONF_EXCLUDED_DEVICES,
+    CONF_GONE_AFTER,
+    CONF_RADIOS,
+    CONF_SHARED_MIN_DEVICES,
+    DEFAULT_GONE_AFTER_MINUTES,
+    DEFAULT_SHARED_MIN_DEVICES,
     DOMAIN,
-    GONE_AFTER,
+    RADIOS,
     SIGNAL_STEP,
     STARTUP_GRACE,
 )
@@ -95,6 +101,18 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self._daily_day: date | None = None
         self._hourly: dict[str, float | None] = {}
         self._hourly_hour: datetime | None = None
+
+        # Options only change through the options flow, which reloads the
+        # entry: they are read once per coordinator.
+        options = entry.options
+        self._radios = frozenset(options.get(CONF_RADIOS, RADIOS))
+        self._excluded = frozenset(options.get(CONF_EXCLUDED_DEVICES, ()))
+        self._gone_after = timedelta(
+            minutes=options.get(CONF_GONE_AFTER, DEFAULT_GONE_AFTER_MINUTES)
+        )
+        self._shared_min = int(
+            options.get(CONF_SHARED_MIN_DEVICES, DEFAULT_SHARED_MIN_DEVICES)
+        )
 
         self._store = IncidentStore(hass)
         self.incidents = incidents.State()
@@ -222,7 +240,13 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             async_dispatcher_send(self.hass, SIGNAL_STEP, step)
 
     async def _async_update_data(self) -> dict[str, DeviceCheck]:
-        found = sources.async_discover(self.hass)
+        # A device left out, or on a radio left out, is simply not there: an
+        # open problem of it ends like that of a vanished device.
+        found = {
+            rid: s
+            for rid, s in sources.async_discover(self.hass).items()
+            if s.radio in self._radios and s.device_id not in self._excluded
+        }
         entity_ids = {s.entity_id for s in found.values()}
         now = dt_util.now()
         today = now.date()
@@ -293,6 +317,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             self.incidents,
             now,
             {rid: incidents.Device(c.radio, c.status) for rid, c in checks.items()},
+            self._shared_min,
         )
         if incidents.to_json(self.incidents) != before:
             self._store.async_delay_save(self.incidents, self.accepted)
@@ -305,7 +330,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     def _is_gone(
         self, registry_id: str, sensor: sources.SignalSensor, state: State | None
     ) -> bool:
-        """`unavailable` for 5 minutes of the time that counts (ADR-0003)."""
+        """`unavailable` for the set minutes of the time that counts (ADR-0003)."""
         if (
             state is None
             or state.state != STATE_UNAVAILABLE
@@ -318,7 +343,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             if entry is None or entry.state is not ConfigEntryState.LOADED:
                 return False
             count_from = max(count_from, self._loaded_at.get(entry_id, _LONG_AGO))
-        return dt_util.utcnow() - count_from >= GONE_AFTER
+        return dt_util.utcnow() - count_from >= self._gone_after
 
     def _forget_old_accepts(self, now: datetime) -> None:
         # Older than the window, an accepted moment cuts nothing any more.
