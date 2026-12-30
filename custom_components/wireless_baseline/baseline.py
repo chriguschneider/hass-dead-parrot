@@ -27,6 +27,8 @@ RECOVERY_FRACTION = 0.5
 LEARNING = "learning"
 NORMAL = "normal"
 WEAKER = "weaker"
+# Never an outcome of `evaluate`: a remark on top of `normal` (ADR-0003).
+BETTER = "better"
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +81,39 @@ def evaluate(
         and mean_24h <= FLOOR_DBM
     )
     return BaselineResult(WEAKER if weaker else NORMAL, usual, spread, distance, limit)
+
+
+def _above_limit(result: BaselineResult, value: float | None) -> bool:
+    if value is None or result.usual is None or result.limit is None:
+        return False
+    return value - result.usual >= result.limit
+
+
+def is_better(
+    result: BaselineResult, mean_24h: float | None, current: float | None
+) -> bool:
+    """Both values at least the limit above the usual level (ADR-0003).
+
+    No floor: unlike a warning, better than usual asks for nothing.
+    """
+    if result.status == LEARNING:
+        return False
+    return _above_limit(result, mean_24h) and _above_limit(result, current)
+
+
+def better_days(daily_means: Sequence[float | None], result: BaselineResult) -> int:
+    """Finished days at the end of the series, unbroken, above the limit.
+
+    A day without a value ends the run.
+    """
+    if result.status == LEARNING:
+        return 0
+    days = 0
+    for value in reversed(daily_means):
+        if not _above_limit(result, value):
+            break
+        days += 1
+    return days
 
 
 def is_recovered(result: BaselineResult, current: float | None) -> bool:

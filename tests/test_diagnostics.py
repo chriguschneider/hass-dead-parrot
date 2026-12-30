@@ -72,6 +72,7 @@ async def test_diagnostics_counts_without_names(
         "bluetooth": {"learning": 1},
         "wifi": {"learning": 1},
     }
+    assert result["better_by_radio"] == {"bluetooth": 0, "wifi": 0}
     assert sorted(d["current"] for d in result["devices"]) == [-71.0, -48.0]
     dumped = json.dumps(result).lower()
     for entry in (wifi, bt):

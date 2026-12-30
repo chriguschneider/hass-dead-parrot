@@ -32,7 +32,15 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import incidents, sources
-from .baseline import LEARNING, WINDOW_DAYS, BaselineResult, evaluate, is_recovered
+from .baseline import (
+    LEARNING,
+    WINDOW_DAYS,
+    BaselineResult,
+    better_days,
+    evaluate,
+    is_better,
+    is_recovered,
+)
 from .const import (
     CHECK_INTERVAL,
     CONF_EXCLUDED_DEVICES,
@@ -53,6 +61,9 @@ _LOGGER = logging.getLogger(__name__)
 
 _LONG_AGO = datetime.min.replace(tzinfo=UTC)
 _NOT_YET = datetime.max.replace(tzinfo=UTC)
+
+# ADR-0003: better than usual for 14 days is no news any more.
+BETTER_NEWS_DAYS = 14
 
 
 @dataclass
@@ -80,6 +91,9 @@ class DeviceCheck:
     mean_24h: float | None
     result: BaselineResult
     status: str
+    # First day of being better than usual, for a device without an open
+    # problem; None when it is not, or has been for 14 days (ADR-0003).
+    better_since: date | None = None
 
 
 class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
@@ -359,6 +373,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
                 status = incidents.NORMAL
             else:
                 status = incidents.WEAKER
+            better_since = None
+            if member is None and is_better(result, mean_24h, current):
+                days = better_days(series, result)
+                if days < BETTER_NEWS_DAYS:
+                    better_since = today - timedelta(days=days)
             checks[registry_id] = DeviceCheck(
                 entity_id=sensor.entity_id,
                 device_id=sensor.device_id,
@@ -367,6 +386,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
                 mean_24h=mean_24h,
                 result=result,
                 status=status,
+                better_since=better_since,
             )
 
         before = incidents.to_json(self.incidents)

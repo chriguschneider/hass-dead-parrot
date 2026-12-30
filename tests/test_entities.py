@@ -186,11 +186,15 @@ async def test_names_are_read_when_built(
     await _check_at(hass, freezer, 6)
     (device,) = hass.states.get(SENSOR).attributes["incidents"][0]["devices"]
     assert device == {
+        "device_id": sensor.device_id,
         "name": "wifi_drop_1",
         "area": None,
         "entity": sensor.entity_id,
         "usual": -50.0,
         "current": None,
+        "kind": "gone",
+        "since": dt_util.as_local(T0 + timedelta(minutes=6)).isoformat(),
+        "recovered": False,
     }
 
     area = ar.async_get(hass).async_create("Garden")
@@ -297,6 +301,7 @@ async def test_get_devices(
     assert response == {
         "devices": [
             {
+                "device_id": sensor.device_id,
                 "name": "wifi_drop_1",
                 "area": None,
                 "entity": sensor.entity_id,

@@ -11,7 +11,9 @@ from custom_components.wireless_baseline.baseline import (
     LEARNING,
     NORMAL,
     WEAKER,
+    better_days,
     evaluate,
+    is_better,
     is_recovered,
 )
 
@@ -123,6 +125,74 @@ def test_spread_widens_limit():
 
 def test_missing_24h_mean():
     assert evaluate([-40.0] * 10, None, None).status == NORMAL
+
+
+def test_fixture_never_better_from_day_20():
+    """The daily mean stands for both values, as in the measurement of ADR-0003."""
+    for name, series in DEVICES.items():
+        for day in range(20, LAST_DAY + 1):
+            result = _on_day(name, day)
+            assert not is_better(result, series[day], series[day]), (name, day)
+
+
+def test_better_exactly_at_the_limit():
+    r = evaluate([-60.0] * 10, -50.0, -50.0)
+    assert r.limit == 10
+    assert is_better(r, -50.0, -50.0)
+    assert not is_better(r, -50.1, -50.0)
+    assert not is_better(r, -50.0, -50.1)
+
+
+def test_better_needs_both_values():
+    r = evaluate([-60.0] * 10, -45.0, -45.0)
+    assert not is_better(r, -45.0, -55.0)
+    assert not is_better(r, -55.0, -45.0)
+    assert not is_better(r, None, -45.0)
+    assert not is_better(r, -45.0, None)
+
+
+def test_better_has_no_floor():
+    r = evaluate([-85.0] * 10, -75.0, -75.0)
+    assert is_better(r, -75.0, -75.0)
+
+
+def test_better_widened_by_spread():
+    days = [-60.0, -70.0] * 5
+    r = evaluate(days, -50.0, -50.0)
+    assert r.limit == pytest.approx(3 * 1.4826 * 5)
+    assert not is_better(r, -45.0, -45.0)
+    assert is_better(r, -40.0, -40.0)
+
+
+def test_learning_is_never_better():
+    r = evaluate([-80.0] * 6, -40.0, -40.0)
+    assert r.status == LEARNING
+    assert not is_better(r, -40.0, -40.0)
+    assert better_days([-40.0] * 3, r) == 0
+
+
+def test_better_days_counts_the_run_at_the_end():
+    r = evaluate([-60.0] * 10, -50.0, -50.0)
+    assert better_days([-60.0] * 10, r) == 0
+    assert better_days([-60.0] * 10 + [-50.0] * 3, r) == 3
+    assert better_days([-60.0] * 10 + [-45.0, -55.0, -50.0], r) == 1
+
+
+def test_better_days_gap_ends_the_run():
+    r = evaluate([-60.0] * 10, -50.0, -50.0)
+    assert better_days([-60.0] * 10 + [-50.0, None, -50.0, -50.0], r) == 2
+    assert better_days([-60.0] * 10 + [-50.0, -50.0, None], r) == 0
+
+
+def test_better_days_13_and_14():
+    # 60 usual days stay the median against 13 or 14 better ones.
+    usual = [-60.0] * 60
+    for run in (13, 14):
+        series = usual + [-50.0] * run
+        r = evaluate(series, -50.0, -50.0)
+        assert r.usual == -60.0
+        assert is_better(r, -50.0, -50.0)
+        assert better_days(series, r) == run
 
 
 def test_is_recovered():

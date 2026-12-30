@@ -18,6 +18,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
 
 from . import incidents
+from .baseline import BETTER
 from .const import DOMAIN
 from .coordinator import DeviceCheck, IntegrationConfigEntry
 
@@ -43,11 +44,11 @@ def _round(value: float | None) -> float | None:
 
 def _names(
     hass: HomeAssistant, registry_id: str
-) -> tuple[str | None, str | None, str | None]:
-    """Entity id, device name and area name of a signal sensor."""
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Entity id, device id, device name and area name of a signal sensor."""
     entity = er.async_get(hass).async_get(registry_id)
     if entity is None:
-        return None, None, None
+        return None, None, None, None
     device = (
         None
         if entity.device_id is None
@@ -56,15 +57,21 @@ def _names(
     name = None if device is None else device.name_by_user or device.name
     area_id = entity.area_id or (None if device is None else device.area_id)
     area = None if area_id is None else ar.async_get(hass).async_get_area(area_id)
-    return entity.entity_id, name, None if area is None else area.name
+    return (
+        entity.entity_id,
+        entity.device_id,
+        name,
+        None if area is None else area.name,
+    )
 
 
 def device_attributes(
     hass: HomeAssistant, registry_id: str, check: DeviceCheck | None
 ) -> dict[str, Any]:
-    """`name`, `area`, `entity`, `usual` and `current` of one device."""
-    entity_id, name, area = _names(hass, registry_id)
+    """`device_id`, `name`, `area`, `entity`, `usual` and `current` of a device."""
+    entity_id, device_id, name, area = _names(hass, registry_id)
     return {
+        "device_id": device_id if check is None else check.device_id,
         "name": name,
         "area": area,
         "entity": entity_id,
@@ -93,8 +100,48 @@ def incident_attributes(
         "radio": incident.radio,
         "since": incident.start.isoformat(),
         "ongoing": incident.is_ongoing(now),
+        "shared": incident.shared,
         "devices": [
             device_attributes(hass, registry_id, checks.get(registry_id))
-            for registry_id in incident.members
+            | {
+                "kind": member.kind,
+                "since": member.start.isoformat(),
+                # Closing ends every problem at once; those did not recover.
+                "recovered": member.end is not None
+                and (incident.end is None or member.end < incident.end),
+            }
+            for registry_id, member in incident.members.items()
         ],
     }
+
+
+def better_attributes(
+    hass: HomeAssistant, checks: dict[str, DeviceCheck]
+) -> list[dict[str, Any]]:
+    """Devices better than usual, largest improvement first (ADR-0005)."""
+    better: list[tuple[float, dict[str, Any]]] = []
+    for registry_id, check in checks.items():
+        if check.better_since is None:
+            continue
+        attributes = device_attributes(hass, registry_id, check)
+        attributes["since"] = check.better_since.isoformat()
+        gain = (check.current or 0.0) - (check.result.usual or 0.0)
+        better.append((gain, attributes))
+    better.sort(key=lambda b: (-b[0], b[1]["name"] or "", b[1]["entity"] or ""))
+    return [attributes for _, attributes in better]
+
+
+def group(
+    registry_id: str, check: DeviceCheck, state: incidents.State
+) -> str:
+    """The one group a watched device counts in; together they are `watched`.
+
+    A device with an open problem counts as that, even without a value.
+    """
+    if state.open_problem(registry_id) is not None:
+        return "problem"
+    if check.better_since is not None:
+        return BETTER
+    if check.status == incidents.LEARNING:
+        return incidents.LEARNING
+    return incidents.NORMAL

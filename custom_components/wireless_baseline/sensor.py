@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
@@ -12,7 +13,12 @@ from homeassistant.util import dt as dt_util
 
 from . import incidents
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
-from .entity import WirelessBaselineEntity, incident_attributes
+from .entity import (
+    WirelessBaselineEntity,
+    better_attributes,
+    group,
+    incident_attributes,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -32,8 +38,8 @@ class IncidentsSensor(
     """Number of open incidents that are not ongoing (ADR-0005)."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
-    # The list changes with every value and is only useful as it is now.
-    _unrecorded_attributes = frozenset({"incidents"})
+    # The lists change with every value and are only useful as they are now.
+    _unrecorded_attributes = frozenset({"incidents", "better"})
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         CoordinatorEntity.__init__(self, entry.runtime_data.coordinator)
@@ -51,11 +57,15 @@ class IncidentsSensor(
     def extra_state_attributes(self) -> dict[str, Any]:
         now = dt_util.now()
         checks = self.coordinator.data or {}
+        state = self.coordinator.incidents
+        groups = Counter(group(rid, c, state) for rid, c in checks.items())
         return {
             "incidents": [
                 incident_attributes(self.hass, i, checks, now)
-                for i in self.coordinator.incidents.incidents
+                for i in state.incidents
             ],
+            "better": better_attributes(self.hass, checks),
             "watched": len(checks),
-            "learning": sum(c.status == incidents.LEARNING for c in checks.values()),
+            "normal": groups[incidents.NORMAL],
+            "learning": groups[incidents.LEARNING],
         }
