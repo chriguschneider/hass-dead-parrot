@@ -14,6 +14,7 @@ from custom_components.dead_parrot.levels import (
     Answer,
     CheckResult,
     Level,
+    count_unset,
     device_level,
     house_counts,
     house_level,
@@ -201,3 +202,25 @@ def test_offline_bthome_is_unknown() -> None:
         ).reason
         == "gone"
     )
+
+
+UNSET = CheckResult(Answer.UNSET, entity="binary_sensor.garden_sensor_problem")
+
+
+def test_unset_changes_no_level_and_is_counted() -> None:
+    """A fault sensor without a default is open work, nothing else (#48)."""
+    with pytest.raises(ValueError):
+        CheckResult(Answer.UNSET, Level.INFO)
+    assert device_level([UNSET]) is Answer.UNKNOWN
+    assert device_level([OK, UNSET]) is Answer.OK
+    assert device_level([UNKNOWN, UNSET]) is Answer.UNKNOWN
+    assert device_level([INFO, UNSET]) is Level.INFO
+    assert worse(OK, UNSET) == OK
+    assert count_unset([{"fault:a": UNSET, "fault:b": UNSET}, {"x": OK}, {}]) == 2
+
+
+def test_the_highest_check_decides() -> None:
+    battery = CheckResult(Answer.PROBLEM, Level.INFO, "low", 25.0)
+    smoke = CheckResult(Answer.PROBLEM, Level.CRITICAL, "fault")
+    assert device_level([DAILY, battery, OK, UNSET]) is Level.DAILY
+    assert device_level([battery, smoke, DAILY]) is Level.CRITICAL

@@ -63,7 +63,9 @@ def add_signal_sensor(
 def add_device(
     hass: HomeAssistant,
     integration: str,
-    entities: tuple[tuple[str, str | None], ...] = (("sensor", None),),
+    entities: tuple[tuple[str, str | None] | tuple[str, str | None, str], ...] = (
+        ("sensor", None),
+    ),
     *,
     mac: str | None = None,
     source: MockConfigEntry | None = None,
@@ -71,7 +73,8 @@ def add_device(
     entry_type: dr.DeviceEntryType | None = None,
     state: str | None = "on",
 ) -> dr.DeviceEntry:
-    """A device of `integration` with entities `(domain, translation key)`.
+    """A device of `integration` with entities `(domain, translation key)`,
+    or `(domain, translation key, device class)`.
 
     Every entity gets `state`, None for none.
     """
@@ -88,7 +91,7 @@ def add_device(
         entry_type=entry_type,
     )
     ent_reg = er.async_get(hass)
-    for i, (domain, key) in enumerate(entities):
+    for i, (domain, key, *device_class) in enumerate(entities):
         entity = ent_reg.async_get_or_create(
             domain,
             integration,
@@ -97,6 +100,7 @@ def add_device(
             config_entry=source,
             device_id=device.id,
             translation_key=key,
+            original_device_class=device_class[0] if device_class else None,
         )
         if state is not None:
             hass.states.async_set(entity.entity_id, state)
