@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/chriguschneider/hass-wireless-baseline/master/docs/images/icon.svg" alt="Wireless Baseline icon: three devices at their usual level, one below it" width="120" /></p>
+
 <h1 align="center">Wireless Baseline</h1>
 
 <p align="center"><strong>Learns what is normal for each wireless device in Home Assistant and reports only real changes.</strong></p>
