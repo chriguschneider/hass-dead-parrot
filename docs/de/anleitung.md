@@ -124,10 +124,12 @@ type: custom:wireless-baseline-card
 | `entity` | Der Sensor der Vorfälle. | `sensor.wireless_baseline_incidents` |
 | `expanded` | Geöffnet starten. | `false` |
 
-Geschlossen ist die Karte eine Zeile: «Funk wie üblich» oder was nicht stimmt
-und bei wie vielen Geräten. Rot heisst, ein Gerät ist weg, orange, eines ist
-schlechter. Ein Tippen zeigt die Geräte, gruppiert danach, wie sich ihre
-Verbindung verändert hat:
+Geschlossen ist die Karte eine Zeile: «Funk wie üblich» mit der Zahl der
+Geräte, die wie üblich sind und die noch lernen, oder was nicht stimmt und bei
+wie vielen Geräten. Rot heisst, ein Gerät ist weg, orange, eines ist
+schlechter. Die Karte lässt sich nur öffnen, wenn es etwas zu sehen gibt; ein
+Tippen zeigt dann die Geräte, gruppiert danach, wie sich ihre Verbindung
+verändert hat:
 
 - **Weg**: kein Empfang mehr.
 - **Schlechter**: deutlich schwächer als üblich.
@@ -139,8 +141,7 @@ Die grösste Veränderung steht zuoberst. Die Balken zeigen links den üblichen
 und rechts den aktuellen Wert. Mehrere Geräte, die zugleich schlecht wurden,
 sind ein Eintrag mit einem Hinweis auf die vermutliche Ursache. Ein Tippen auf
 ein Gerät zeigt die genauen Werte, **Das ist jetzt normal** und **Gerät
-öffnen**. Die letzte Zeile zählt die Geräte, die wie üblich sind oder noch
-lernen; ein Tippen listet sie auf.
+öffnen**.
 
 [`examples/dashboard.yaml`](../../examples/dashboard.yaml) ist eine
 Markdown-Karte (keine eigenen Karten nötig), die offene Vorfälle mit ihren

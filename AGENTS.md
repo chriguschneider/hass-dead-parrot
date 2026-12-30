@@ -193,7 +193,7 @@ fill it in.
   against `tests/fixtures/` and the result in the PR.
 - **One cause, one incident** (ADR-0004).
 - **The card decides nothing.** Rules live in Python, the card only shows and
-  calls the two actions (ADR-0007).
+  calls `wireless_baseline.accept` (ADR-0007).
 - **`baseline.py` and `incidents.py` import nothing from Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
