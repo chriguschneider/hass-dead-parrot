@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from custom_components.wireless_baseline import baseline
-from custom_components.wireless_baseline.baseline import (
+from custom_components.dead_parrot import baseline
+from custom_components.dead_parrot.baseline import (
     LEARNING,
     NORMAL,
     WEAKER,

@@ -1,4 +1,4 @@
-"""The Wireless Baseline integration, with its own dashboard card."""
+"""The Dead Parrot integration, with its own dashboard card."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.EVENT, Platform.SENSOR]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-CARD_FILENAME = "wireless-baseline-card.js"
+CARD_FILENAME = "dead-parrot-card.js"
 CARD_URL_BASE = f"/{DOMAIN}/frontend"
 # The file is read from disk on every request; ?v= makes browsers fetch it
 # again after an update instead of running a cached old card.
@@ -37,7 +37,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) -> bool:
-    """Set up Wireless Baseline from a config entry."""
+    """Set up Dead Parrot from a config entry."""
     # Before the first refresh: while the recorder cannot answer the card still
     # loads and says so instead of "custom element doesn't exist".
     # async_on_unload also runs when setup is retried.

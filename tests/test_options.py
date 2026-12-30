@@ -16,8 +16,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wireless_baseline import incidents
-from custom_components.wireless_baseline.const import (
+from custom_components.dead_parrot import incidents
+from custom_components.dead_parrot.const import (
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
     CONF_RADIOS,

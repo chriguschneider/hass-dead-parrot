@@ -1,10 +1,10 @@
-"""Constants for Wireless Baseline."""
+"""Constants for Dead Parrot."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-DOMAIN = "wireless_baseline"
+DOMAIN = "dead_parrot"
 # Keep in sync with manifest.json (guarded by tests/test_metadata.py).
 VERSION = "0.0.1"
 

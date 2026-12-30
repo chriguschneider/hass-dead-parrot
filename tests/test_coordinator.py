@@ -23,9 +23,9 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.wireless_baseline import sources
-from custom_components.wireless_baseline.baseline import LEARNING, NORMAL, WEAKER
-from custom_components.wireless_baseline.const import RADIO_BLUETOOTH, RADIO_WIFI
+from custom_components.dead_parrot import sources
+from custom_components.dead_parrot.baseline import LEARNING, NORMAL, WEAKER
+from custom_components.dead_parrot.const import RADIO_BLUETOOTH, RADIO_WIFI
 
 from .helpers import BLUETOOTH, add_signal_sensor, bluetooth_address, import_means
 

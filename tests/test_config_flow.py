@@ -6,7 +6,7 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.wireless_baseline.const import DOMAIN
+from custom_components.dead_parrot.const import DOMAIN
 
 
 async def test_user_flow_creates_entry(hass: HomeAssistant) -> None:
@@ -18,7 +18,7 @@ async def test_user_flow_creates_entry(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Wireless Baseline"
+    assert result["title"] == "Dead Parrot"
 
 
 async def test_second_entry_is_refused(hass: HomeAssistant) -> None:

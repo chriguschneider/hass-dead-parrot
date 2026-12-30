@@ -6,7 +6,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wireless_baseline.coordinator import IntegrationData
+from custom_components.dead_parrot.coordinator import IntegrationData
 
 
 async def test_setup_and_unload(

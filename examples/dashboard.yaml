@@ -1,11 +1,11 @@
 # Markdown card (built in, no custom cards) listing open incidents.
-# Attributes are those of sensor.wireless_baseline_incidents (ADR-0005).
+# Attributes are those of sensor.dead_parrot_incidents (ADR-0005).
 type: markdown
 title: Wireless incidents
 content: >-
-  {% set watched = state_attr('sensor.wireless_baseline_incidents', 'watched') %}
-  {% set learning = state_attr('sensor.wireless_baseline_incidents', 'learning') %}
-  {% set open = state_attr('sensor.wireless_baseline_incidents', 'incidents') or [] %}
+  {% set watched = state_attr('sensor.dead_parrot_incidents', 'watched') %}
+  {% set learning = state_attr('sensor.dead_parrot_incidents', 'learning') %}
+  {% set open = state_attr('sensor.dead_parrot_incidents', 'incidents') or [] %}
   {% if open | length == 0 %}
   Nothing unusual. Watching {{ watched }} devices, {{ learning }} still learning.
   {% else %}

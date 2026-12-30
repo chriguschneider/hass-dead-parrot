@@ -13,7 +13,7 @@ dashboard to look at devices that are fine.
 
 ## Decision
 
-The integration ships one dashboard card, `custom:wireless-baseline-card`, as a
+The integration ships one dashboard card, `custom:dead-parrot-card`, as a
 plain ES module without a build step, and loads it on every dashboard.
 
 - **Closed, the card is one line**: nothing unusual, or what is wrong and for
@@ -32,7 +32,7 @@ plain ES module without a build step, and loads it on every dashboard.
   from -55 dBm, three from -65, two from -75, one below. The steps are for the
   eye only and decide nothing (ADR-0003). The exact values show after a tap.
 - **The card decides nothing.** It shows what the sensor says and calls
-  `wireless_baseline.accept` and `wireless_baseline.get_devices`. A rule that
+  `dead_parrot.accept` and `dead_parrot.get_devices`. A rule that
   lives in the card would differ from what automations see.
 - Configuration has two optional keys: `entity` (the incidents sensor) and
   `expanded` (start open). Texts are in English and German, after the language

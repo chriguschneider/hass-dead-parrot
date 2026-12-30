@@ -1,4 +1,4 @@
-"""`sensor.wireless_baseline_incidents`: open incidents that are warnings."""
+"""`sensor.dead_parrot_incidents`: open incidents that are warnings."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from homeassistant.util import dt as dt_util
 from . import incidents
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
-    WirelessBaselineEntity,
+    DeadParrotEntity,
     better_attributes,
     group,
     incident_attributes,
@@ -33,7 +33,7 @@ async def async_setup_entry(
 
 
 class IncidentsSensor(
-    WirelessBaselineEntity, CoordinatorEntity[IntegrationCoordinator], SensorEntity
+    DeadParrotEntity, CoordinatorEntity[IntegrationCoordinator], SensorEntity
 ):
     """Number of open incidents that are not ongoing (ADR-0005)."""
 
@@ -43,7 +43,7 @@ class IncidentsSensor(
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         CoordinatorEntity.__init__(self, entry.runtime_data.coordinator)
-        WirelessBaselineEntity.__init__(self, entry, "incidents")
+        DeadParrotEntity.__init__(self, entry, "incidents")
 
     @property
     def available(self) -> bool:

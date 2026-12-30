@@ -30,14 +30,14 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.wireless_baseline import incidents, sources
-from custom_components.wireless_baseline.baseline import LEARNING, NORMAL
-from custom_components.wireless_baseline.const import (
+from custom_components.dead_parrot import incidents, sources
+from custom_components.dead_parrot.baseline import LEARNING, NORMAL
+from custom_components.dead_parrot.const import (
     DOMAIN,
     RADIO_BLUETOOTH,
     SIGNAL_STEP,
 )
-from custom_components.wireless_baseline.store import STORAGE_KEY
+from custom_components.dead_parrot.store import STORAGE_KEY
 
 from .helpers import (
     BLUETOOTH,

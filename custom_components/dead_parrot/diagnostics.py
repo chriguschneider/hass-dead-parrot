@@ -1,4 +1,4 @@
-"""Diagnostics for Wireless Baseline (integration page -> ⋮ -> Download diagnostics).
+"""Diagnostics for Dead Parrot (integration page -> ⋮ -> Download diagnostics).
 
 Users attach this file to bug reports, and bug reports are public: every
 secret and everything that locates the user is redacted. Add new keys to

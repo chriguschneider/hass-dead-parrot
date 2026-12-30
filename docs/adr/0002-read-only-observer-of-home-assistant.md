@@ -19,7 +19,7 @@ themselves.
 - No network access and no telemetry.
 - No action is called on another integration. Nothing is reconnected,
   restarted, enabled or renamed.
-- No own history. `.storage/wireless_baseline*` holds open and recently closed
+- No own history. `.storage/dead_parrot*` holds open and recently closed
   incidents and accepted levels, keyed by entity registry id so a rename keeps
   them.
 - The radio of a device comes from its device connection (`bluetooth`, `mac`)
@@ -39,3 +39,9 @@ is an additional input for Bluetooth devices. The measured hourly means are
 written as external statistics into Home Assistant's own recorder, not into
 `.storage`; nothing leaves Home Assistant, and `requirements` stays empty
 (`after_dependencies: ["bluetooth"]` only). Decided by: ADR-0006.
+
+## Amendment 2026-12-30: messages (ADR-0008)
+
+One action of another integration may be called: sending a message to the
+notify targets chosen in the options. None is chosen by default. Decided by:
+ADR-0008.

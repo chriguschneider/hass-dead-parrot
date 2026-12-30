@@ -1,0 +1,168 @@
+# ADR-0008: One state per device, made of checks
+
+- **Status:** Accepted, built step by step. Replaces ADR-0005, amends ADR-0002
+  and ADR-0004
+- **Date:** 2026-12-30
+
+## Context
+
+The integration compares the signal of wireless devices with their own usual
+level. The question people really have is wider: *is anything broken, and do I
+have to act now?* Signal, a dead device, an empty battery and a fault sensor
+all answer parts of it, today in different places with different colours.
+
+The current model cannot carry that. A device has exactly one status (`normal`,
+`weaker`, `gone`, `learning`) and one radio, and ADR-0005 excludes an entity
+per device.
+
+Measured in one house (10 days, about 410 devices): one access point lost its
+controller 1,718 times for about a minute each. An "offline for 15 minutes"
+rule would probably never have seen it. The six other access points had no
+dropout at all. Without a waiting time, all devices together would have
+produced 4,767 outages.
+
+The integration was called Wireless Baseline and is renamed to **Dead Parrot**
+(`dead_parrot`) before its first release, so no public name has to be kept. The
+names in the earlier ADRs were changed along with it, nothing else in them.
+
+## Decision
+
+### 1. A device has checks, a check has an answer and a level
+
+- **Answer:** `problem`, `ok` or `unknown`. A value that cannot be measured or
+  is still being learned is `unknown`, never `ok`.
+- **Level**, from one question, *what happens if I ignore it until tomorrow?*
+
+| Level | Answer to the question | Phone |
+|---|---|---|
+| `critical` | damage, locked out, or a vital part of the house stands still | at once |
+| `daily` | nothing today, but it is broken or soon will be | at most one summary a day |
+| `info` | nothing, good to know | never |
+| `off` | deliberately not watched | never |
+
+- A check is a list of steps `(condition, how long, level)`. Two limits of one
+  value, such as battery below 30 % and below 10 %, are one check with two
+  steps, and the highest step that applies counts.
+- **State of a device:** the highest level of its checks with a problem; `ok`
+  if there is none and at least one check answered; otherwise `unknown`.
+- **State of the house:** the highest level of its devices, and the number of
+  devices per level. A device counts once.
+
+### 2. Three kinds of checks, one model
+
+They differ only in where definition and steps come from. The rest of the code
+does not know the kind.
+
+| Kind | Definition | Steps |
+|---|---|---|
+| automatic | built in: `offline`, `signal`, `dropouts`, `battery`, `fault`, later `silent` | default for the type of sensor |
+| adjusted | the same built-in check | changed by the user, for all devices or for one |
+| own | a sensor chosen by the user, with on/off, above/below, equal/not equal, or *has not reported* | chosen by the user |
+
+- An automatic check exists only where the device has the value for it.
+- **Order:** setting on the sensor, then on the device, then the default.
+- Defaults depend on device class, integration and translation key, never on an
+  entity id. A fault sensor without a default is `unset`: listed as open work,
+  no level, no message.
+- `signal` has no limit to set. The usual level stays learned (ADR-0003).
+- An own check on a sensor without a device belongs to an area.
+
+### 3. Which devices
+
+- Registry entries that share a connection, such as a Wi-Fi device and its
+  network client, are **one** device.
+- Hidden by default: services, phones, network clients without another
+  integration. A service appears when a built-in default covers it (system
+  monitor, backup) or the user adds a check.
+- A device seen for the first time gets the defaults at once and stays `new`
+  until confirmed. Everything present at setup counts as confirmed.
+
+### 4. When something is offline
+
+- Offline means that the device's own integration reports all its entities as
+  `unavailable`, or its state sensor says so (network equipment reports
+  `disconnected` and stays available).
+- Integrations that keep the last value of a dead device answer `unknown`
+  until `silent` exists (`docs/upstream.md`).
+- The start of an outage is stored, so a restart does not reset it. Nothing is
+  judged until ten minutes after Home Assistant has started, and entities that
+  drop out together with their config entry are not dropouts of the devices.
+
+### 5. One cause, one incident (amends ADR-0004)
+
+Causes are looked for in this order: the integration is not loaded; the device
+it hangs on has a problem (`via_device`, or the access point last named in the
+client's `ap_mac` attribute, remembered because an offline client loses it); five or more devices of one radio within 24
+hours, as before. Devices explained by a cause are listed in its incident, are
+not counted on their own and cause no message.
+
+### 6. What Home Assistant sees (replaces ADR-0005)
+
+- `sensor` **State** on each existing device, through `device_entry`, without a
+  device of its own: `ok`, `info`, `daily`, `critical`, or unknown. Attributes,
+  not recorded: the checks with answer, level, value, since and reason, `new`,
+  `muted_until`. **No entity per check.**
+- `sensor` for the house with the counts per level, new devices and open
+  incidents.
+- `event` with `opened`, `grown`, `closed`, `accepted`, as before, plus the
+  level.
+- Actions `accept`, `mute` (until a date), `confirm` and `get_devices`.
+- Muted problems stay visible and do not count.
+
+### 7. Messages (amends ADR-0002)
+
+ADR-0002 forbids calling actions of other integrations. One exception: sending
+to the notify targets chosen in the options. None is chosen by default, and
+without one the integration is silent. Texts are plain facts; jokes exist only
+in the card and can be turned off there. The event stays for people who prefer
+their own automation.
+
+A critical message arrives at once. Whether it also breaks through a silent
+phone is a setting per check, on by default only for overheating, overload, gas
+and smoke. It needs the priority data of the phone's own notify action, which
+the generic notify entity does not carry.
+
+### 8. Where settings live
+
+Defaults, waiting times and message targets in the options of the integration.
+Exceptions, own checks, mutes and confirmed devices in `.storage/dead_parrot`,
+keyed by registry id, changed from the card by administrators only.
+
+### 9. Load
+
+Only the entities behind a check are followed, by state change events. There is
+no template and no loop over all states. A sensor writes only when its answer
+changes.
+
+## What stays and what is rebuilt
+
+| Part | |
+|---|---|
+| `baseline.py` (learning, ADR-0003) | stays; becomes the `signal` check |
+| `sources.py` (statistics, Bluetooth, ADR-0006) | stays; input of `signal` |
+| `incidents.py` | rules stay; one status per device becomes one per device and check; cause search is new |
+| `store.py` | stays; settings and start of outages are added |
+| `event.py`, `button.py`, `services.py`, `diagnostics.py` | stay in shape, new fields |
+| `coordinator.py` | rebuilt: runs the checks instead of comparing signals |
+| `sensor.py`, `entity.py`, `config_flow.py` | rebuilt |
+| new | `checks/` (one file per check), `defaults.py`, `levels.py`, `notify.py` |
+| card | stays until the new one is decided in its own ADR; ADR-0007 is valid until then |
+
+`checks/`, `defaults.py`, `levels.py` and `incidents.py` import nothing from
+Home Assistant, so the rules are tested without a running instance.
+
+## Consequences
+
+- One more entity per watched device, not five.
+- Every new kind of check is one file and one line of defaults.
+- A deleted device that is added again is a new device; its settings are gone.
+- A dead Home Assistant cannot report itself. That needs a watcher outside.
+- Adding a level, a check name, an attribute or an action is public API.
+- Until a step is built, the behaviour of ADR-0005 stays as it is.
+
+Decided by: owner.
+
+## Open
+
+- The limit for `dropouts`: 5 within an hour for access points fits the
+  measurement; the limit for other devices is measured before it is set.

@@ -1,4 +1,4 @@
-"""Actions `wireless_baseline.accept` and `wireless_baseline.get_devices`."""
+"""Actions `dead_parrot.accept` and `dead_parrot.get_devices`."""
 
 from __future__ import annotations
 

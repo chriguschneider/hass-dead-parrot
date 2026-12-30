@@ -28,8 +28,8 @@ For devices with radio `bluetooth` (`sources.py`, `coordinator.py`):
   connectable=False)`, `advertisement.rssi`. No scanner hears it: no value,
   never an old one.
 - **History** = one external statistic per device in Home Assistant's
-  recorder: `async_add_external_statistics`, source `wireless_baseline`, id
-  `wireless_baseline:<entity registry id>`, unit dBm, arithmetic mean. Every
+  recorder: `async_add_external_statistics`, source `dead_parrot`, id
+  `dead_parrot:<entity registry id>`, unit dBm, arithmetic mean. Every
   check adds a sample; when an hour is over its mean is written. Only an hour
   seen from its start is written; a reload writes the hour so far on unload,
   and the new entry does not write that hour again. It is read back with the
@@ -45,7 +45,7 @@ For devices with radio `bluetooth` (`sources.py`, `coordinator.py`):
   only when it is loaded; without it Bluetooth devices have no value and
   everything else works unchanged.
 - Removing the config entry clears every statistic with source
-  `wireless_baseline`.
+  `dead_parrot`.
 
 **Why not a sensor per device** (ADR-0005): it would double the number of
 signal entities, which ADR-0005 rejected. An external statistic has the same

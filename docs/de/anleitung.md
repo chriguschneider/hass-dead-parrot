@@ -1,19 +1,19 @@
-# Wireless Baseline: Anleitung
+# Dead Parrot: Anleitung
 
-Wireless Baseline lernt, was für jedes Funkgerät in Home Assistant normal ist,
+Dead Parrot lernt, was für jedes Funkgerät in Home Assistant normal ist,
 und meldet nur echte Veränderungen. Die englische Fassung ist die
 [README](../../README.md).
 
 ## Installation
 
 1. In HACS unter ⋮ → *Benutzerdefinierte Repositories* die Adresse
-   `https://github.com/chriguschneider/hass-wireless-baseline` als Typ
+   `https://github.com/chriguschneider/hass-dead-parrot` als Typ
    *Integration* hinzufügen.
-2. **Wireless Baseline** herunterladen und Home Assistant neu starten.
+2. **Dead Parrot** herunterladen und Home Assistant neu starten.
 3. Einstellungen → Geräte & Dienste → **Integration hinzufügen** →
-   *Wireless Baseline*.
+   *Dead Parrot*.
 
-Von Hand: den Ordner `custom_components/wireless_baseline/` nach
+Von Hand: den Ordner `custom_components/dead_parrot/` nach
 `config/custom_components/` kopieren und neu starten.
 
 Es gibt genau einen Eintrag; beim Hinzufügen ist nichts einzugeben.
@@ -40,7 +40,7 @@ ausgenommen, weil sie sich bewegen oder eine Distanz messen.
 Viele Integrationen liefern ihren Signalsensor **deaktiviert** aus. Um ein
 solches Gerät zu überwachen, öffnen Sie dessen Seite in Home Assistant, wählen
 die deaktivierte Signal-Entität, öffnen deren Einstellungen und schalten
-**Aktiviert** ein. Wireless Baseline erkennt sie ohne Neustart. Home Assistant
+**Aktiviert** ein. Dead Parrot erkennt sie ohne Neustart. Home Assistant
 führt Statistiken erst ab dem Einschalten, ein neu aktivierter Sensor lernt
 also zuerst 7 Tage.
 
@@ -57,7 +57,7 @@ schwächer sein als beim besten
 - Das Gerät braucht weiterhin einen aktivierten Signalsensor, um überwacht zu
   werden, und dieser Sensor ist die angezeigte `entity`. `usual` und `current`
   sind die gemessenen Werte.
-- Wireless Baseline führt die Stundenmittel dieser Messung als eigene
+- Dead Parrot führt die Stundenmittel dieser Messung als eigene
   Statistik in der Datenbank von Home Assistant (keine zusätzlichen
   Entitäten). Wird die Integration entfernt, wird sie gelöscht.
 - Der alte Verlauf des Signalsensors wird nicht verwendet, jedes
@@ -71,9 +71,9 @@ schwächer sein als beim besten
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.wireless_baseline_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
-| `event.wireless_baseline_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
-| `button.wireless_baseline_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
+| `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
+| `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
+| `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 
 Ein Vorfall, der 14 Tage offen ist, bleibt in der Liste (`ongoing`), zählt aber
 nicht mehr.
@@ -82,12 +82,12 @@ nicht mehr.
 
 | Aktion | Was sie tut |
 |---|---|
-| `wireless_baseline.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
-| `wireless_baseline.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, Funkart, üblichem Wert, Streuung, aktuellem Wert und Status (`normal`, `better`, `weaker`, `gone`, `learning`). |
+| `dead_parrot.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
+| `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, Funkart, üblichem Wert, Streuung, aktuellem Wert und Status (`normal`, `better`, `weaker`, `gone`, `learning`). |
 
 ## Optionen
 
-Einstellungen → Geräte & Dienste → Wireless Baseline → **Konfigurieren**. Beim
+Einstellungen → Geräte & Dienste → Dead Parrot → **Konfigurieren**. Beim
 Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 
 | Option | Bedeutung | Standard |
@@ -107,21 +107,21 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
    nahe beim Üblichen ist (`closed`).
 3. **Akzeptieren**, wenn der neue Wert jetzt so ist, zum Beispiel nach dem
    Verschieben eines Sensors: **Accept all** drücken oder
-   `wireless_baseline.accept` aufrufen. Das Gerät lernt seinen Wert dann
+   `dead_parrot.accept` aufrufen. Das Gerät lernt seinen Wert dann
    7 Tage lang neu (`accepted`).
 
 ## Dashboard
 
-Die Integration bringt eine eigene Karte mit, **Wireless Baseline**. Sie steht
+Die Integration bringt eine eigene Karte mit, **Dead Parrot**. Sie steht
 in der Kartenauswahl; eine Ressource muss man nicht eintragen.
 
 ```yaml
-type: custom:wireless-baseline-card
+type: custom:dead-parrot-card
 ```
 
 | Schlüssel | Bedeutung | Standard |
 |---|---|---|
-| `entity` | Der Sensor der Vorfälle. | `sensor.wireless_baseline_incidents` |
+| `entity` | Der Sensor der Vorfälle. | `sensor.dead_parrot_incidents` |
 | `expanded` | Geöffnet starten. | `false` |
 
 Geschlossen ist die Karte eine Zeile: «Funk wie üblich» mit der Zahl der
@@ -159,4 +159,4 @@ Geräten, dem üblichen und dem aktuellen Wert auflistet.
 - Ein batteriebetriebenes BTHome-Gerät, das verstummt, wird **nicht** als weg
   gemeldet: Seine Sensoren behalten den letzten Wert und werden nie
   `unavailable`
-  ([#13](https://github.com/chriguschneider/hass-wireless-baseline/issues/13)).
+  ([#13](https://github.com/chriguschneider/hass-dead-parrot/issues/13)).

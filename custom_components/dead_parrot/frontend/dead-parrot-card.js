@@ -1,4 +1,4 @@
-// Wireless Baseline card. Shipped inside the integration and loaded on every
+// Dead Parrot card. Shipped inside the integration and loaded on every
 // dashboard by __init__.py (frontend.add_extra_js_url), so there is nothing
 // to add under Settings -> Dashboards -> Resources.
 //
@@ -7,14 +7,14 @@
 // HTMLElement and customElements do not exist.
 //
 // The card decides nothing (ADR-0007): it groups what the incidents sensor
-// says (ADR-0005) and calls wireless_baseline.accept. It opens only when a
+// says (ADR-0005) and calls dead_parrot.accept. It opens only when a
 // group has a device: what nobody can act on is a number in the closed line.
 
 export const CARD_VERSION = '0.0.1';
-export const CARD_TAG = 'wireless-baseline-card';
-export const DEFAULT_ENTITY = 'sensor.wireless_baseline_incidents';
+export const CARD_TAG = 'dead-parrot-card';
+export const DEFAULT_ENTITY = 'sensor.dead_parrot_incidents';
 
-const DOMAIN = 'wireless_baseline';
+const DOMAIN = 'dead_parrot';
 const CONFIRM_MS = 5000;
 const DAY_MS = 86400000;
 const GROUP_ORDER = ['gone', 'weaker', 'better', 'ongoing'];
@@ -313,7 +313,7 @@ export function barsInfo(device, ctx) {
 export function validateConfig(config) {
   const cfg = config ?? {};
   if (cfg.entity !== undefined && typeof cfg.entity !== 'string') {
-    throw new Error('wireless-baseline-card: "entity" must be an entity id');
+    throw new Error('dead-parrot-card: "entity" must be an entity id');
   }
   return { ...cfg, entity: cfg.entity || DEFAULT_ENTITY, expanded: cfg.expanded === true };
 }
@@ -376,7 +376,7 @@ svg { flex: none; width: 24px; height: 24px; fill: currentColor; }
 
 const Base = globalThis.HTMLElement ?? class {};
 
-export class WirelessBaselineCard extends Base {
+export class DeadParrotCard extends Base {
   static getStubConfig() {
     return {};
   }
@@ -754,11 +754,11 @@ function CSS_escape(value) {
 // Guarded: the module can be loaded twice (an old Lovelace resource next to
 // the bundled URL), and defining a custom element twice throws.
 if (globalThis.customElements && !globalThis.customElements.get(CARD_TAG)) {
-  globalThis.customElements.define(CARD_TAG, WirelessBaselineCard);
+  globalThis.customElements.define(CARD_TAG, DeadParrotCard);
   globalThis.customCards = globalThis.customCards || [];
   globalThis.customCards.push({
     type: CARD_TAG,
-    name: 'Wireless Baseline',
+    name: 'Dead Parrot',
     description: 'Learns what is normal for each wireless device in Home Assistant and reports only real changes.',
     preview: true,
   });

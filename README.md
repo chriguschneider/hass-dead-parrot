@@ -1,36 +1,41 @@
-<p align="center"><img src="https://raw.githubusercontent.com/chriguschneider/hass-wireless-baseline/master/docs/images/icon.svg" alt="Wireless Baseline icon: three devices at their usual level, one below it" width="120" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/icon.svg" alt="Dead Parrot icon: a parrot hanging upside down from its perch" width="120" /></p>
 
-<h1 align="center">Wireless Baseline</h1>
+<h1 align="center">Dead Parrot</h1>
 
-<p align="center"><strong>Learns what is normal for each wireless device in Home Assistant and reports only real changes.</strong></p>
+<p align="center"><strong>Device health for Home Assistant.</strong></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
   <a href="https://hacs.xyz/"><img alt="HACS Custom" src="https://img.shields.io/badge/HACS-Custom-orange.svg" /></a>
-  <a href="https://github.com/chriguschneider/hass-wireless-baseline/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/chriguschneider/hass-wireless-baseline/total" /></a>
-  <a href="https://github.com/chriguschneider/hass-wireless-baseline/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/chriguschneider/hass-wireless-baseline/ci.yml?branch=master&label=CI" /></a>
-  <a href="https://github.com/chriguschneider/hass-wireless-baseline/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-wireless-baseline" /></a>
-  <a href="https://github.com/chriguschneider/hass-wireless-baseline/commits/master"><img alt="Last commit" src="https://img.shields.io/github/last-commit/chriguschneider/hass-wireless-baseline" /></a>
+  <a href="https://github.com/chriguschneider/hass-dead-parrot/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/chriguschneider/hass-dead-parrot/total" /></a>
+  <a href="https://github.com/chriguschneider/hass-dead-parrot/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/chriguschneider/hass-dead-parrot/ci.yml?branch=master&label=CI" /></a>
+  <a href="https://github.com/chriguschneider/hass-dead-parrot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-dead-parrot" /></a>
+  <a href="https://github.com/chriguschneider/hass-dead-parrot/commits/master"><img alt="Last commit" src="https://img.shields.io/github/last-commit/chriguschneider/hass-dead-parrot" /></a>
   <a href="https://buymeacoffee.com/chriguschneider"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg" /></a>
   <a href="#ai-assisted-development"><img alt="AI Assisted" src="https://img.shields.io/badge/AI-assisted-2196F3.svg" /></a>
 </p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=chriguschneider&repository=hass-wireless-baseline&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS" /></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=chriguschneider&repository=hass-dead-parrot&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS" /></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/chriguschneider/hass-wireless-baseline/issues">Issues</a>
+  <a href="https://github.com/chriguschneider/hass-dead-parrot/issues">Issues</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ## What it does
 
+Is that device dead, or is it only resting? Dead Parrot answers this for your
+home. It starts with wireless devices, described below; batteries, fault
+sensors and a health state for **every** device are being built
+([ADR-0008](docs/adr/0008-one-state-per-device-made-of-checks.md)).
+
 Most signal warnings use one fixed limit. In a real house that is wrong twice:
 the sensor at the end of the garden has always been weak and warns forever,
 while a device right next to its access point can lose most of its signal and
 still look fine.
 
-Wireless Baseline compares every device with **itself**:
+Dead Parrot compares every wireless device with **itself**:
 
 - **Weaker than usual.** It learns the normal level and the normal ups and
   downs of each device and reports only a clear change.
@@ -43,22 +48,21 @@ Everything stays on your system. It uses the history Home Assistant already
 has, so there is usually no waiting before it works.
 
 > **Status:** in development, not usable yet. The first release will be
-> v0.1.0 for Wi-Fi and Bluetooth; progress is in the
-> [issues](https://github.com/chriguschneider/hass-wireless-baseline/issues).
-> Zigbee, Z-Wave and Thread follow later.
+> v0.1.0; progress is in the
+> [issues](https://github.com/chriguschneider/hass-dead-parrot/issues).
 
 ## Installation
 
 ### HACS (recommended)
 
 1. Click **Open in HACS** above, or in HACS → ⋮ → *Custom repositories* add
-   `https://github.com/chriguschneider/hass-wireless-baseline` as type *Integration*.
-2. Download **Wireless Baseline** and restart Home Assistant.
-3. Settings → Devices & services → **Add integration** → *Wireless Baseline*.
+   `https://github.com/chriguschneider/hass-dead-parrot` as type *Integration*.
+2. Download **Dead Parrot** and restart Home Assistant.
+3. Settings → Devices & services → **Add integration** → *Dead Parrot*.
 
 ### Manual
 
-Copy `custom_components/wireless_baseline/` into your Home Assistant
+Copy `custom_components/dead_parrot/` into your Home Assistant
 `config/custom_components/` folder and restart.
 
 ## Configuration
@@ -89,7 +93,7 @@ they move or measure distance.
 
 Many integrations ship their signal sensor **disabled**. To watch such a
 device, open its page in Home Assistant, choose the disabled signal entity,
-open its settings and turn **Enabled** on. Wireless Baseline picks it up
+open its settings and turn **Enabled** on. Dead Parrot picks it up
 without a restart. Home Assistant keeps statistics only from the moment the
 sensor is enabled, so a newly enabled sensor learns for 7 days first.
 
@@ -105,7 +109,7 @@ the last message first, which can be 20 to 50 dB weaker than the best one
 - The device still has to have an enabled signal sensor to be watched, and
   that sensor is the `entity` shown for it. `usual` and `current` are the
   measured levels.
-- Wireless Baseline keeps the hourly means of this measurement as a statistic
+- Dead Parrot keeps the hourly means of this measurement as a statistic
   of its own in Home Assistant's recorder (no extra entities). Removing the
   integration deletes it.
 - The signal sensor's old history is not used, so every Bluetooth device is
@@ -118,9 +122,9 @@ the last message first, which can be 20 to 50 dB weaker than the best one
 
 | Entity | What it is |
 |---|---|
-| `sensor.wireless_baseline_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
-| `event.wireless_baseline_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
-| `button.wireless_baseline_accept_all` | "This is normal now" for every open incident. |
+| `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
+| `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
+| `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
 
 An incident that has been open for 14 days stays on the list (`ongoing`) but
 no longer counts.
@@ -129,12 +133,12 @@ no longer counts.
 
 | Action | What it does |
 |---|---|
-| `wireless_baseline.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
-| `wireless_baseline.get_devices` | Returns every watched device with `device_id`, radio, usual level, spread, current value and status (`normal`, `better`, `weaker`, `gone`, `learning`). |
+| `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
+| `dead_parrot.get_devices` | Returns every watched device with `device_id`, radio, usual level, spread, current value and status (`normal`, `better`, `weaker`, `gone`, `learning`). |
 
 ## Options
 
-Settings → Devices & services → Wireless Baseline → **Configure**. Saving
+Settings → Devices & services → Dead Parrot → **Configure**. Saving
 reloads the integration; open incidents stay.
 
 | Option | Meaning | Default |
@@ -151,21 +155,21 @@ reloads the integration; open incidents stay.
 2. **Fix it**: move the device, restart the access point. The incident closes
    by itself once the signal is back near usual for an hour (`closed`).
 3. **Accept it** if the new level is how it is now, for example after moving
-   a sensor: press **Accept all** or call `wireless_baseline.accept`. The
+   a sensor: press **Accept all** or call `dead_parrot.accept`. The
    device then learns its level again for 7 days (`accepted`).
 
 ## Dashboard
 
-The integration brings its own card, **Wireless Baseline**. It is in the card
+The integration brings its own card, **Dead Parrot**. It is in the card
 picker; there is no resource to add.
 
 ```yaml
-type: custom:wireless-baseline-card
+type: custom:dead-parrot-card
 ```
 
 | Key | Meaning | Default |
 |---|---|---|
-| `entity` | The incidents sensor. | `sensor.wireless_baseline_incidents` |
+| `entity` | The incidents sensor. | `sensor.dead_parrot_incidents` |
 | `expanded` | Start open. | `false` |
 
 Closed, the card is one line: "Wireless as usual" with how many devices are as
@@ -198,7 +202,7 @@ current level.
 - It does not report a slow decline over months: the usual level moves with it.
 - A battery-powered BTHome device that falls silent is **not** reported as
   gone: its sensors keep their last value and never become `unavailable`
-  ([#13](https://github.com/chriguschneider/hass-wireless-baseline/issues/13)).
+  ([#13](https://github.com/chriguschneider/hass-dead-parrot/issues/13)).
 
 ## AI-assisted development
 

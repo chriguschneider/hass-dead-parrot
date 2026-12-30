@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Wireless Baseline",
-        "description": "Set up Wireless Baseline."
+        "title": "Dead Parrot",
+        "description": "Set up Dead Parrot."
       }
     },
     "abort": {
@@ -13,7 +13,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Wireless Baseline options",
+        "title": "Dead Parrot options",
         "description": "How \"weaker than usual\" is judged cannot be changed: every device is compared with its own usual level.",
         "data": {
           "radios": "Radios to watch",
@@ -70,13 +70,13 @@
   },
   "exceptions": {
     "not_loaded": {
-      "message": "Wireless Baseline is not set up or not loaded."
+      "message": "Dead Parrot is not set up or not loaded."
     },
     "unknown_incident": {
       "message": "There is no open incident with the id {incident_id}."
     },
     "unknown_device": {
-      "message": "The device {device_id} is not watched by Wireless Baseline."
+      "message": "The device {device_id} is not watched by Dead Parrot."
     },
     "no_open_incident": {
       "message": "The device {device_id} is not part of an open incident."

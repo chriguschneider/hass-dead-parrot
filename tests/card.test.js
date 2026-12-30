@@ -6,7 +6,7 @@ import {
   CARD_VERSION,
   DEFAULT_ENTITY,
   TEXTS,
-  WirelessBaselineCard,
+  DeadParrotCard,
   barsInfo,
   canOpen,
   formatSince,
@@ -17,7 +17,7 @@ import {
   signalBars,
   summarize,
   validateConfig,
-} from '../custom_components/wireless_baseline/frontend/wireless-baseline-card.js';
+} from '../custom_components/dead_parrot/frontend/dead-parrot-card.js';
 import {
   NOW,
   YESTERDAY,
@@ -36,7 +36,7 @@ const line = (attrs, language = 'en') => headline(summarize(attrs), ctx(language
 describe('metadata', () => {
   it('keeps CARD_VERSION, package.json and manifest.json in sync', () => {
     const pkg = JSON.parse(read('package.json'));
-    const manifest = JSON.parse(read('custom_components/wireless_baseline/manifest.json'));
+    const manifest = JSON.parse(read('custom_components/dead_parrot/manifest.json'));
     expect(CARD_VERSION).toBe(pkg.version);
     expect(CARD_VERSION).toBe(manifest.version);
   });
@@ -50,7 +50,7 @@ describe('metadata', () => {
   });
 
   it('never calls get_devices (ADR-0007 amendment)', () => {
-    const source = read('custom_components/wireless_baseline/frontend/wireless-baseline-card.js');
+    const source = read('custom_components/dead_parrot/frontend/dead-parrot-card.js');
     expect(source).not.toContain('get_devices');
     expect(source).not.toContain('callWS');
   });
@@ -323,8 +323,8 @@ describe('config', () => {
   });
 
   it('offers an empty stub config and a form with both keys', () => {
-    expect(WirelessBaselineCard.getStubConfig()).toEqual({});
-    const form = WirelessBaselineCard.getConfigForm();
+    expect(DeadParrotCard.getStubConfig()).toEqual({});
+    const form = DeadParrotCard.getConfigForm();
     expect(form.schema.map((s) => s.name)).toEqual(['entity', 'expanded']);
   });
 });

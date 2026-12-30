@@ -1,4 +1,4 @@
-# Tooling config for Wireless Baseline.
+# Tooling config for Dead Parrot.
 # No build system: this repo ships the integration as source.
 
 [tool.ruff]

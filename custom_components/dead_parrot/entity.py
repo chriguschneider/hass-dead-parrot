@@ -23,7 +23,7 @@ from .const import DOMAIN
 from .coordinator import DeviceCheck, IntegrationConfigEntry
 
 
-class WirelessBaselineEntity(Entity):
+class DeadParrotEntity(Entity):
     """An entity on the one service device of the entry."""
 
     _attr_has_entity_name = True
@@ -34,7 +34,7 @@ class WirelessBaselineEntity(Entity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             entry_type=DeviceEntryType.SERVICE,
-            name="Wireless Baseline",
+            name="Dead Parrot",
         )
 
 

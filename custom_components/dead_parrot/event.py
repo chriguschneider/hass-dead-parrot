@@ -1,4 +1,4 @@
-"""`event.wireless_baseline_incident`: one event per incident step."""
+"""`event.dead_parrot_incident`: one event per incident step."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 from . import incidents
 from .const import SIGNAL_STEP
 from .coordinator import DeviceCheck, IntegrationConfigEntry
-from .entity import WirelessBaselineEntity, incident_attributes
+from .entity import DeadParrotEntity, incident_attributes
 
 PARALLEL_UPDATES = 0
 
@@ -25,7 +25,7 @@ async def async_setup_entry(
     async_add_entities([IncidentEvent(entry)])
 
 
-class IncidentEvent(WirelessBaselineEntity, EventEntity):
+class IncidentEvent(DeadParrotEntity, EventEntity):
     """`opened`, `grown`, `closed` and `accepted` with the incident (ADR-0005)."""
 
     _attr_event_types = [
