@@ -11,6 +11,10 @@ release notes.
 
 ### Added
 
+- A guide in English (README) and German (`docs/de/anleitung.md`): what
+  "usual" means, how to enable disabled signal sensors, entities, actions,
+  options and what to do with an incident, plus `examples/dashboard.yaml`, a
+  Markdown card listing open incidents.
 - Finds every Wi-Fi and Bluetooth device with a signal sensor in dBm and
   compares it with its own usual level from Home Assistant's long-term
   statistics, every five minutes. New, renamed, enabled or disabled sensors

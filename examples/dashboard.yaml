@@ -1,0 +1,22 @@
+# Markdown card (built in, no custom cards) listing open incidents.
+# Attributes are those of sensor.wireless_baseline_incidents (ADR-0005).
+type: markdown
+title: Wireless incidents
+content: >-
+  {% set watched = state_attr('sensor.wireless_baseline_incidents', 'watched') %}
+  {% set learning = state_attr('sensor.wireless_baseline_incidents', 'learning') %}
+  {% set open = state_attr('sensor.wireless_baseline_incidents', 'incidents') or [] %}
+  {% if open | length == 0 %}
+  Nothing unusual. Watching {{ watched }} devices, {{ learning }} still learning.
+  {% else %}
+  {% for incident in open %}
+  ### Incident {{ incident.id }}: {{ incident.kind }} on {{ incident.radio }}
+  Since {{ as_timestamp(incident.since) | timestamp_custom('%d.%m.%Y %H:%M') }}{% if incident.ongoing %} (ongoing){% endif %}
+
+  | Device | Area | Usual | Now |
+  |---|---|---|---|
+  {% for device in incident.devices -%}
+  | {{ device.name }} | {{ device.area or '-' }} | {{ (device.usual ~ ' dBm') if device.usual is not none else '-' }} | {{ (device.current ~ ' dBm') if device.current is not none else 'gone' }} |
+  {% endfor %}
+  {% endfor %}
+  {% endif %}
