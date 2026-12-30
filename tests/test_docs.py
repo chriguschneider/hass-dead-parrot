@@ -77,7 +77,7 @@ def _attributes() -> set[str]:
 def test_dashboard_reads_existing_attributes() -> None:
     text = _read(DASHBOARD)
     assert SENSOR in text
-    assert SENSOR in _entities() | {SENSOR}
+    assert SENSOR in _entities()
     allowed = _attributes()
     for attribute in re.findall(r"state_attr\('[\w.]+', '(\w+)'\)", text):
         assert attribute in allowed, f"unknown sensor attribute {attribute}"
