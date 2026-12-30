@@ -70,6 +70,7 @@ describe('closed', () => {
   it('shows no data for an unavailable or missing sensor', () => {
     const card = mount(makeHass(attributes(), { state: 'unavailable' }));
     expect($(card, '.title').textContent).toBe('No data');
+    expect($(card, '.chevron')).toBeNull();
     expect($(card, '.badge').textContent).toBe('?');
     expect($(card, '.body')).toBeNull();
     const missing = mount({ ...makeHass(attributes()), states: {} });
@@ -139,6 +140,7 @@ describe('open', () => {
     expect(entryNames(card)).toHaveLength(2);
     const shared = entry(card, '12 Wi-Fi devices together');
     expect(shared.querySelector('.secondary').textContent).toBe('since 09:10 · check the access point');
+    expect(shared.querySelector('.chevron')).not.toBeNull();
 
     shared.click();
     expect($$(card, '.inner .entry')).toHaveLength(12);
