@@ -1,7 +1,8 @@
 # Dead Parrot: Anleitung
 
 Dead Parrot gibt jedem Gerät in Home Assistant einen Zustand und meldet es,
-wenn es länger offline ist, als seine Art erlaubt. Bei Funkgeräten lernt es
+wenn es länger offline ist, als seine Art erlaubt, seine Batterie schwach ist
+oder einer seiner Sensoren eine Störung meldet. Bei Funkgeräten lernt es
 zudem, welches Signal für jedes normal ist, und meldet nur echte
 Veränderungen. Die englische Fassung ist die [README](../../README.md).
 
@@ -37,7 +38,9 @@ eingefroren. Ein langer Ausfall wird also nie von selbst zum neuen Normal.
 **Offline** wird für jedes Gerät in Home Assistant geprüft, mit diesen
 Ausnahmen:
 
-- deaktivierte Geräte und Dienste (etwa die Sonne oder ein Backup),
+- deaktivierte Geräte und Dienste (etwa die Sonne oder ein Backup); ein Dienst
+  erscheint, wenn eine Zeile der Störungstabelle unten mit einer Stufe einen
+  seiner Sensoren erfasst, und dann nur mit seinen Störungssensoren,
 - Handys (`mobile_app`) und Bermuda, weil sie sich bewegen oder eine Distanz
   messen,
 - Geräte ohne aktivierte Entität ihrer eigenen Integration (ein Gerät, das nur
@@ -101,6 +104,72 @@ sind ein Problem der Stufe `critical`, mit den Aussetzern der letzten Stunde als
 Aussetzer. Gemessen auf einem System: Ein Access Point setzte etwa 7 Mal pro
 Stunde für eine Minute aus, die sechs anderen nie. Andere Geräte werden noch
 nicht auf Aussetzer geprüft.
+
+### Batterie
+
+Ein Gerät mit Batterie erhält die Prüfung `battery`, aus der ersten dieser
+Quellen, die es hat:
+
+1. der Batteriesensor, den Battery Notes dem Gerät hinzufügt,
+2. ein Sensor mit Geräteklasse `battery` der eigenen Integration des Geräts,
+3. ein binärer Sensor mit Geräteklasse `battery` (`on` ist `daily`, ohne
+   Wert).
+
+Bei mehreren Sensoren einer Quelle zählt der tiefste; `value` ist in Prozent.
+
+| Batterie | Stufe |
+|---|---|
+| unter 10 % | `daily` |
+| unter 30 % | `info` |
+
+Ein Problem endet erst 5 Punkte über seiner Grenze (bei 15 % und 35 %), damit
+ein Wert, der um eine Grenze schwankt, nicht kommt und geht. Eine Batterie, die
+`unavailable` ist, ist unbekannt, ausser solange das ganze Gerät offline ist:
+Dann bleibt eine schwache Batterie ein Problem mit ihrem letzten Wert, weil das
+der Grund ist, warum es weg ist, auch über einen Neustart. `huawei_solar`
+(Hausspeicher), `mobile_app`, `familylink`, `husqvarna_automower`,
+`dreame_vacuum` und `aiper` haben keine Batterie zum Wechseln und werden nicht
+geprüft.
+
+### Störungen
+
+Jeder Störungssensor eines Geräts erhält eine eigene Prüfung namens
+`fault:<Übersetzungsschlüssel oder Geräteklasse>` (zum Beispiel
+`fault:smoke`), mit der Entitäts-ID des Sensors als `entity`; zwei Sensoren
+mit demselben Namen erhalten ihre Registry-ID angehängt. Störungssensoren sind
+binäre Sensoren mit Geräteklasse `problem`, `safety`, `smoke`, `gas`,
+`carbon_monoxide`, `heat` oder `moisture` sowie das, was die Tabelle nennt. Es
+zählen nur Sensoren der eigenen Integration des Geräts, nicht solche von
+Helfern. Es gilt die erste passende Zeile:
+
+| Integration | Sensor | Stufe | Hält an für |
+|---|---|---|---|
+| jede | Klasse `smoke`, `gas`, `carbon_monoxide`, `heat` | `critical` | sofort |
+| `unifiprotect` | `smoke_alarm_detected`, `co_alarm_detected` | `critical` | sofort |
+| `shelly` | `overheating`, `overpowering`, `overcurrent`, `overvoltage`, je auch mit `_with_channel_name` | `critical` | sofort |
+| `shelly` | `restart_required` | `info` | 1 Stunde |
+| jede | ein Schloss im Zustand `jammed` | `critical` | 1 Minute |
+| `synology_dsm` | `disk_exceed_bad_sector_thr`, `disk_below_remain_life_thr` | `critical` | 5 Minuten |
+| `synology_dsm` | `status` (Rat zu Einstellungen, kein Defekt) | `info` | 1 Stunde |
+| `brother` | alle | `info` | 1 Stunde |
+| `miele` | `notification_active` | nicht überwacht, meldet auch ein beendetes Programm | |
+| `miele`, `vzug`, `solar_twin`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | Klasse `problem` | `daily` | 5 Minuten |
+| `dreame_vacuum`, `husqvarna_automower` | Sensor `error`, alles ausser `no_error` (und `wait_updating` beim Mäher) | `daily` | 5 Minuten |
+| `huawei_solar` | Sensoren `alarm`, `alarms`, alles ausser `None` | `daily` | 5 Minuten |
+| jede | Klasse `moisture` | kein Standard: ein Leck oder einfach Regen | |
+| jede andere | Klasse `problem`, `safety` | kein Standard | |
+
+Der Sensor muss die ganze Zeit der letzten Spalte im Störungszustand sein
+(`on`, `jammed`, ein Fehler); bis dahin antwortet die Prüfung `ok` mit
+`reason: waiting` und `since`, und der Beginn übersteht einen Neustart. Warum:
+Ein Schloss meldete beim Abschliessen viermal weniger als 2 Sekunden lang
+`jammed` und einmal fast 8 Stunden lang; Saugroboter melden bei jeder Rückkehr
+zur Station für Sekunden einen Fehler; ein Tumbler hatte 43 Sekunden lang ein
+Problem. Ein Störungssensor, der `unavailable` ist, ist unbekannt.
+
+Ein Störungssensor ohne Standard antwortet `unset`: Er wird aufgeführt, hat
+keine Stufe und ändert den Zustand des Geräts nie. `sensor.dead_parrot_health`
+zählt solche Sensoren in `unset`.
 
 ### Woran ein Gerät hängt
 
@@ -173,18 +242,20 @@ wenn ich es bis morgen liegen lasse?*
 
 | Zustand | Bedeutung |
 |---|---|
-| `critical` (Kritisch) | Sofort handeln: Ein Netzwerkgerät oder ein Schloss ist offline, oder ein Netzwerkgerät setzt immer wieder aus. |
-| `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist länger offline, als seine Art erlaubt, oder es ist zusammen mit vielen anderen Geräten weg oder schwächer als üblich. |
-| `info` (Info) | Gut zu wissen: Das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist), oder das Problem ist durch das erklärt, woran das Gerät hängt. |
+| `critical` (Kritisch) | Sofort handeln: Ein Netzwerkgerät oder ein Schloss ist offline, ein Netzwerkgerät setzt immer wieder aus, oder ein Störungssensor meldet Rauch, Gas, Hitze, Überhitzung, ein blockiertes Schloss oder eine defekte Festplatte. |
+| `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist länger offline, als seine Art erlaubt, seine Batterie ist unter 10 %, ein Störungssensor meldet eine Störung, oder es ist zusammen mit vielen anderen Geräten weg oder schwächer als üblich. |
+| `info` (Info) | Gut zu wissen: Die Batterie ist unter 30 %, das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist), oder das Problem ist durch das erklärt, woran das Gerät hängt. |
 | `ok` (In Ordnung) | Keine Prüfung fand ein Problem, und mindestens eine konnte es beurteilen. |
 | unbekannt | Noch nichts messbar: lernt noch, kein Wert, nichts, was es sagen kann, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
 
 Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
-`checks` listet sie auf (`signal`, `offline`, `dropouts`), je mit `answer`
-(`problem`, `ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`,
-`waiting`, `dropouts`, `integration`), `value` (dBm oder Aussetzer der letzten
-Stunde) und `since`, dazu `cause`, wenn das Problem durch das erklärt ist, woran
-das Gerät hängt; es wird nicht in der Datenbank gespeichert. Das
+`checks` listet sie auf (`signal`, `offline`, `dropouts`, `battery`,
+`fault:…`), je mit `answer` (`problem`, `ok`, `unknown`, oder `unset` für einen
+Störungssensor ohne Standard), `level`, `reason` (`weaker`, `weak`, `gone`,
+`waiting`, `dropouts`, `integration`, `low`, `fault`), `value` (dBm, Aussetzer
+der letzten Stunde oder Batterie in Prozent) und `since`, dazu `cause`, wenn
+das Problem durch das erklärt ist, woran das Gerät hängt, und `entity` bei
+einem Störungssensor; es wird nicht in der Datenbank gespeichert. Das
 Attribut `new` ist bei einem neuen Gerät `true`, bis es bestätigt ist. Ein
 Gerät, das nicht
 mehr überwacht wird, verliert den Sensor; ein Sensor, den Sie deaktiviert
@@ -198,7 +269,7 @@ und es löst kein Ereignis aus.
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte. |
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. |
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |

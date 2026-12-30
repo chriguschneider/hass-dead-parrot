@@ -16,12 +16,18 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from .checks import fault
 from .checks.offline import NEVER_UNAVAILABLE
 from .const import DOMAIN
 from .defaults import (
+    BINARY_SENSOR,
     NETWORK_EQUIPMENT_KEY,
+    NO_BATTERY_TO_CHANGE,
     Default,
+    Entity,
+    Fault,
     Kind,
+    fault_default,
     is_network_equipment,
     offline_default,
 )
@@ -43,6 +49,25 @@ SHARED_CONNECTIONS = frozenset({dr.CONNECTION_NETWORK_MAC, dr.CONNECTION_BLUETOO
 # from somewhere else.
 SILENT_DOMAINS = frozenset({"button", "event", "scene", "update"})
 
+# The battery sources of a device in order (#48): the sensor that Battery
+# Notes, a helper, adds to the device comes before the device's own.
+BATTERY_NOTES = "battery_notes"
+BATTERY_NOTES_KEY = "battery_plus"
+BATTERY = "battery"
+
+
+@dataclass(frozen=True, slots=True)
+class FaultSensor:
+    """One fault sensor of a device: the name of its result and its default.
+
+    `registry_id` is the entity registry id, which a rename keeps (#48).
+    """
+
+    name: str
+    entity_id: str
+    registry_id: str
+    fault: Fault
+
 
 @dataclass(frozen=True, slots=True)
 class Device:
@@ -56,6 +81,9 @@ class Device:
     entries, `trackers` the `device_tracker` entities of its network clients,
     whose `ap_mac` names the access point; `macs` its own `mac` connections,
     formatted, by which an access point is found.
+
+    `battery` are the entity ids of its battery source, `battery_binary` True
+    when that is a binary sensor; `faults` its fault sensors (#48).
     """
 
     id: str
@@ -68,6 +96,9 @@ class Device:
     via: frozenset[str] = frozenset()
     trackers: tuple[str, ...] = ()
     macs: frozenset[str] = frozenset()
+    battery: tuple[str, ...] = ()
+    battery_binary: bool = False
+    faults: tuple[FaultSensor, ...] = ()
 
     @property
     def never_unavailable(self) -> bool:
@@ -75,18 +106,38 @@ class Device:
 
     @property
     def followed(self) -> tuple[str, ...]:
-        """Entity ids whose state changes are followed."""
+        """Entity ids whose states tell whether it is offline."""
         if self.network_state is not None:
             return (self.network_state,)
         return self.entities
 
+    @property
+    def checked(self) -> bool:
+        """True when the device has at least one check of the watcher."""
+        return self.default is not None or bool(self.battery or self.faults)
+
+    @property
+    def watched(self) -> tuple[str, ...]:
+        """Entity ids whose state changes are followed.
+
+        Being offline matters for `offline`, and keeps a low battery (#48).
+        """
+        ids = list(self.followed) if self.default or self.battery else []
+        ids += self.battery
+        ids += (f.entity_id for f in self.faults)
+        return tuple(dict.fromkeys(ids))
+
 
 @dataclass(frozen=True, slots=True)
 class _Candidate:
+    """`own` are the entities of the entry's own integration, `others` those
+    that helpers added to the device."""
+
     device: dr.DeviceEntry
     integration: str
     own: tuple[er.RegistryEntry, ...]
     kind: Kind
+    others: tuple[er.RegistryEntry, ...] = ()
 
     @property
     def is_client(self) -> bool:
@@ -94,15 +145,20 @@ class _Candidate:
             is_network_equipment(self.kind)
         )
 
+    @property
+    def is_service(self) -> bool:
+        return self.device.entry_type is dr.DeviceEntryType.SERVICE
+
 
 @callback
 def async_discover(hass: HomeAssistant, excluded: Collection[str]) -> dict[str, Device]:
     """Every device with a main registry entry, keyed by that entry's id.
 
-    Left out: disabled entries, services, entries without an enabled entity of
-    their own integration, groups of network clients only, phones and
-    trackers, and the devices in `excluded`. A device whose `offline` is not
-    checked is kept with `default` None.
+    Left out: disabled entries, entries without an enabled entity of their
+    own integration, groups of network clients only, phones and trackers, and
+    the devices in `excluded`. A device whose `offline` is not checked is kept
+    with `default` None. A service is kept only when a fault sensor of it has
+    a default, and then only for its fault sensors (#48).
     """
     candidates = _candidates(hass)
     devices: dict[str, Device] = {}
@@ -110,42 +166,45 @@ def async_discover(hass: HomeAssistant, excluded: Collection[str]) -> dict[str, 
         main = _main(group)
         if main is None or main.device.id in excluded:
             continue
-        devices[main.device.id] = _device(main, group)
+        device = _device(main, group)
+        if main.is_service and not any(f.fault.level for f in device.faults):
+            continue
+        devices[main.device.id] = device
     return devices
 
 
 def _candidates(hass: HomeAssistant) -> list[_Candidate]:
-    own: dict[str, list[er.RegistryEntry]] = {}
+    enabled: dict[str, list[er.RegistryEntry]] = {}
     for entity in er.async_get(hass).entities.values():
         if (
             entity.device_id is not None
             and entity.disabled_by is None
             and entity.config_entry_id is not None
         ):
-            own.setdefault(entity.device_id, []).append(entity)
+            enabled.setdefault(entity.device_id, []).append(entity)
 
     candidates = []
     for device in dr.async_get(hass).devices:
-        if device.disabled or device.entry_type is dr.DeviceEntryType.SERVICE:
+        if device.disabled:
             continue
         entry = hass.config_entries.async_get_entry(device.config_entry_id)
         if entry is None or entry.domain in LEFT_OUT_PLATFORMS | {DOMAIN}:
             continue
         # Helpers such as Battery Notes add entities to a device under their
         # own config entry: they are not the device's own.
+        found = enabled.get(device.id, ())
         entities = tuple(
-            e
-            for e in own.get(device.id, ())
-            if e.config_entry_id == device.config_entry_id
+            e for e in found if e.config_entry_id == device.config_entry_id
         )
         if not entities:
             continue
+        others = tuple(e for e in found if e.config_entry_id != device.config_entry_id)
         kind = Kind(
             entry.domain,
             frozenset(e.domain for e in entities),
             frozenset(e.translation_key for e in entities if e.translation_key),
         )
-        candidates.append(_Candidate(device, entry.domain, entities, kind))
+        candidates.append(_Candidate(device, entry.domain, entities, kind, others))
     return candidates
 
 
@@ -191,6 +250,10 @@ def _device(main: _Candidate, group: list[_Candidate]) -> Device:
         network_state = next(
             e.entity_id for e in main.own if e.translation_key == NETWORK_EQUIPMENT_KEY
         )
+    battery: tuple[str, ...] = ()
+    battery_binary = False
+    if not main.is_service and main.integration not in NO_BATTERY_TO_CHANGE:
+        battery, battery_binary = _battery(group)
     return Device(
         id=main.device.id,
         members=frozenset(c.device.id for c in group),
@@ -200,7 +263,8 @@ def _device(main: _Candidate, group: list[_Candidate]) -> Device:
             sorted(e.entity_id for e in main.own if e.domain not in SILENT_DOMAINS)
         ),
         network_state=network_state,
-        default=offline_default(main.kind),
+        # A service has only its fault sensors (#48).
+        default=None if main.is_service else offline_default(main.kind),
         via=frozenset(
             c.device.via_device_id for c in group if c.device.via_device_id is not None
         ),
@@ -219,4 +283,80 @@ def _device(main: _Candidate, group: list[_Candidate]) -> Device:
             for kind, value in c.device.connections
             if kind == dr.CONNECTION_NETWORK_MAC
         ),
+        battery=battery,
+        battery_binary=battery_binary,
+        faults=_faults(group),
+    )
+
+
+def _device_class(entity: er.RegistryEntry) -> str | None:
+    """The device class the user chose, else the integration's."""
+    return entity.device_class or entity.original_device_class
+
+
+def _battery(group: list[_Candidate]) -> tuple[tuple[str, ...], bool]:
+    """The entity ids of the first battery source of a device that exists,
+    and whether it is a binary sensor (#48)."""
+    own = [e for c in group for e in c.own]
+    every = own + [e for c in group for e in c.others]
+    sources = (
+        (
+            [
+                e
+                for e in every
+                if e.platform == BATTERY_NOTES
+                and e.domain == "sensor"
+                and e.translation_key == BATTERY_NOTES_KEY
+            ],
+            False,
+        ),
+        (
+            [e for e in own if e.domain == "sensor" and _device_class(e) == BATTERY],
+            False,
+        ),
+        (
+            [
+                e
+                for e in own
+                if e.domain == BINARY_SENSOR and _device_class(e) == BATTERY
+            ],
+            True,
+        ),
+    )
+    for entities, binary in sources:
+        if entities:
+            return tuple(sorted(e.entity_id for e in entities)), binary
+    return (), False
+
+
+def _faults(group: list[_Candidate]) -> tuple[FaultSensor, ...]:
+    """The fault sensors of the device's own integrations, by name (#48).
+
+    The name is `fault:<translation key or device class>`; sensors that share
+    one get their registry id appended. A name chosen by the user has no
+    influence.
+    """
+    found: list[tuple[str, er.RegistryEntry, Fault]] = []
+    for entity in (e for c in group for e in c.own):
+        device_class = _device_class(entity)
+        default = fault_default(
+            Entity(entity.platform, entity.domain, device_class, entity.translation_key)
+        )
+        if default is not None:
+            key = entity.translation_key or device_class or entity.domain
+            found.append((key, entity, default))
+    keys = [key for key, _, _ in found]
+    return tuple(
+        sorted(
+            (
+                FaultSensor(
+                    fault.name(key if keys.count(key) == 1 else f"{key}:{entity.id}"),
+                    entity.entity_id,
+                    entity.id,
+                    default,
+                )
+                for key, entity, default in found
+            ),
+            key=lambda s: s.name,
+        )
     )

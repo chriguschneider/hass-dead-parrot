@@ -6,18 +6,23 @@ tested without a running instance.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
 
 class Answer(StrEnum):
-    """What a check found. What cannot be measured is `unknown`, never `ok`."""
+    """What a check found. What cannot be measured is `unknown`, never `ok`.
+
+    `unset` is a fault sensor without a default: listed as open work, no
+    level, and it never changes the state of a device (#48).
+    """
 
     PROBLEM = "problem"
     OK = "ok"
     UNKNOWN = "unknown"
+    UNSET = "unset"
 
 
 class Level(StrEnum):
@@ -69,7 +74,8 @@ class CheckResult:
     `level` exists only with a problem. `reason` is a short stable key,
     `since` the start of the problem if it has a known one. `cause` is the
     device registry id of what the device hangs on when that explains the
-    problem (ADR-0008 section 5).
+    problem (ADR-0008 section 5). `entity` is the entity id behind a check
+    that has one per sensor, such as `fault:<key>` (#48).
     """
 
     answer: Answer
@@ -78,6 +84,7 @@ class CheckResult:
     value: float | None = None
     since: datetime | None = None
     cause: str | None = None
+    entity: str | None = None
 
     def __post_init__(self) -> None:
         if (self.level is None) == (self.answer is Answer.PROBLEM):
@@ -99,7 +106,8 @@ def worse(a: CheckResult, b: CheckResult) -> CheckResult:
 def device_level(results: Iterable[CheckResult]) -> Level | Answer:
     """Highest level of the checks with a problem; else `ok` or `unknown`.
 
-    `ok` needs at least one check that answered `ok`.
+    `ok` needs at least one check that answered `ok`; `unset` counts for
+    nothing.
     """
     levels = []
     answered = False
@@ -147,3 +155,12 @@ def house_counts(states: Iterable[Level | Answer]) -> dict[str, int]:
     for state in states:
         counts[state.value] += 1
     return counts
+
+
+def count_unset(health: Iterable[Mapping[str, CheckResult]]) -> int:
+    """Fault sensors without a default, over the checks of every device."""
+    return sum(
+        result.answer is Answer.UNSET
+        for results in health
+        for result in results.values()
+    )

@@ -297,9 +297,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         results = dict(self._signal_health.get(device_id, {}))
         from_signal = results.pop(OFFLINE, None)
         device = self.devices.devices.get(device_id)
-        own = self.devices.results.get(device_id)
-        if own is not None:
-            results |= own
+        own = self.devices.results.get(device_id, {})
+        results |= own
+        if OFFLINE in own:
             if from_signal is not None and from_signal.answer is Answer.PROBLEM:
                 results[OFFLINE] = worse(own[OFFLINE], from_signal)
         elif from_signal is not None and (device is None or device.default is not None):

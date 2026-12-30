@@ -233,3 +233,43 @@ Decided by: owner (#44).
 - The incidents do not take the cause over yet.
 
 Decided by: owner (#46).
+
+## Amendment 2026-12-30: fourth step (#48)
+
+- **A fourth answer, `unset`,** besides `problem`, `ok` and `unknown`: a fault
+  sensor without a default. It has no level, never changes the state of a
+  device and is counted in the attribute `unset` of the house sensor, as open
+  work (section 2).
+- **`battery`**, one result per device, from the first source that exists on
+  any of its registry entries: the `battery_plus` sensor of Battery Notes, a
+  sensor with device class `battery` of the device's own integration, a
+  binary sensor with device class `battery` (`on` is `daily`, `reason: low`,
+  no value). With several sensors of one source the lowest counts. Below
+  10 % is `daily`, below 30 % `info`; a problem ends 5 points above its
+  limit, so that a value going up and down around it does not come and go. A
+  low battery stays a problem while its device is offline, because the last
+  value is why it went away; that last result is kept in
+  `.storage/dead_parrot.devices`. Devices that charge themselves or are the
+  house's storage (`huawei_solar`, `mobile_app`, `familylink`,
+  `husqvarna_automower`, `dreame_vacuum`, `aiper`) have no battery to change.
+- **`fault`**, one result per fault sensor, named
+  `fault:<translation key or device class>` with the entity id as `entity`;
+  two sensors with the same key get their entity registry id appended. Fault
+  sensors are binary sensors with device class `problem`, `safety`, `smoke`,
+  `gas`, `carbon_monoxide`, `heat` or `moisture`, and what the table in
+  `defaults.py` names (a lock in state `jammed`, error and alarm sensors of
+  some integrations). The table, its levels and holding times are in the
+  README. Why holding times, measured over 10 days: a lock reported `jammed`
+  for less than 2 seconds four times while locking and once for almost 8
+  hours; vacuums report `washboard_level` for seconds on every return to the
+  dock; a tumble dryer had a problem for 43 seconds. Overheating,
+  overpowering, smoke, gas and carbon monoxide carry `urgent` in the table,
+  for the messages of section 7. While a holding time runs the answer is
+  `ok` with `reason: waiting`; its start is kept like that of an outage. Only
+  sensors of the device's own integration count: a helper's sensor is not
+  watched in this step.
+- **Services** appear when a fault row with a level matches one of their
+  sensors (section 3), with their fault sensors only.
+- Incidents and messages do not change.
+
+Decided by: owner (#48).

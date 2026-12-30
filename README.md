@@ -27,9 +27,10 @@
 
 Is that device dead, or is it only resting? Dead Parrot answers this for your
 home. Every device gets a health state and is reported when it stays offline
-for longer than its kind allows; wireless devices are also compared with
-their own usual signal, described below. Batteries and fault sensors are being
-built ([ADR-0008](docs/adr/0008-one-state-per-device-made-of-checks.md)).
+for longer than its kind allows, when its battery runs low or when one of its
+sensors reports a fault; wireless devices are also compared with their own
+usual signal, described below
+([ADR-0008](docs/adr/0008-one-state-per-device-made-of-checks.md)).
 
 Most signal warnings use one fixed limit. In a real house that is wrong twice:
 the sensor at the end of the garden has always been weak and warns forever,
@@ -91,7 +92,9 @@ outage never becomes the new normal.
 **Offline** is checked for every device in Home Assistant, with these
 exceptions:
 
-- disabled devices and services (such as the sun or a backup),
+- disabled devices and services (such as the sun or a backup); a service
+  appears when a row of the fault table below with a level covers one of its
+  sensors, and then only with its fault sensors,
 - phones (`mobile_app`) and Bermuda, as they move or measure distance,
 - devices without an enabled entity of their own integration (a device that
   only has entities of helpers such as Battery Notes),
@@ -150,6 +153,70 @@ change of its state sensor from online to offline (`disconnected`,
 of them as `since`. It ends after 3 hours without a dropout. Measured on one
 system: one access point dropped out about 7 times an hour for a minute each,
 the six others never. Other devices are not checked for dropouts yet.
+
+### Battery
+
+A device with a battery gets the check `battery`, from the first of these
+sources it has:
+
+1. the battery sensor that Battery Notes adds to the device,
+2. a sensor with device class `battery` of the device's own integration,
+3. a binary sensor with device class `battery` (`on` is `daily`, without a
+   value).
+
+With several sensors of one source the lowest counts; `value` is in percent.
+
+| Battery | Level |
+|---|---|
+| below 10 % | `daily` |
+| below 30 % | `info` |
+
+A problem ends only 5 points above its limit (at 15 % and 35 %), so that a
+value going up and down around a limit does not come and go. An
+`unavailable` battery is unknown, except while the whole device is offline:
+then a low battery stays a problem with its last value, because that is why
+it went away, also over a restart. `huawei_solar` (house storage),
+`mobile_app`, `familylink`, `husqvarna_automower`, `dreame_vacuum` and `aiper`
+have no battery to change and are not checked.
+
+### Faults
+
+Every fault sensor of a device gets a check of its own, named
+`fault:<translation key or device class>` (for example `fault:smoke`), with
+the sensor's entity id as `entity`; two sensors with the same name get their
+registry id appended. Fault sensors are binary sensors with device class
+`problem`, `safety`, `smoke`, `gas`, `carbon_monoxide`, `heat` or `moisture`,
+and what the table names. Only the sensors of the device's own integration
+count, not those of helpers. The first matching row counts:
+
+| Integration | Sensor | Level | Holds for |
+|---|---|---|---|
+| any | class `smoke`, `gas`, `carbon_monoxide`, `heat` | `critical` | at once |
+| `unifiprotect` | `smoke_alarm_detected`, `co_alarm_detected` | `critical` | at once |
+| `shelly` | `overheating`, `overpowering`, `overcurrent`, `overvoltage`, each also with `_with_channel_name` | `critical` | at once |
+| `shelly` | `restart_required` | `info` | 1 hour |
+| any | a lock in state `jammed` | `critical` | 1 minute |
+| `synology_dsm` | `disk_exceed_bad_sector_thr`, `disk_below_remain_life_thr` | `critical` | 5 minutes |
+| `synology_dsm` | `status` (advice on settings, not a defect) | `info` | 1 hour |
+| `brother` | all | `info` | 1 hour |
+| `miele` | `notification_active` | not watched, it also says that a programme has finished | |
+| `miele`, `vzug`, `solar_twin`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | class `problem` | `daily` | 5 minutes |
+| `dreame_vacuum`, `husqvarna_automower` | sensor `error`, anything but `no_error` (and `wait_updating` for the mower) | `daily` | 5 minutes |
+| `huawei_solar` | sensors `alarm`, `alarms`, anything but `None` | `daily` | 5 minutes |
+| any | class `moisture` | no default: a leak, or just rain | |
+| any other | class `problem`, `safety` | no default | |
+
+The sensor must be in its problem state (`on`, `jammed`, an error) for the
+whole time in the last column; until then the check answers `ok` with
+`reason: waiting` and `since`, and the start survives a restart. Why: a lock
+reported `jammed` for less than 2 seconds four times while locking and once
+for almost 8 hours; vacuums report an error for seconds on every return to
+the dock; a tumble dryer had a problem for 43 seconds. An `unavailable` fault
+sensor is unknown.
+
+A fault sensor without a default answers `unset`: it is listed, has no level
+and never changes the state of the device. `sensor.dead_parrot_health`
+counts such sensors in `unset`.
 
 ### What a device hangs on
 
@@ -216,18 +283,20 @@ for it. Its state answers *what happens if I ignore it until tomorrow?*
 
 | State | Meaning |
 |---|---|
-| `critical` | Act now: network equipment or a lock is offline, or network equipment keeps dropping out. |
-| `daily` | Broken, but it can wait until tomorrow: the device is offline for longer than its kind allows, or it is gone or its signal is weaker than usual together with many other devices. |
-| `info` | Good to know: the signal is weaker than usual, or it is weak (-75 dBm or less over the last 24 hours, even if that is usual), or the problem is explained by what the device hangs on. |
+| `critical` | Act now: network equipment or a lock is offline, network equipment keeps dropping out, or a fault sensor reports smoke, gas, heat, overheating, a jammed lock or a failing disk. |
+| `daily` | Broken, but it can wait until tomorrow: the device is offline for longer than its kind allows, its battery is below 10 %, a fault sensor reports a fault, or it is gone or its signal is weaker than usual together with many other devices. |
+| `info` | Good to know: the battery is below 30 %, the signal is weaker than usual, or it is weak (-75 dBm or less over the last 24 hours, even if that is usual), or the problem is explained by what the device hangs on. |
 | `ok` | No check found a problem, and at least one could tell. |
 | unknown | Nothing could be measured yet: still learning, no value, nothing that tells, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
 
 The state is the highest level of the device's checks. The attribute `checks`
-lists them (`signal`, `offline`, `dropouts`), each with `answer` (`problem`,
-`ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`,
-`dropouts`, `integration`), `value` (dBm, or dropouts in the last hour) and
-`since`, and `cause` when the problem is explained by what the device hangs on;
-it is not written to the recorder. The attribute `new` is
+lists them (`signal`, `offline`, `dropouts`, `battery`, `fault:…`), each with
+`answer` (`problem`, `ok`, `unknown`, or `unset` for a fault sensor without a
+default), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`, `dropouts`,
+`integration`, `low`, `fault`), `value` (dBm, dropouts in the last hour, or
+battery in percent) and `since`, `cause` when the problem is explained by what
+the device hangs on, and `entity` for a fault sensor; it is not written to the
+recorder. The attribute `new` is
 `true` for a new device until it is confirmed. A device that is no longer
 watched loses the sensor; one you disabled stays disabled.
 
@@ -238,7 +307,7 @@ that something changed. It is never an incident and sends no event.
 
 | Entity | What it is |
 |---|---|
-| `sensor.dead_parrot_health` | The highest health of all watched devices, at least `daily` while an integration is not loaded. The attributes `critical`, `daily`, `info`, `ok`, `unknown` and `affected` (only problems explained by what the device hangs on) count the devices; each device counts once. `integrations` lists the integrations not loaded for 15 minutes (`domain`, `since`). `new` counts the devices not confirmed yet. |
+| `sensor.dead_parrot_health` | The highest health of all watched devices, at least `daily` while an integration is not loaded. The attributes `critical`, `daily`, `info`, `ok`, `unknown` and `affected` (only problems explained by what the device hangs on) count the devices; each device counts once. `integrations` lists the integrations not loaded for 15 minutes (`domain`, `since`). `new` counts the devices not confirmed yet, `unset` the fault sensors without a default. |
 | `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
 | `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
