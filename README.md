@@ -156,6 +156,13 @@ reloads the integration; open incidents stay.
 
 ## Dashboard
 
+The integration brings its own card, **Wireless Baseline**. It is in the card
+picker; there is no resource to add.
+
+```yaml
+type: custom:wireless-baseline-card
+```
+
 [`examples/dashboard.yaml`](examples/dashboard.yaml) is a Markdown card (no
 custom cards) that lists open incidents with their devices, usual and
 current level.

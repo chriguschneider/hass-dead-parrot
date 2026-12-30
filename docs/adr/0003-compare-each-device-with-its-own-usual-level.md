@@ -68,3 +68,20 @@ sensor shows the first scanner, not the strongest (ADR-0006,
 `docs/upstream.md`). They are no evidence for the rule. The rule and its
 numbers are unchanged; Bluetooth is now measured at the strongest scanner.
 Decided by: ADR-0006.
+
+## Amendment 2026-12-30: better than usual (ADR-0007)
+
+- **Better than usual** if the mean of the last 24 hours **and** the current
+  value are both at least the same limit, max(10 dB, 3 × spread), *above* the
+  usual level. There is no floor: unlike a warning, it asks for nothing.
+- It is a remark for people who moved something, not an incident: no event, no
+  change of the sensor's number, nothing to accept, nothing stored. The usual
+  level is not frozen and follows by itself.
+- It begins on the first day of the unbroken run of finished days, up to
+  yesterday, whose mean is above the limit; without such a day, today. After 14
+  days it is no news any more and the device counts as normal.
+
+Measured on the daily means of 138 Wi-Fi sensors, 2026-10-16 to 12-29: 3
+device-days in 75 days (2 devices, 10 to 11 dB). A floor of -65 dBm for the
+usual level would have hidden all three.
+Decided by: owner.

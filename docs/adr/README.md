@@ -47,3 +47,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0004 — One cause, one incident](0004-one-cause-one-incident.md)
 - [0005 — Entities, event and actions](0005-entities-event-and-actions.md)
 - [0006 — Measure Bluetooth at the strongest scanner](0006-measure-bluetooth-at-the-strongest-scanner.md)
+- [0007 — A bundled card, grouped by change](0007-bundled-card-grouped-by-change.md)

@@ -162,13 +162,16 @@ custom_components/wireless_baseline/
 ├── services.py / services.yaml        # actions
 ├── config_flow.py       # UI setup + options flow
 ├── diagnostics.py       # counts and numbers only, no names
+├── frontend/
+│   └── wireless-baseline-card.js  # the card: plain ES module, no build step
 ├── const.py             # DOMAIN, VERSION, constants
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
 └── manifest.json
-tests/                   # pytest + pytest-homeassistant-custom-component
+tests/                   # pytest (+ HA harness) and vitest (*.test.js)
 ├── fixtures/            # anonymised real signal history (tests/README.md)
 └── README.md            # fixture inventory
+package.json             # card tests only (vitest), nothing is shipped
 docs/adr/                # decisions
 ```
 
@@ -189,6 +192,8 @@ fill it in.
 - **Rules are measured.** A changed number in ADR-0003 or ADR-0004 needs a run
   against `tests/fixtures/` and the result in the PR.
 - **One cause, one incident** (ADR-0004).
+- **The card decides nothing.** Rules live in Python, the card only shows and
+  calls the two actions (ADR-0007).
 - **`baseline.py` and `incidents.py` import nothing from Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
@@ -198,20 +203,23 @@ fill it in.
 Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
 
 1. **Update version and changelog**: write the new version into every
-   version-synced file; `tests/test_metadata.py` fails if one differs:
+   version-synced file; `tests/test_metadata.py` and
+   `tests/card.test.js` fail if one differs:
 
    | File | Field |
    |---|---|
    | `custom_components/wireless_baseline/manifest.json` | `version` |
    | `custom_components/wireless_baseline/const.py` | `VERSION` |
+   | `custom_components/wireless_baseline/frontend/wireless-baseline-card.js` | `CARD_VERSION` |
+   | `package.json` (and `package-lock.json`) | `version` |
 
-   A card bundled later under `frontend/` adds its `CARD_VERSION` and
-   the root `package.json` `version` to this list (the test already
-   looks for them).
+   For the last row use `npm version X.Y.Z --no-git-tag-version`, which
+   writes both files.
    Then rename `## [Unreleased]` to `## [vX.Y.Z] — YYYY-MM-DD`, add a
    fresh empty `## [Unreleased]` and the link definition. Commit as
    `chore(release): vX.Y.Z`.
-2. **Verify**: `pytest -q tests/test_metadata.py tests/test_changelog.py`.
+2. **Verify**: `pytest -q tests/test_metadata.py tests/test_changelog.py`
+   and `npm test`.
 3. **Wait for CI on the merge commit**: the release workflow refuses a
    tag whose commit has no *finished* green CI run, and a run that is
    still in progress does not count. `gh run list --workflow ci.yml
@@ -234,6 +242,10 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
   `tests/README.md`.
 - **New behavior gets a test**: a config-flow field gets a flow test, a
   stored field that identifies the user gets a diagnostics assertion.
+- **Card**: `npm ci` once, then `npm test` (vitest, Node, no browser) and
+  `npm run check` (syntax). The card's pure helpers are exported so they
+  can be tested without a DOM; a test that needs one starts with
+  `// @vitest-environment jsdom`.
 
 ### Home Assistant pitfalls
 
@@ -265,3 +277,28 @@ Lessons from real integrations; several shipped with every test green.
   codes, hosts and serial numbers are in `TO_REDACT`, and
   `tests/test_diagnostics.py` proves it. A new stored field that identifies
   the user is added to `TO_REDACT` in the same PR.
+
+### The bundled card
+
+The card lives in `custom_components/wireless_baseline/frontend/wireless-baseline-card.js`
+and ships in the release zip with the integration. It is a plain ES module
+with **no build step**: the committed file is what browsers run. The root
+`package.json` exists only for the card's tests (vitest); nothing from npm
+is shipped.
+
+- **Registration.** `__init__.py` serves `frontend/` as a static path (once
+  per HA run: it cannot be unregistered, and registering it twice raises)
+  and adds the module URL with `add_extra_js_url` on every setup, removing
+  it on every unload. A reload must neither lose nor double the card;
+  `tests/test_card.py` checks it. With more than one config entry, count
+  entries before removing the URL.
+- **Versions.** `manifest.json`, `const.py` `VERSION`, the card's
+  `CARD_VERSION` and `package.json` move together (`tests/test_metadata.py`,
+  `tests/card.test.js`). The URL carries `?v=VERSION`, so browsers fetch the
+  new card after an update.
+- **Untrusted text.** The card writes states with `textContent`, never
+  `innerHTML`.
+- **Changelog: say what the user must do.** Every changelog entry ends with
+  *frontend only (browser reload)* when only the card changed, or *requires
+  restart* when Python changed (the integration, or how the card is
+  registered). An entry that touches both says *requires restart*.

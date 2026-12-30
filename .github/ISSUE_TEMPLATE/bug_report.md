@@ -27,6 +27,7 @@ Relevant lines from Settings → System → Logs (filter for `wireless_baseline`
 For more detail, enable debug logging first: Settings → Devices & services →
 Wireless Baseline → ⋮ → *Enable debug logging*, reproduce the problem, then disable it
 again (the log file downloads).
+For a card problem: the browser console (F12 → Console) and the card's YAML.
 
 ## Environment
 
