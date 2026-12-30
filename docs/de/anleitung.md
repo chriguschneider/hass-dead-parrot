@@ -67,10 +67,37 @@ schwächer sein als beim besten
 - Ohne die Bluetooth-Integration haben Bluetooth-Geräte keinen Wert; WLAN
   funktioniert wie bisher.
 
+## Zustand
+
+Jedes überwachte Gerät erhält auf seiner eigenen Geräteseite einen Sensor
+**Zustand** (zum Beispiel *Garden sensor Zustand*); Dead Parrot legt
+dafür kein eigenes Gerät an. Sein Zustand beantwortet die Frage *Was passiert,
+wenn ich es bis morgen liegen lasse?*
+
+| Zustand | Bedeutung |
+|---|---|
+| `critical` (Kritisch) | Sofort handeln. Noch keine Prüfung verwendet das. |
+| `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist weg, oder sein Signal ist zusammen mit vielen anderen Geräten schwächer als üblich. |
+| `info` (Info) | Gut zu wissen: Das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist). |
+| `ok` (In Ordnung) | Keine Prüfung fand ein Problem, und mindestens eine konnte es beurteilen. |
+| unbekannt | Noch nichts messbar: lernt noch, kein Wert, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
+
+Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
+`checks` listet sie auf (`signal`, `offline`), je mit `answer` (`problem`,
+`ok`, `unknown`), `level`, `reason` (`weaker`, `weak`, `gone`), `value` (dBm)
+und `since`; es wird nicht in der Datenbank gespeichert. Ein Gerät, das nicht
+mehr überwacht wird, verliert den Sensor; ein Sensor, den Sie deaktiviert
+haben, bleibt deaktiviert.
+
+«Schwach» ist absichtlich eine feste Grenze: Sie sagt, dass der Empfang dort
+dünn ist, nicht, dass sich etwas verändert hat. Daraus wird nie ein Vorfall,
+und es löst kein Ereignis aus.
+
 ## Entitäten
 
 | Entität | Was sie ist |
 |---|---|
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte. Die Attribute `critical`, `daily`, `info`, `ok` und `unknown` zählen die Geräte; jedes Gerät zählt einmal. |
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |

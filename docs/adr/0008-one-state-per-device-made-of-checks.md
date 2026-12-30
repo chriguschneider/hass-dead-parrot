@@ -98,7 +98,7 @@ not counted on their own and cause no message.
 
 ### 6. What Home Assistant sees (replaces ADR-0005)
 
-- `sensor` **State** on each existing device, through `device_entry`, without a
+- `sensor` **Health** on each existing device, through `device_entry`, without a
   device of its own: `ok`, `info`, `daily`, `critical`, or unknown. Attributes,
   not recorded: the checks with answer, level, value, since and reason, `new`,
   `muted_until`. **No entity per check.**
@@ -166,3 +166,18 @@ Decided by: owner.
 
 - The limit for `dropouts`: 5 within an hour for access points fits the
   measurement; the limit for other devices is measured before it is set.
+
+## Amendment 2026-12-30: first step (#42)
+
+- The device sensor is called **Health**, not State: network devices already
+  have a sensor called State.
+- `signal` has a second problem besides `weaker`: `weak`, the mean of the last
+  24 hours at -75 dBm or lower, level `info`. It is a fixed limit on purpose and
+  says that coverage is thin, not that something changed, so it never becomes
+  an incident or an event and does not touch ADR-0003, whose rule still alone
+  decides what is weaker than usual. -75 dBm is the fixed limit measured in
+  ADR-0003.
+- `weaker` is `info`, and `daily` while it is part of a shared incident;
+  `gone` is `daily`. An open problem in an incident is a problem until the
+  incident lets the device go.
+Decided by: owner.

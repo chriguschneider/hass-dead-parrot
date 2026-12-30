@@ -118,10 +118,34 @@ the last message first, which can be 20 to 50 dB weaker than the best one
 - Without the Bluetooth integration, Bluetooth devices have no level; Wi-Fi
   works as before.
 
+## Health
+
+Every watched device gets one sensor **Health** on its own device page (for
+example *Garden sensor Health*); Dead Parrot adds no device of its own
+for it. Its state answers *what happens if I ignore it until tomorrow?*
+
+| State | Meaning |
+|---|---|
+| `critical` | Act now. No check uses it yet. |
+| `daily` | Broken, but it can wait until tomorrow: the device is gone, or its signal is weaker than usual together with many other devices. |
+| `info` | Good to know: the signal is weaker than usual, or it is weak (-75 dBm or less over the last 24 hours, even if that is usual). |
+| `ok` | No check found a problem, and at least one could tell. |
+| unknown | Nothing could be measured yet: still learning, no value, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
+
+The state is the highest level of the device's checks. The attribute `checks`
+lists them (`signal`, `offline`), each with `answer` (`problem`, `ok`,
+`unknown`), `level`, `reason` (`weaker`, `weak`, `gone`), `value` (dBm) and
+`since`; it is not written to the recorder. A device that is no longer watched
+loses the sensor; one you disabled stays disabled.
+
+"Weak" is a fixed limit on purpose: it says that coverage is thin there, not
+that something changed. It is never an incident and sends no event.
+
 ## Entities
 
 | Entity | What it is |
 |---|---|
+| `sensor.dead_parrot_health` | The highest health of all watched devices. The attributes `critical`, `daily`, `info`, `ok` and `unknown` count the devices; each device counts once. |
 | `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
 | `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |

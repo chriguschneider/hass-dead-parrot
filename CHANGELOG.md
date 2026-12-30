@@ -11,6 +11,13 @@ release notes.
 
 ### Added
 
+- **Health on every device.** Each watched device gets a sensor *Health* on
+  its own device page: `ok`, `info`, `daily`, `critical`, or unknown while
+  nothing can be measured yet. The attribute `checks` says why (signal weaker
+  than usual, signal weak at -75 dBm or less, device gone).
+  `sensor.dead_parrot_health` shows the worst of all devices and how many
+  devices are at each level. Incidents, events, actions and the card work as
+  before. Requires restart.
 - **A card of its own.** `custom:dead-parrot-card` is one line as long as
   nothing is unusual, with how many devices are as usual and how many still
   learn. It opens only when there is something to see: what is gone, weaker or
