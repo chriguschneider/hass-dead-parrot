@@ -27,7 +27,7 @@ from custom_components.wireless_baseline import sources
 from custom_components.wireless_baseline.baseline import LEARNING, NORMAL, WEAKER
 from custom_components.wireless_baseline.const import RADIO_BLUETOOTH, RADIO_WIFI
 
-from .helpers import BLUETOOTH, add_signal_sensor, import_means
+from .helpers import BLUETOOTH, add_signal_sensor, bluetooth_address, import_means
 
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures" / "daily_means.json").read_text()
@@ -88,7 +88,8 @@ async def test_normal_weaker_learning(
     assert data[weak.id].result.status == NORMAL
     assert data[new.id].result.status == LEARNING
     assert data[bt.id].radio == RADIO_BLUETOOTH
-    assert data[bt.id].result.status != LEARNING
+    # The BTHome sensor's own statistics are not its level (ADR-0006).
+    assert data[bt.id].result.status == LEARNING
 
 
 async def test_rename_keeps_identity(
@@ -175,12 +176,18 @@ async def test_registry_changes_without_restart(
 
 
 async def test_constant_number_of_queries(
-    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, bluetooth
 ) -> None:
     freezer.move_to(_local(2026, 12, 10, 12, 30))
-    for i in range(200):
+    for i in range(150):
         entry = add_signal_sensor(hass, f"wifi_many_{i}")
         hass.states.async_set(entry.entity_id, "-40")
+    # Bluetooth is read from its own statistics, in the same queries.
+    for i in range(50):
+        entry = add_signal_sensor(
+            hass, f"bluetooth_many_{i}", platform="bthome", connection=BLUETOOTH
+        )
+        bluetooth.heard[bluetooth_address(hass, entry)] = [-40]
 
     calls: list[tuple[str, int]] = []
     loop_thread = threading.get_ident()
@@ -188,6 +195,7 @@ async def test_constant_number_of_queries(
     def fake(hass, start, end, statistic_ids, period, units, types):
         assert threading.get_ident() != loop_thread, "ran on the event loop"
         calls.append((period, len(statistic_ids)))
+        assert sum(s.startswith("sensor.") for s in statistic_ids) == 150
         step = timedelta(days=1) if period == "day" else timedelta(hours=1)
         starts = []
         t = start

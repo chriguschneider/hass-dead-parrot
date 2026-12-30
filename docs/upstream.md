@@ -69,5 +69,34 @@ states and long-term statistics.
 - **Bluetooth, 2026-12-05:** 14 of 37 sensors opened a problem on one day, with
   drops of up to 46 dB, and most stayed there. Home Assistant 2026.12 was installed in the same days;
   the cause is not known. Such a step is one incident, not 14 warnings.
+- **Bluetooth, cause of the step of 2026-12-05** (entry of 2026-12-30, #27;
+  the entry above stays as it was): since Home Assistant 2026.12 `bthome`
+  registers battery devices (`sleepy_device`) as event-driven
+  (`coordinator.async_set_event_driven`), and habluetooth 7.2.0 then takes
+  every new payload from whichever scanner delivers it first, regardless of
+  signal strength (Bluetooth-Devices/habluetooth#663, so that no button press
+  is lost). The signal sensor shows the level of that scanner.
+  - **Measured:** 2026-12-30, live system, Home Assistant 2026.12.4: for 12 of
+    12 checked devices the strongest scanner heard the device at -31 to
+    -59 dBm while the sensor showed -66 to -90 dBm (e.g. sensor -90, strongest
+    scanner -35). The hourly means step down by 20 to 50 dB in the hour
+    2026.12.0 was installed (2026-12-04, 19:00 to 20:00).
+  - **Strongest scanner:** `homeassistant.components.bluetooth
+    .async_scanner_devices_by_address(hass, address, connectable=False)`
+    returns one entry per scanner that hears the address, each with
+    `advertisement.rssi`. The address is the device's `bluetooth` connection:
+    `bthome/__init__.py` registers the address it got from the manager, and
+    the device registry stores a `bluetooth` connection unchanged (only `mac`
+    is normalised). Read 2026-12-30, source of the Home Assistant version in
+    `requirements_test.txt`. Used since ADR-0006.
+  - **External statistics:** `homeassistant.components.recorder.statistics
+    .async_add_external_statistics(hass, metadata, rows)`; `statistic_id` is
+    `<source>:<slug>` with lower-case letters, digits and `_`, `source` must
+    equal the part before `:`, `start` must be the top of an hour. Daily
+    means are reduced from the hourly rows. Read 2026-12-30, source of the
+    Home Assistant version in `requirements_test.txt`.
+  - **Never `unavailable`:** BTHome entities of battery devices never become
+    `unavailable` (`available` returns `sleepy_device or ...`). Measured: a
+    sensor heard by no scanner kept its last value for more than 9 days.
 - **Devices stay on a bad access point:** the Shelly checked here looks for a
   better one only below -80 dBm (`WiFi.GetConfig`, `roam.rssi_thr`).

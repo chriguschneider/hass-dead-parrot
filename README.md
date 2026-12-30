@@ -91,6 +91,27 @@ open its settings and turn **Enabled** on. Wireless Baseline picks it up
 without a restart. Home Assistant keeps statistics only from the moment the
 sensor is enabled, so a newly enabled sensor learns for 7 days first.
 
+### Bluetooth
+
+For a Bluetooth device the level is measured here, not read from its signal
+sensor: it is the strongest signal any of your Bluetooth receivers (adapters
+and proxies) hears from the device right now. Since Home Assistant 2026.12 a
+battery-powered BTHome sensor shows the level of whichever receiver passed on
+the last message first, which can be 20 to 50 dB weaker than the best one
+([ADR-0006](docs/adr/0006-measure-bluetooth-at-the-strongest-scanner.md)).
+
+- The device still has to have an enabled signal sensor to be watched, and
+  that sensor is the `entity` shown for it. `usual` and `current` are the
+  measured levels.
+- Wireless Baseline keeps the hourly means of this measurement as a statistic
+  of its own in Home Assistant's recorder (no extra entities). Removing the
+  integration deletes it.
+- The signal sensor's old history is not used, so every Bluetooth device is
+  `learning` for 7 days after the update. An incident that was open for a
+  Bluetooth device closes by itself after an hour.
+- Without the Bluetooth integration, Bluetooth devices have no level; Wi-Fi
+  works as before.
+
 ## Entities
 
 | Entity | What it is |
@@ -145,6 +166,9 @@ current level.
 - Only Wi-Fi and Bluetooth. Zigbee, Z-Wave and Thread are not watched.
 - A device needs 7 days of history before its signal is judged.
 - It does not report a slow decline over months: the usual level moves with it.
+- A battery-powered BTHome device that falls silent is **not** reported as
+  gone: its sensors keep their last value and never become `unavailable`
+  ([#13](https://github.com/chriguschneider/hass-wireless-baseline/issues/13)).
 
 ## AI-assisted development
 

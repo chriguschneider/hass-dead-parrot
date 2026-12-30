@@ -59,3 +59,12 @@ For 37 Bluetooth sensors the chosen rule flags one device in the 20 days before
   (it uses daily means). They are checked on a live system before v0.1.0.
 - A slow decline over months moves the usual level with it and is not
   reported.
+
+## Amendment 2026-12-30 (#27)
+
+The 14 Bluetooth devices of 2026-12-05 in "Measured" were a change of the
+measured value, not of the reception: since Home Assistant 2026.12 the BTHome
+sensor shows the first scanner, not the strongest (ADR-0006,
+`docs/upstream.md`). They are no evidence for the rule. The rule and its
+numbers are unchanged; Bluetooth is now measured at the strongest scanner.
+Decided by: ADR-0006.

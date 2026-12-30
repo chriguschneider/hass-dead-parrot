@@ -44,6 +44,29 @@ die deaktivierte Signal-Entität, öffnen deren Einstellungen und schalten
 führt Statistiken erst ab dem Einschalten, ein neu aktivierter Sensor lernt
 also zuerst 7 Tage.
 
+### Bluetooth
+
+Bei einem Bluetooth-Gerät wird der Wert hier gemessen und nicht aus seinem
+Signalsensor gelesen: Es ist das stärkste Signal, mit dem einer Ihrer
+Bluetooth-Empfänger (Adapter und Proxys) das Gerät gerade hört. Seit Home
+Assistant 2026.12 zeigt ein batteriebetriebener BTHome-Sensor den Wert des
+Empfängers, der die letzte Nachricht zuerst weitergab; das kann 20 bis 50 dB
+schwächer sein als beim besten
+([ADR-0006](../adr/0006-measure-bluetooth-at-the-strongest-scanner.md)).
+
+- Das Gerät braucht weiterhin einen aktivierten Signalsensor, um überwacht zu
+  werden, und dieser Sensor ist die angezeigte `entity`. `usual` und `current`
+  sind die gemessenen Werte.
+- Wireless Baseline führt die Stundenmittel dieser Messung als eigene
+  Statistik in der Datenbank von Home Assistant (keine zusätzlichen
+  Entitäten). Wird die Integration entfernt, wird sie gelöscht.
+- Der alte Verlauf des Signalsensors wird nicht verwendet, jedes
+  Bluetooth-Gerät ist nach dem Update also 7 Tage lang `learning`. Ein Vorfall,
+  der für ein Bluetooth-Gerät offen war, schliesst sich nach einer Stunde von
+  selbst.
+- Ohne die Bluetooth-Integration haben Bluetooth-Geräte keinen Wert; WLAN
+  funktioniert wie bisher.
+
 ## Entitäten
 
 | Entität | Was sie ist |
@@ -102,3 +125,7 @@ Geräten, dem üblichen und dem aktuellen Wert auflistet.
 - Ein Gerät braucht 7 Tage Verlauf, bevor sein Signal beurteilt wird.
 - Ein langsamer Rückgang über Monate wird nicht gemeldet: Der übliche Wert
   wandert mit.
+- Ein batteriebetriebenes BTHome-Gerät, das verstummt, wird **nicht** als weg
+  gemeldet: Seine Sensoren behalten den letzten Wert und werden nie
+  `unavailable`
+  ([#13](https://github.com/chriguschneider/hass-wireless-baseline/issues/13)).

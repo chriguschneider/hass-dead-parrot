@@ -42,6 +42,7 @@ from .const import (
     DEFAULT_GONE_AFTER_MINUTES,
     DEFAULT_SHARED_MIN_DEVICES,
     DOMAIN,
+    RADIO_BLUETOOTH,
     RADIOS,
     SIGNAL_STEP,
     STARTUP_GRACE,
@@ -102,6 +103,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self._daily_day: date | None = None
         self._hourly: dict[str, float | None] = {}
         self._hourly_hour: datetime | None = None
+        # Bluetooth values measured in the current UTC hour, by statistic id
+        # (ADR-0006). Only an hour seen from its start is written: after a
+        # reload the hour in progress was already written on unload.
+        self._samples: dict[str, list[float]] = {}
+        self._sample_hour: datetime | None = None
+        self._sample_hour_whole = False
 
         # Options only change through the options flow, which reloads the
         # entry: they are read once per coordinator.
@@ -140,7 +147,34 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
 
     async def async_save_now(self) -> None:
         """Write the state at once, e.g. before the entry unloads."""
+        self._write_samples()
         await self._store.async_save(self.incidents, self.accepted)
+
+    @callback
+    def _write_samples(self) -> bool:
+        written = False
+        if self._sample_hour is not None and self._sample_hour_whole:
+            for statistic_id, values in self._samples.items():
+                sources.async_add_hourly_mean(
+                    self.hass, statistic_id, self._sample_hour, values
+                )
+                written = True
+        self._samples = {}
+        # Written or not, this hour must not be written a second time.
+        self._sample_hour_whole = False
+        return written
+
+    @callback
+    def _next_sample_hour(self) -> bool:
+        """Start a new hour if one began; True if the last one was written."""
+        hour = dt_util.utcnow().replace(minute=0, second=0, microsecond=0)
+        if self._sample_hour == hour:
+            return False
+        first = self._sample_hour is None
+        written = self._write_samples()
+        self._sample_hour = hour
+        self._sample_hour_whole = not first
+        return written
 
     @callback
     def async_start_listening(self) -> None:
@@ -266,27 +300,31 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             for rid, s in sources.async_discover(self.hass).items()
             if s.radio in self._radios and s.device_id not in self._excluded
         }
-        entity_ids = {s.entity_id for s in found.values()}
+        statistic_ids = {s.statistic_id for s in found.values()}
         now = dt_util.now()
         today = now.date()
         hour = now.replace(minute=0, second=0, microsecond=0)
         days = self._history_days(today)
+        if self._next_sample_hour():
+            # The recorder writes in its queue; the reads below must see the
+            # hour that just ended.
+            await sources.async_recorder_written(self.hass)
 
         if self._daily_day != today:
             self._daily = await sources.async_read_daily(
-                self.hass, entity_ids, today, days
+                self.hass, statistic_ids, today, days
             )
             self._daily_day = today
-        elif missing := entity_ids - self._daily.keys():
+        elif missing := statistic_ids - self._daily.keys():
             # A new or renamed sensor: read just those, in one query.
             self._daily |= await sources.async_read_daily(
                 self.hass, missing, today, days
             )
 
         if self._hourly_hour != hour:
-            self._hourly = await sources.async_read_24h(self.hass, entity_ids, now)
+            self._hourly = await sources.async_read_24h(self.hass, statistic_ids, now)
             self._hourly_hour = hour
-        elif missing := entity_ids - self._hourly.keys():
+        elif missing := statistic_ids - self._hourly.keys():
             self._hourly |= await sources.async_read_24h(self.hass, missing, now)
 
         self._forget_old_accepts(now)
@@ -295,12 +333,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             state = self.hass.states.get(sensor.entity_id)
             if state is not None and state.state != STATE_UNAVAILABLE:
                 self._seen.add(registry_id)
-            current = sources.current_value(self.hass, sensor.entity_id)
-            mean_24h = self._hourly.get(sensor.entity_id)
+            current = self._current(sensor)
+            mean_24h = self._hourly.get(sensor.statistic_id)
             problem = self.incidents.open_problem(registry_id)
             member = None if problem is None else problem.members[registry_id]
 
-            series = self._daily.get(sensor.entity_id, [])
+            series = self._daily.get(sensor.statistic_id, [])
             if (accepted := self.accepted.get(registry_id)) is not None:
                 series = _history_after(series, today, accepted)
             result = evaluate(
@@ -342,6 +380,19 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             self._store.async_delay_save(self.incidents, self.accepted)
         self._send(steps, checks)
         return checks
+
+    @callback
+    def _current(self, sensor: sources.SignalSensor) -> float | None:
+        if sensor.radio != RADIO_BLUETOOTH:
+            return sources.current_value(self.hass, sensor.entity_id)
+        # The BTHome sensor shows whichever scanner delivered first, not how
+        # well the device is heard (ADR-0006): measure it here.
+        if sensor.address is None:
+            return None
+        current = sources.strongest_rssi(self.hass, sensor.address)
+        if current is not None:
+            self._samples.setdefault(sensor.statistic_id, []).append(current)
+        return current
 
     def _is_gone(
         self, registry_id: str, sensor: sources.SignalSensor, state: State | None

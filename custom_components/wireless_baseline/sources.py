@@ -1,7 +1,8 @@
 """Find the signal sensors of wireless devices and read their statistics.
 
-Inputs are only the registries, the state machine and long-term statistics
-(ADR-0002); facts about them are in docs/upstream.md.
+Inputs are the registries, the state machine, long-term statistics and, for
+Bluetooth, what the scanners hear (ADR-0002, ADR-0006); facts about them are
+in docs/upstream.md.
 """
 
 from __future__ import annotations
@@ -11,7 +12,13 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from statistics import fmean
 
-from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.components.recorder.models import StatisticMeanType
+from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
+    async_list_statistic_ids,
+    statistics_during_period,
+)
+from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -24,18 +31,37 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .const import EXCLUDED_PLATFORMS, RADIO_BLUETOOTH, RADIO_WIFI
+from .const import DOMAIN, EXCLUDED_PLATFORMS, RADIO_BLUETOOTH, RADIO_WIFI
+
+BLUETOOTH_DOMAIN = "bluetooth"
 
 
 @dataclass(frozen=True, slots=True)
 class SignalSensor:
-    """The one signal sensor chosen for a device."""
+    """The one signal sensor chosen for a device.
+
+    ``statistic_id`` is where its history is read: the sensor's own statistics
+    for Wi-Fi, the one this integration writes for Bluetooth (ADR-0006).
+    ``address`` is the device's Bluetooth address, None for Wi-Fi.
+    """
 
     registry_id: str
     entity_id: str
     device_id: str
     radio: str
     config_entry_id: str | None
+    address: str | None = None
+
+    @property
+    def statistic_id(self) -> str:
+        if self.radio == RADIO_BLUETOOTH:
+            return measured_statistic_id(self.registry_id)
+        return self.entity_id
+
+
+def measured_statistic_id(registry_id: str) -> str:
+    """External statistic of a Bluetooth device; the registry id is hex."""
+    return f"{DOMAIN}:{registry_id}"
 
 
 def radio_of(connections: Iterable[tuple[str, str]]) -> str | None:
@@ -46,6 +72,12 @@ def radio_of(connections: Iterable[tuple[str, str]]) -> str | None:
     if dr.CONNECTION_NETWORK_MAC in kinds:
         return RADIO_WIFI
     return None
+
+
+def _bluetooth_address(connections: Iterable[tuple[str, str]]) -> str | None:
+    # `bthome` registers the address the Bluetooth manager gave it, and the
+    # device registry keeps a `bluetooth` connection unchanged.
+    return next((v for k, v in connections if k == dr.CONNECTION_BLUETOOTH), None)
 
 
 def _is_signal_sensor(entry: er.RegistryEntry) -> bool:
@@ -78,9 +110,82 @@ def async_discover(hass: HomeAssistant) -> dict[str, SignalSensor]:
         # The registry id is stable across renames, so the choice is too.
         if chosen is None or entry.id < chosen.registry_id:
             by_device[device.id] = SignalSensor(
-                entry.id, entry.entity_id, device.id, radio, entry.config_entry_id
+                entry.id,
+                entry.entity_id,
+                device.id,
+                radio,
+                entry.config_entry_id,
+                _bluetooth_address(device.connections),
             )
     return {s.registry_id: s for s in by_device.values()}
+
+
+@callback
+def strongest_rssi(hass: HomeAssistant, address: str) -> float | None:
+    """Highest RSSI of all scanners that hear `address` now (ADR-0006).
+
+    None when no scanner hears it or the Bluetooth integration is not loaded;
+    never an old value.
+    """
+    if BLUETOOTH_DOMAIN not in hass.config.components:
+        return None
+    # Imported only when loaded: without Bluetooth everything else must work.
+    from homeassistant.components import bluetooth
+
+    heard = bluetooth.async_scanner_devices_by_address(
+        hass, address, connectable=False
+    )
+    return max((float(d.advertisement.rssi) for d in heard), default=None)
+
+
+@callback
+def async_add_hourly_mean(
+    hass: HomeAssistant, statistic_id: str, start: datetime, values: list[float]
+) -> None:
+    """Write one finished hour of measured values as an external statistic."""
+    async_add_external_statistics(
+        hass,
+        {
+            "mean_type": StatisticMeanType.ARITHMETIC,
+            "has_sum": False,
+            "name": None,
+            "source": DOMAIN,
+            "statistic_id": statistic_id,
+            "unit_class": None,
+            "unit_of_measurement": SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        },
+        [
+            {
+                "start": start,
+                "mean": fmean(values),
+                "min": min(values),
+                "max": max(values),
+            }
+        ],
+    )
+
+
+async def async_recorder_written(hass: HomeAssistant) -> None:
+    """Wait until everything queued for the recorder so far is in the database.
+
+    `Recorder.async_block_till_done` returns at once when the queue is empty,
+    although the last task may still be running. A task of our own always
+    waits behind it.
+    """
+    done = hass.loop.create_future()
+    get_instance(hass).queue_task(SynchronizeTask(done))
+    await done
+
+
+async def async_clear_measured(hass: HomeAssistant) -> None:
+    """Delete every statistic this integration wrote."""
+    ids = [
+        m["statistic_id"]
+        for m in await async_list_statistic_ids(hass)
+        if m["source"] == DOMAIN
+    ]
+    if ids:
+        get_instance(hass).async_clear_statistics(ids)
 
 
 @callback
@@ -103,7 +208,8 @@ async def _async_query(
     period: str,
 ) -> dict[str, list]:
     # Blocking database read: always through the recorder's executor
-    # (docs/upstream.md, "Long-term statistics"). One call for all sensors.
+    # (docs/upstream.md, "Long-term statistics"). One call for all sensors;
+    # sensor and external statistic ids mix in one set.
     return await get_instance(hass).async_add_executor_job(
         statistics_during_period,
         hass,

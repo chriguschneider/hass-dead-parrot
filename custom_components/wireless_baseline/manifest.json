@@ -1,6 +1,7 @@
 {
   "domain": "wireless_baseline",
   "name": "Wireless Baseline",
+  "after_dependencies": ["bluetooth"],
   "codeowners": ["@chriguschneider"],
   "config_flow": true,
   "dependencies": ["recorder"],

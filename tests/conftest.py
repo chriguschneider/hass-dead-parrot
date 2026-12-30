@@ -7,10 +7,16 @@ do not use ``hass`` (pure-Python and metadata tests) are unaffected.
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Iterator
+from unittest.mock import patch
+
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.wireless_baseline.const import DOMAIN
+
+from .helpers import FakeBluetooth
 
 
 @pytest.fixture(autouse=True)
@@ -21,6 +27,19 @@ def auto_enable_custom_integrations(recorder_mock, enable_custom_integrations):
     before ``hass``, so it comes first here.
     """
     return
+
+
+@pytest.fixture
+def bluetooth(hass) -> Iterator[FakeBluetooth]:
+    """A loaded Bluetooth integration whose scanners the test controls.
+
+    The real one cannot be imported here: its requirements are not installed.
+    """
+    fake = FakeBluetooth()
+    hass.config.components.add("bluetooth")
+    with patch.dict(sys.modules, {"homeassistant.components.bluetooth": fake}):
+        yield fake
+    hass.config.components.remove("bluetooth")
 
 
 @pytest.fixture
