@@ -48,7 +48,7 @@ def _steps(hass: HomeAssistant) -> list[incidents.Step]:
 
     # A plain `steps.append` would run in the executor, after the assertions.
     @callback
-    def _add(step: incidents.Step) -> None:
+    def _add(step: incidents.Step, *_: object) -> None:
         steps.append(step)
 
     async_dispatcher_connect(hass, SIGNAL_STEP, _add)

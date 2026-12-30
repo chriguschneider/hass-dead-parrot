@@ -18,7 +18,8 @@ CHECK_INTERVAL = timedelta(minutes=5)
 GONE_AFTER = timedelta(minutes=5)
 STARTUP_GRACE = timedelta(minutes=10)
 
-# Dispatcher signal with one `incidents.Step`, sent once per step.
+# Dispatcher signal with one `incidents.Step` and the checks of the run that
+# produced it (`coordinator.DeviceCheck` by registry id), sent once per step.
 SIGNAL_STEP = f"{DOMAIN}_step"
 
 RADIO_WIFI = "wifi"

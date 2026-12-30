@@ -10,7 +10,7 @@ from homeassistant.util import dt as dt_util
 
 from . import incidents
 from .const import SIGNAL_STEP
-from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
+from .coordinator import DeviceCheck, IntegrationConfigEntry
 from .entity import WirelessBaselineEntity, incident_attributes
 
 PARALLEL_UPDATES = 0
@@ -38,7 +38,6 @@ class IncidentEvent(WirelessBaselineEntity, EventEntity):
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         super().__init__(entry, "incident")
-        self._coordinator: IntegrationCoordinator = entry.runtime_data.coordinator
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -47,11 +46,11 @@ class IncidentEvent(WirelessBaselineEntity, EventEntity):
         )
 
     @callback
-    def _async_step(self, step: incidents.Step) -> None:
+    def _async_step(
+        self, step: incidents.Step, checks: dict[str, DeviceCheck]
+    ) -> None:
         incident = step.incident
-        attributes = incident_attributes(
-            self.hass, incident, self._coordinator.data, dt_util.now()
-        )
+        attributes = incident_attributes(self.hass, incident, checks, dt_util.now())
         attributes["end"] = None if incident.end is None else incident.end.isoformat()
         # Incidents folded into this one by `grown`; they will not close.
         attributes["merged"] = list(step.merged)

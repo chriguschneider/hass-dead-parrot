@@ -3,7 +3,8 @@
 One coordinator per config entry runs the check every five minutes; entities
 read ``coordinator.data`` and are told about new data through the
 coordinator's listeners. Each check also feeds ``incidents.update``; the steps
-it returns go out once through the ``SIGNAL_STEP`` dispatcher signal.
+it returns go out once through the ``SIGNAL_STEP`` dispatcher signal, with the
+numbers of the check that produced them.
 """
 
 from __future__ import annotations
@@ -127,6 +128,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             _LONG_AGO if hass.state is CoreState.running else _NOT_YET
         )
         self._loaded_at: dict[str, datetime] = {}
+        # Steps of the checks that run before the event entity listens: the
+        # first refresh runs before the platforms are set up. None once sent.
+        self._held: list[tuple[incidents.Step, dict[str, DeviceCheck]]] | None = []
 
     async def async_load_store(self) -> None:
         """Read open incidents and accepted moments; never fails the setup."""
@@ -230,14 +234,27 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # An accepted gone device is gone again only after it was back.
         self._seen -= restart.keys()
         self._store.async_delay_save(self.incidents, self.accepted)
-        self._send(steps)
+        self._send(steps, self.data)
         # The accepted devices are `learning` now; open cards must see that.
         await self.async_refresh()
 
     @callback
-    def _send(self, steps: list[incidents.Step]) -> None:
+    def async_release_steps(self) -> None:
+        """Send the held steps, in order and once; send later ones at once."""
+        held, self._held = self._held or [], None
+        for step, checks in held:
+            async_dispatcher_send(self.hass, SIGNAL_STEP, step, checks)
+
+    @callback
+    def _send(
+        self, steps: list[incidents.Step], checks: dict[str, DeviceCheck] | None
+    ) -> None:
+        checks = checks or {}
         for step in steps:
-            async_dispatcher_send(self.hass, SIGNAL_STEP, step)
+            if self._held is not None:
+                self._held.append((step, checks))
+            else:
+                async_dispatcher_send(self.hass, SIGNAL_STEP, step, checks)
 
     async def _async_update_data(self) -> dict[str, DeviceCheck]:
         # A device left out, or on a radio left out, is simply not there: an
@@ -321,10 +338,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         )
         if incidents.to_json(self.incidents) != before:
             self._store.async_delay_save(self.incidents, self.accepted)
-        # The event reads this check's numbers; the listeners still run after
-        # the return, as for every update.
-        self.data = checks
-        self._send(steps)
+        self._send(steps, checks)
         return checks
 
     def _is_gone(
