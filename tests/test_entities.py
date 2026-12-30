@@ -12,14 +12,18 @@ from unittest.mock import patch
 import pytest
 from homeassistant.components.recorder.history import get_significant_states
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
 from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
@@ -463,3 +467,96 @@ async def test_retried_setup_sends_the_steps_once(
     assert config_entry.state is ConfigEntryState.LOADED
     assert [kind for kind, _ in events] == ["opened"]
     assert hass.states.get(EVENT).attributes["event_type"] == "opened"
+
+
+@pytest.mark.parametrize("core_state", [CoreState.not_running, CoreState.starting])
+async def test_first_check_during_a_restart_waits_for_the_start(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, core_state
+) -> None:
+    freezer.move_to(T0)
+    hass.set_state(core_state)
+    sensor = _weak_sensor(hass, "wifi_weak_1")
+    events = _events(hass)
+    await _setup(hass, config_entry, [sensor])
+    assert events == []
+
+    hass.states.async_set(sensor.entity_id, "-50")
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert [kind for kind, _ in events] == ["opened"]
+    # The numbers of the check that opened the incident, not of the start.
+    (device,) = hass.states.get(EVENT).attributes["devices"]
+    assert device["entity"] == sensor.entity_id
+    assert device["current"] == -70.0
+
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert len(events) == 1
+
+
+async def test_automation_set_up_before_the_start_runs_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    hass.set_state(CoreState.not_running)
+    sensor = _weak_sensor(hass, "wifi_weak_1")
+    calls = async_mock_service(hass, "test", "opened")
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "triggers": {"trigger": "state", "entity_id": EVENT},
+                "actions": {"action": "test.opened"},
+            }
+        },
+    )
+    await _setup(hass, config_entry, [sensor])
+
+    await hass.async_start()
+    await hass.async_block_till_done()
+    assert hass.state is CoreState.running
+    assert len(calls) == 1
+
+
+async def test_second_check_before_the_start_comes_after_the_first(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    hass.set_state(CoreState.starting)
+    sensors = [_weak_sensor(hass, f"wifi_weak_{i}") for i in range(2)]
+    # No value yet: the first check leaves the second device alone.
+    hass.states.async_set(sensors[1].entity_id, STATE_UNAVAILABLE)
+    events = _events(hass)
+    await _setup(hass, config_entry, sensors)
+    hass.states.async_set(sensors[1].entity_id, "-70")
+    await _check_at(hass, freezer, 5)
+    assert events == []
+
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert [(kind, a["devices"][0]["entity"]) for kind, a in events] == [
+        ("opened", sensors[0].entity_id),
+        ("opened", sensors[1].entity_id),
+    ]
+
+
+async def test_unload_before_the_start_sends_nothing(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    hass.set_state(CoreState.starting)
+    _weak_sensor(hass, "wifi_weak_1")
+    events = _events(hass)
+    before = hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STARTED, 0)
+    await _setup(hass, config_entry, [])
+    assert hass.bus.async_listeners()[EVENT_HOMEASSISTANT_STARTED] > before
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    assert hass.bus.async_listeners().get(EVENT_HOMEASSISTANT_STARTED, 0) == before
+
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert events == []

@@ -128,8 +128,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             _LONG_AGO if hass.state is CoreState.running else _NOT_YET
         )
         self._loaded_at: dict[str, datetime] = {}
-        # Steps of the checks that run before the event entity listens: the
-        # first refresh runs before the platforms are set up. None once sent.
+        # Steps of the checks that run before the event entity and automations
+        # listen: the first refresh runs before the platforms are set up, and
+        # during a restart automations listen only once Home Assistant has
+        # started. None once sent.
         self._held: list[tuple[incidents.Step, dict[str, DeviceCheck]]] | None = []
 
     async def async_load_store(self) -> None:
@@ -239,7 +241,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         await self.async_refresh()
 
     @callback
-    def async_release_steps(self) -> None:
+    def async_release_steps(self, hass: HomeAssistant) -> None:
         """Send the held steps, in order and once; send later ones at once."""
         held, self._held = self._held or [], None
         for step, checks in held:
