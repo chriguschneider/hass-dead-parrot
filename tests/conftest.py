@@ -14,7 +14,7 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wireless_baseline.const import DOMAIN
+from custom_components.dead_parrot.const import DOMAIN
 
 from .helpers import FakeBluetooth
 
@@ -45,6 +45,6 @@ def bluetooth(hass) -> Iterator[FakeBluetooth]:
 @pytest.fixture
 def config_entry(hass) -> MockConfigEntry:
     """A config entry as the config flow creates it, added but not set up."""
-    entry = MockConfigEntry(domain=DOMAIN, title="Wireless Baseline", data={})
+    entry = MockConfigEntry(domain=DOMAIN, title="Dead Parrot", data={})
     entry.add_to_hass(hass)
     return entry

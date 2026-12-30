@@ -8,13 +8,13 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPONENT = ROOT / "custom_components" / "wireless_baseline"
+COMPONENT = ROOT / "custom_components" / "dead_parrot"
 GUIDES = {
     "README.md": ROOT / "README.md",
     "docs/de/anleitung.md": ROOT / "docs" / "de" / "anleitung.md",
 }
 DASHBOARD = ROOT / "examples" / "dashboard.yaml"
-SENSOR = "sensor.wireless_baseline_incidents"
+SENSOR = "sensor.dead_parrot_incidents"
 
 
 def _read(path: Path) -> str:
@@ -24,7 +24,7 @@ def _read(path: Path) -> str:
 def _entities() -> set[str]:
     strings = json.loads(_read(COMPONENT / "strings.json"))
     return {
-        f"{domain}.wireless_baseline_{key}"
+        f"{domain}.dead_parrot_{key}"
         for domain, items in strings["entity"].items()
         for key in items
     }
@@ -32,7 +32,7 @@ def _entities() -> set[str]:
 
 def _actions() -> set[str]:
     names = re.findall(r"^(\w+):", _read(COMPONENT / "services.yaml"), re.MULTILINE)
-    return {f"wireless_baseline.{name}" for name in names}
+    return {f"dead_parrot.{name}" for name in names}
 
 
 def _options() -> set[str]:
@@ -57,7 +57,7 @@ def test_guides_name_the_same_things() -> None:
     for name, path in GUIDES.items():
         text = _read(path)
         found = set(re.findall(r"`((?:sensor|event|button)\.\w+)`", text))
-        found |= set(re.findall(r"`(wireless_baseline\.\w+)`", text))
+        found |= set(re.findall(r"`(dead_parrot\.\w+)`", text))
         assert found <= known, f"{name} names unknown {sorted(found - known)}"
 
 

@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Wireless Baseline",
-        "description": "Wireless Baseline einrichten."
+        "title": "Dead Parrot",
+        "description": "Dead Parrot einrichten."
       }
     },
     "abort": {
@@ -13,7 +13,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Wireless-Baseline-Optionen",
+        "title": "Dead-Parrot-Optionen",
         "description": "Wie «schwächer als üblich» beurteilt wird, lässt sich nicht ändern: Jedes Gerät wird mit seinem eigenen üblichen Pegel verglichen.",
         "data": {
           "radios": "Zu beobachtende Funkarten",
@@ -70,13 +70,13 @@
   },
   "exceptions": {
     "not_loaded": {
-      "message": "Wireless Baseline ist nicht eingerichtet oder nicht geladen."
+      "message": "Dead Parrot ist nicht eingerichtet oder nicht geladen."
     },
     "unknown_incident": {
       "message": "Es gibt keinen offenen Vorfall mit der ID {incident_id}."
     },
     "unknown_device": {
-      "message": "Das Gerät {device_id} wird von Wireless Baseline nicht beobachtet."
+      "message": "Das Gerät {device_id} wird von Dead Parrot nicht beobachtet."
     },
     "no_open_incident": {
       "message": "Das Gerät {device_id} gehört zu keinem offenen Vorfall."

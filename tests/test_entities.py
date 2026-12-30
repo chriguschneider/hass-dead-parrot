@@ -28,16 +28,16 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.wireless_baseline import sources
-from custom_components.wireless_baseline.const import DOMAIN
+from custom_components.dead_parrot import sources
+from custom_components.dead_parrot.const import DOMAIN
 
 from .helpers import add_signal_sensor, import_means, mark_loaded
 
 T0 = datetime(2026, 12, 10, 12, 0, tzinfo=dt_util.get_default_time_zone())
 
-SENSOR = "sensor.wireless_baseline_incidents"
-EVENT = "event.wireless_baseline_incident"
-BUTTON = "button.wireless_baseline_accept_all"
+SENSOR = "sensor.dead_parrot_incidents"
+EVENT = "event.dead_parrot_incident"
+BUTTON = "button.dead_parrot_accept_all"
 
 
 @pytest.fixture(autouse=True)

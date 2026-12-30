@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = ROOT / "CHANGELOG.md"
-MANIFEST = ROOT / "custom_components" / "wireless_baseline" / "manifest.json"
+MANIFEST = ROOT / "custom_components" / "dead_parrot" / "manifest.json"
 
 
 def _current_version() -> str:

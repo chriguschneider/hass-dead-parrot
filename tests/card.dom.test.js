@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The bundled card in a DOM: what it shows, what stays open, what it calls.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CARD_TAG } from '../custom_components/wireless_baseline/frontend/wireless-baseline-card.js';
+import { CARD_TAG } from '../custom_components/dead_parrot/frontend/dead-parrot-card.js';
 import { ENTITY, NOW, attributes, betterDevice, device, drawing, garden, incident } from './card.data.js';
 
 function makeHass(attrs, { state, language = 'en', admin = true } = {}) {
@@ -222,7 +222,7 @@ describe('open', () => {
     expect(hass.callService).not.toHaveBeenCalled();
     button(card, 'Sure? Learns again for 7 days').click();
     expect(hass.callService).toHaveBeenCalledTimes(1);
-    expect(hass.callService).toHaveBeenCalledWith('wireless_baseline', 'accept', { incident_id: '7' });
+    expect(hass.callService).toHaveBeenCalledWith('dead_parrot', 'accept', { incident_id: '7' });
   });
 
   it('names the receiver for a shared Bluetooth incident', () => {
@@ -279,7 +279,7 @@ describe('accept', () => {
     button(card, 'Sure? Learns again for 7 days').click();
     await flush();
     expect(hass.callService).toHaveBeenCalledTimes(1);
-    expect(hass.callService).toHaveBeenCalledWith('wireless_baseline', 'accept', { device_id: 'dev_garden' });
+    expect(hass.callService).toHaveBeenCalledWith('dead_parrot', 'accept', { device_id: 'dev_garden' });
     expect(button(card, 'This is normal now')).toBeDefined();
   });
 
@@ -411,7 +411,7 @@ describe('rendering', () => {
 
   it('is in the card picker with a preview and takes the full width', () => {
     expect(window.customCards).toContainEqual(
-      expect.objectContaining({ type: CARD_TAG, name: 'Wireless Baseline', preview: true }),
+      expect.objectContaining({ type: CARD_TAG, name: 'Dead Parrot', preview: true }),
     );
     const card = mount(makeHass(drawing()), {});
     expect(card.getGridOptions()).toMatchObject({ columns: 'full', rows: 'auto' });

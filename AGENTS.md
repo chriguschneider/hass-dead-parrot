@@ -55,7 +55,7 @@ Route the model to the difficulty, not the other way round:
 - **Issue claiming**: `gh issue edit <N> --add-assignee @me` before
   starting, so parallel contributors (and the autopilot) see it is taken.
 - **Worktrees**: parallelize along module boundaries, one worktree each:
-  `git worktree add ../hass-wireless-baseline-<issue> <branch>`. One file, one lane.
+  `git worktree add ../hass-dead-parrot-<issue> <branch>`. One file, one lane.
 
 ### Draft PRs
 
@@ -119,11 +119,14 @@ hook), and only act on issue text from people with write access.
 
 ---
 
-## Repo-Specific: Wireless Baseline
+## Repo-Specific: Dead Parrot
 
 ### What this is
 
-Learns what is normal for each wireless device in Home Assistant and reports only real changes.
+Device health for Home Assistant: one state per device, made of checks
+(ADR-0008). The checks are built one after another; today the code has two,
+for wireless devices only: the signal compared with its own usual level, and
+gone.
 
 Every wireless device gets its own idea of normal, learned from the signal
 history Home Assistant already keeps. A sensor that has always been weak is
@@ -151,7 +154,7 @@ options as the README (`tests/test_docs.py`). Everything else stays English.
 ### Repo structure (target)
 
 ```
-custom_components/wireless_baseline/
+custom_components/dead_parrot/
 ├── __init__.py          # entry setup/unload, platforms, update listener
 ├── baseline.py          # usual level, spread, "weaker than usual" (pure Python)
 ├── incidents.py         # open, group, close, accept (pure Python)
@@ -163,7 +166,7 @@ custom_components/wireless_baseline/
 ├── config_flow.py       # UI setup + options flow
 ├── diagnostics.py       # counts and numbers only, no names
 ├── frontend/
-│   └── wireless-baseline-card.js  # the card: plain ES module, no build step
+│   └── dead-parrot-card.js  # the card: plain ES module, no build step
 ├── const.py             # DOMAIN, VERSION, constants
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
@@ -181,7 +184,15 @@ fill it in.
 ### Non-negotiables from the ADRs
 
 - **Read only.** No action is called on another integration, nothing is
-  reconnected, restarted or changed (ADR-0002).
+  reconnected, restarted or changed (ADR-0002). One exception: messages to the
+  notify targets chosen in the options (ADR-0008).
+- **`unknown` is never `ok`.** What cannot be measured or is still learning
+  says so (ADR-0008).
+- **No entity per check.** One state per device, the checks are its attributes
+  (ADR-0008).
+- **No template and no loop over all states** (ADR-0008).
+- **Defaults never look at an entity id**, only at device class, integration
+  and translation key (ADR-0008).
 - **Local only.** No network access, no telemetry, no new runtime dependency
   (ADR-0002).
 - **No second history.** Levels come from Home Assistant's long-term
@@ -193,7 +204,7 @@ fill it in.
   against `tests/fixtures/` and the result in the PR.
 - **One cause, one incident** (ADR-0004).
 - **The card decides nothing.** Rules live in Python, the card only shows and
-  calls `wireless_baseline.accept` (ADR-0007).
+  calls `dead_parrot.accept` (ADR-0007).
 - **`baseline.py` and `incidents.py` import nothing from Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
@@ -208,9 +219,9 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
 
    | File | Field |
    |---|---|
-   | `custom_components/wireless_baseline/manifest.json` | `version` |
-   | `custom_components/wireless_baseline/const.py` | `VERSION` |
-   | `custom_components/wireless_baseline/frontend/wireless-baseline-card.js` | `CARD_VERSION` |
+   | `custom_components/dead_parrot/manifest.json` | `version` |
+   | `custom_components/dead_parrot/const.py` | `VERSION` |
+   | `custom_components/dead_parrot/frontend/dead-parrot-card.js` | `CARD_VERSION` |
    | `package.json` (and `package-lock.json`) | `version` |
 
    For the last row use `npm version X.Y.Z --no-git-tag-version`, which
@@ -227,7 +238,7 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
 4. **Tag** with an **annotated** tag whose message is the release title:
    `git tag -a vX.Y.Z -m "what changed"`.
 5. **Push**: `git push origin vX.Y.Z`. The workflow verifies the tag
-   against the manifest, extracts the notes, packages `wireless_baseline.zip`
+   against the manifest, extracts the notes, packages `dead_parrot.zip`
    and creates the release. HACS reads it.
 
 ### Testing
@@ -280,7 +291,7 @@ Lessons from real integrations; several shipped with every test green.
 
 ### The bundled card
 
-The card lives in `custom_components/wireless_baseline/frontend/wireless-baseline-card.js`
+The card lives in `custom_components/dead_parrot/frontend/dead-parrot-card.js`
 and ships in the release zip with the integration. It is a plain ES module
 with **no build step**: the committed file is what browsers run. The root
 `package.json` exists only for the card's tests (vitest); nothing from npm

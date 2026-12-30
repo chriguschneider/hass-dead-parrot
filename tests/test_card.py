@@ -10,8 +10,8 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.wireless_baseline import CARD_FILENAME, CARD_URL
-from custom_components.wireless_baseline.const import VERSION
+from custom_components.dead_parrot import CARD_FILENAME, CARD_URL
+from custom_components.dead_parrot.const import VERSION
 
 
 def _module_urls(hass: HomeAssistant) -> frozenset[str]:
@@ -59,7 +59,7 @@ def test_release_zip_carries_the_frontend() -> None:
     )
     # Zipped recursively from the integration directory, then checked to hold
     # exactly its tracked files: frontend/ cannot go missing.
-    assert 'zip -r -X "$GITHUB_WORKSPACE/wireless_baseline.zip" .' in release
+    assert 'zip -r -X "$GITHUB_WORKSPACE/dead_parrot.zip" .' in release
     assert "git ls-files" in release
-    component = root / "custom_components" / "wireless_baseline"
+    component = root / "custom_components" / "dead_parrot"
     assert (component / "frontend" / CARD_FILENAME).is_file()

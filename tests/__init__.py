@@ -1,1 +1,1 @@
-"""Tests for Wireless Baseline."""
+"""Tests for Dead Parrot."""

@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
-          declared="$(python -c 'import json,pathlib;print(json.loads(pathlib.Path("custom_components/wireless_baseline/manifest.json").read_text(encoding="utf-8"))["version"])')"
+          declared="$(python -c 'import json,pathlib;print(json.loads(pathlib.Path("custom_components/dead_parrot/manifest.json").read_text(encoding="utf-8"))["version"])')"
           if [ "$version" != "$declared" ]; then
             echo "::error::Tag $tag declares version $version, but manifest.json says $declared."
             exit 1
@@ -149,31 +149,31 @@ jobs:
       - name: Package the integration
         run: |
           set -euo pipefail
-          cd custom_components/wireless_baseline
+          cd custom_components/dead_parrot
           # -X drops extra file attributes, keeping the archive reproducible.
           # __pycache__ can exist by now: the test step above ran pytest.
-          zip -r -X "$GITHUB_WORKSPACE/wireless_baseline.zip" . \
+          zip -r -X "$GITHUB_WORKSPACE/dead_parrot.zip" . \
             -x '*__pycache__*' -x '*.pyc'
 
       - name: Verify the zip layout
         run: |
           set -euo pipefail
-          unzip -l wireless_baseline.zip
-          if ! unzip -Z1 wireless_baseline.zip | sed 's|^\./||' | grep -qx 'manifest.json'; then
+          unzip -l dead_parrot.zip
+          if ! unzip -Z1 dead_parrot.zip | sed 's|^\./||' | grep -qx 'manifest.json'; then
             echo "::error::manifest.json is not at the root of the zip."
             exit 1
           fi
-          if unzip -Z1 wireless_baseline.zip | grep -q '__pycache__'; then
+          if unzip -Z1 dead_parrot.zip | grep -q '__pycache__'; then
             echo "::error::__pycache__ leaked into the release asset."
             exit 1
           fi
           # Exactly the tracked files of the integration, subfolders included
           # (brand/, translations/, a bundled frontend/): a missing file breaks
           # installs, an extra one is something nobody reviewed.
-          (cd custom_components/wireless_baseline && git ls-files | sort) > expected.txt
-          unzip -Z1 wireless_baseline.zip | sed 's|^\./||' | grep -v '/$' | sort > actual.txt
+          (cd custom_components/dead_parrot && git ls-files | sort) > expected.txt
+          unzip -Z1 dead_parrot.zip | sed 's|^\./||' | grep -v '/$' | sort > actual.txt
           if ! diff -u expected.txt actual.txt; then
-            echo "::error::The zip does not hold exactly the tracked files of custom_components/wireless_baseline (diff above)."
+            echo "::error::The zip does not hold exactly the tracked files of custom_components/dead_parrot (diff above)."
             exit 1
           fi
 
@@ -187,4 +187,4 @@ jobs:
             --title "$TITLE" \
             --notes-file release-notes.md \
             --verify-tag \
-            wireless_baseline.zip
+            dead_parrot.zip

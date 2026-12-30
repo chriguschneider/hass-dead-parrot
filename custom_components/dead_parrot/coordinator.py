@@ -1,4 +1,4 @@
-"""Data update coordinator for Wireless Baseline.
+"""Data update coordinator for Dead Parrot.
 
 One coordinator per config entry runs the check every five minutes; entities
 read ``coordinator.data`` and are told about new data through the

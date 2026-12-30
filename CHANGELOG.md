@@ -11,7 +11,7 @@ release notes.
 
 ### Added
 
-- **A card of its own.** `custom:wireless-baseline-card` is one line as long as
+- **A card of its own.** `custom:dead-parrot-card` is one line as long as
   nothing is unusual, with how many devices are as usual and how many still
   learn. It opens only when there is something to see: what is gone, weaker or
   better than usual, with the largest change first. One
@@ -41,7 +41,7 @@ release notes.
 - Devices that are weaker than usual or gone become incidents; incidents and
   "this is normal now" survive a restart or reload, and nothing is announced
   twice. Removing the integration deletes its stored file.
-- `sensor.wireless_baseline_incidents` counts the open incidents and lists
+- `sensor.dead_parrot_incidents` counts the open incidents and lists
   them with their devices (name, area, entity, usual and current level);
   incidents open for 14 days stay listed but no longer count. The list is not
   written to the recorder.
@@ -49,14 +49,14 @@ release notes.
   leave out, minutes until a device counts as gone (default 5, 1 to 1440) and
   devices needed for a shared incident (default 5, 2 to 50). Changes apply at
   once and keep open incidents.
-- `event.wireless_baseline_incident` fires `opened`, `grown`, `closed` and
+- `event.dead_parrot_incident` fires `opened`, `grown`, `closed` and
   `accepted` with the incident, for automations and phone messages. This
   includes what the first check after a start, restart or reload finds; after
   a restart it is sent once Home Assistant has started, so automations see it.
-- `button.wireless_baseline_accept_all` and the action
-  `wireless_baseline.accept` (one incident or one device) say "this is normal
+- `button.dead_parrot_accept_all` and the action
+  `dead_parrot.accept` (one incident or one device) say "this is normal
   now"; the device learns its usual level again from then on.
-- The action `wireless_baseline.get_devices` returns every watched device with
+- The action `dead_parrot.get_devices` returns every watched device with
   its radio, usual level, spread, current value and status.
 - Diagnostics show how many devices per radio are normal, weaker or still
   learning, with their numbers but without any name.
@@ -72,5 +72,5 @@ release notes.
 - Repository scaffold from `repo-standard`: conventions (`AGENTS.md`), ADR
   process, CI, release workflow and opt-in agent automation.
 
-[Unreleased]: https://github.com/chriguschneider/hass-wireless-baseline/compare/v0.0.1...HEAD
-[v0.0.1]: https://github.com/chriguschneider/hass-wireless-baseline/releases/tag/v0.0.1
+[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.0.1...HEAD
+[v0.0.1]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.0.1

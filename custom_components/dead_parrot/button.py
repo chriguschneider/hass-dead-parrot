@@ -1,4 +1,4 @@
-"""`button.wireless_baseline_accept_all`: "this is normal now" for all."""
+"""`button.dead_parrot_accept_all`: "this is normal now" for all."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
-from .entity import WirelessBaselineEntity
+from .entity import DeadParrotEntity
 
 PARALLEL_UPDATES = 0
 
@@ -21,7 +21,7 @@ async def async_setup_entry(
     async_add_entities([AcceptAllButton(entry)])
 
 
-class AcceptAllButton(WirelessBaselineEntity, ButtonEntity):
+class AcceptAllButton(DeadParrotEntity, ButtonEntity):
     """Accept every open incident (ADR-0005)."""
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:

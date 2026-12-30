@@ -1,4 +1,4 @@
-"""Open incidents and accepted moments in `.storage/wireless_baseline`.
+"""Open incidents and accepted moments in `.storage/dead_parrot`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
 Devices are keyed by entity registry id, so a rename keeps them.

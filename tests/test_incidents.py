@@ -6,8 +6,8 @@ import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from custom_components.wireless_baseline import baseline, incidents
-from custom_components.wireless_baseline.incidents import (
+from custom_components.dead_parrot import baseline, incidents
+from custom_components.dead_parrot.incidents import (
     ACCEPTED,
     CLOSED,
     GONE,

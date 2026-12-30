@@ -23,9 +23,9 @@ What you expected to happen.
 
 ## Logs
 
-Relevant lines from Settings → System → Logs (filter for `wireless_baseline`).
+Relevant lines from Settings → System → Logs (filter for `dead_parrot`).
 For more detail, enable debug logging first: Settings → Devices & services →
-Wireless Baseline → ⋮ → *Enable debug logging*, reproduce the problem, then disable it
+Dead Parrot → ⋮ → *Enable debug logging*, reproduce the problem, then disable it
 again (the log file downloads).
 For a card problem: the browser console (F12 → Console) and the card's YAML.
 
@@ -33,7 +33,7 @@ For a card problem: the browser console (F12 → Console) and the card's YAML.
 
 - **Home Assistant version**: (e.g., 2026.10.0)
 - **Integration version**: (e.g., 0.1.0)
-- **Diagnostics**: Settings → Devices & services → Wireless Baseline → ⋮ →
+- **Diagnostics**: Settings → Devices & services → Dead Parrot → ⋮ →
   *Download diagnostics*, and attach the file here. Secrets and location are
   redacted; have a look before you upload it.
 

@@ -5,7 +5,7 @@ description: Before any `git commit` in this repo, verify that staged changes do
 
 # Commit Guardian
 
-Pre-commit ADR and convention check for Wireless Baseline. Runs before any
+Pre-commit ADR and convention check for Dead Parrot. Runs before any
 `git commit` to catch violations of accepted decisions in `docs/adr/` and
 conventions in [`AGENTS.md`](../../../AGENTS.md).
 
@@ -43,7 +43,7 @@ triggers when a commit is *imminent*.
 
 From AGENTS.md:
 
-- **Kept in sync** — `manifest.json` `version`, `const.py` `VERSION`, `CARD_VERSION` in `custom_components/wireless_baseline/frontend/wireless-baseline-card.js` and `package.json` `version` must match. Flag a diff that changes one without the others.
+- **Kept in sync** — `manifest.json` `version`, `const.py` `VERSION`, `CARD_VERSION` in `custom_components/dead_parrot/frontend/dead-parrot-card.js` and `package.json` `version` must match. Flag a diff that changes one without the others.
 - **Changelog** — a user-visible change adds an entry under
   `## [Unreleased]` that ends with *frontend only (browser reload)* or
   *requires restart*.
@@ -62,7 +62,7 @@ From the ADRs:
 
 - **ADR-0002** — no HTTP client, socket or URL in `custom_components/` other
   than documentation links; no `services.async_call`; `requirements` in the
-  manifest stays empty; writes only to `.storage/wireless_baseline*`; no
+  manifest stays empty; writes only to `.storage/dead_parrot*`; no
   names in `diagnostics.py`.
 - **ADR-0003** — no comparison of a signal value with a constant other than
   the floor; the window ends where the open problem began.

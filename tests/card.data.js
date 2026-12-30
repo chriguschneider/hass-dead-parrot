@@ -1,7 +1,7 @@
 // Invented sensor attributes for the card tests, shaped exactly like ADR-0005
 // (with its amendment "what the card needs"). No real household names.
 
-export const ENTITY = 'sensor.wireless_baseline_incidents';
+export const ENTITY = 'sensor.dead_parrot_incidents';
 // 15:00 UTC is 16:00 in Zurich; 10:49 UTC is 11:49 there.
 export const NOW = new Date('2026-12-30T15:00:00Z');
 export const TODAY = '2026-12-30T10:49:00+00:00';

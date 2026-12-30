@@ -33,3 +33,9 @@ warning forever.
   them or fixing them ends it.
 - Two unrelated problems on the same day in one radio can end up in one
   incident. The list of devices shows it.
+
+## Amendment 2026-12-30: causes (ADR-0008)
+
+Before the rule of five devices, a cause is looked for in what Home Assistant
+knows: the integration is not loaded, or the device it hangs on (a bridge, an
+access point) has a problem itself. Decided by: ADR-0008.
