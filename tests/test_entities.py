@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from homeassistant.components.recorder.history import get_significant_states
@@ -23,6 +24,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
+from custom_components.wireless_baseline import sources
 from custom_components.wireless_baseline.const import DOMAIN
 
 from .helpers import add_signal_sensor, import_means, mark_loaded
@@ -64,6 +66,10 @@ def _events(hass: HomeAssistant) -> list[tuple[str, dict[str, Any]]]:
     def _changed(event: Event) -> None:
         new = event.data["new_state"]
         if event.data["entity_id"] != EVENT or new is None:
+            return
+        # After a reload the entity restores its last event over `unavailable`.
+        old = event.data["old_state"]
+        if old is not None and old.state == STATE_UNAVAILABLE:
             return
         # The first state, and `unavailable` at unload, carry no event.
         if (event_type := new.attributes.get("event_type")) is not None:
@@ -322,3 +328,138 @@ async def test_incident_list_is_not_recorded(
         assert "watched" in state.attributes
     for state in states[EVENT]:
         assert "devices" not in state.attributes
+
+
+def _weak_sensor(hass: HomeAssistant, name: str) -> er.RegistryEntry:
+    """Usually -50 dBm, at -70 dBm since midnight: weaker than usual."""
+    entry = add_signal_sensor(hass, name)
+    mark_loaded(hass, entry)
+    hass.states.async_set(entry.entity_id, "-70")
+    midnight = T0.replace(hour=0)
+    import_means(
+        hass,
+        entry.entity_id,
+        [(T0.replace(hour=3) - timedelta(days=d), -50.0) for d in range(1, 31)]
+        + [(midnight + timedelta(hours=h), -70.0) for h in range(T0.hour)],
+    )
+    return entry
+
+
+async def test_first_check_at_setup_sends_its_steps(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _weak_sensor(hass, "wifi_weak_1")
+    events = _events(hass)
+    await _setup(hass, config_entry, [sensor])
+
+    assert [kind for kind, _ in events] == ["opened"]
+    state = hass.states.get(EVENT)
+    assert state.attributes["event_type"] == "opened"
+    # The numbers of the check that opened the incident.
+    (device,) = state.attributes["devices"]
+    assert device["entity"] == sensor.entity_id
+    assert device["usual"] == -50.0
+    assert device["current"] == -70.0
+
+    await _check_at(hass, freezer, 5)
+    assert len(events) == 1
+
+
+async def test_two_incidents_in_the_first_check_in_order(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensors = [_weak_sensor(hass, f"wifi_weak_{i}") for i in range(2)]
+    events = _events(hass)
+    await _setup(hass, config_entry, sensors)
+
+    assert [(kind, a["id"]) for kind, a in events] == [
+        ("opened", "1"),
+        ("opened", "2"),
+    ]
+    assert hass.states.get(EVENT).attributes["id"] == "2"
+
+
+async def test_first_check_after_a_reload_sends_its_steps(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    events = _events(hass)
+    await _setup(hass, config_entry, [sensor])
+    assert events == []
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    weak = _weak_sensor(hass, "wifi_weak_1")
+    freezer.move_to(T0 + timedelta(minutes=5))
+    await _setup(hass, config_entry, [sensor, weak])
+    assert [kind for kind, _ in events] == ["opened"]
+    assert hass.states.get(EVENT).attributes["event_type"] == "opened"
+    (device,) = hass.states.get(EVENT).attributes["devices"]
+    assert device["entity"] == weak.entity_id
+
+
+async def test_stored_incident_without_change_sends_nothing_after_a_reload(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _weak_sensor(hass, "wifi_weak_1")
+    events = _events(hass)
+    await _setup(hass, config_entry, [sensor])
+    assert [kind for kind, _ in events] == ["opened"]
+
+    freezer.move_to(T0 + timedelta(minutes=10))
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert [kind for kind, _ in events] == ["opened"]
+    assert len(hass.states.get(SENSOR).attributes["incidents"]) == 1
+
+
+async def test_recovered_while_unloaded_closes_in_the_first_check(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _weak_sensor(hass, "wifi_weak_1")
+    events = _events(hass)
+    await _setup(hass, config_entry, [sensor])
+    hass.states.async_set(sensor.entity_id, "-50")
+    # Back since minute 10: the hour of the recovery rule starts.
+    await _check_at(hass, freezer, 10)
+    assert [kind for kind, _ in events] == ["opened"]
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+
+    # Not yet an hour: the incident stays open and nothing is sent.
+    freezer.move_to(T0 + timedelta(minutes=60))
+    await _setup(hass, config_entry, [sensor])
+    assert [kind for kind, _ in events] == ["opened"]
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+
+    freezer.move_to(T0 + timedelta(minutes=70))
+    await _setup(hass, config_entry, [sensor])
+    assert [kind for kind, _ in events] == ["opened", "closed"]
+    state = hass.states.get(EVENT)
+    assert state.attributes["event_type"] == "closed"
+    assert state.attributes["id"] == events[0][1]["id"]
+    assert hass.states.get(SENSOR).attributes["incidents"] == []
+
+
+async def test_retried_setup_sends_the_steps_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    _weak_sensor(hass, "wifi_weak_1")
+    events = _events(hass)
+    await async_wait_recording_done(hass)
+    with patch.object(
+        sources, "async_read_24h", side_effect=RuntimeError("recorder busy")
+    ):
+        assert not await hass.config_entries.async_setup(config_entry.entry_id)
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert events == []
+
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert [kind for kind, _ in events] == ["opened"]
+    assert hass.states.get(EVENT).attributes["event_type"] == "opened"
