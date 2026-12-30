@@ -36,7 +36,8 @@ release notes.
   once and keep open incidents.
 - `event.wireless_baseline_incident` fires `opened`, `grown`, `closed` and
   `accepted` with the incident, for automations and phone messages. This
-  includes what the first check after a start, restart or reload finds.
+  includes what the first check after a start, restart or reload finds; after
+  a restart it is sent once Home Assistant has started, so automations see it.
 - `button.wireless_baseline_accept_all` and the action
   `wireless_baseline.accept` (one incident or one device) say "this is normal
   now"; the device learns its usual level again from then on.

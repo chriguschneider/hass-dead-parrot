@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
@@ -35,8 +36,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # The steps of the first check wait until the event entity listens.
-    coordinator.async_release_steps()
+    # The steps of the first check wait until the event entity listens, and
+    # during a restart until Home Assistant has started: it arms automation
+    # triggers just before that, so an earlier event would reach none.
+    entry.async_on_unload(async_at_started(hass, coordinator.async_release_steps))
     return True
 
 
