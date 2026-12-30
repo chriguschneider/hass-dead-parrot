@@ -8,12 +8,12 @@ import {
   TEXTS,
   WirelessBaselineCard,
   barsInfo,
+  canOpen,
   formatSince,
   headline,
   languageOf,
   levelsText,
   localeContext,
-  restText,
   signalBars,
   summarize,
   validateConfig,
@@ -49,6 +49,12 @@ describe('metadata', () => {
     expect(globalThis.customCards).toBeUndefined();
   });
 
+  it('never calls get_devices (ADR-0007 amendment)', () => {
+    const source = read('custom_components/wireless_baseline/frontend/wireless-baseline-card.js');
+    expect(source).not.toContain('get_devices');
+    expect(source).not.toContain('callWS');
+  });
+
   it('has the same texts in English and German', () => {
     expect(Object.keys(TEXTS.de).sort()).toEqual(Object.keys(TEXTS.en).sort());
     expect(JSON.stringify(TEXTS.de)).not.toContain('ß');
@@ -76,16 +82,30 @@ describe('closed line', () => {
       ],
     });
 
-  it('nothing open', () => {
-    expect(line(attributes())).toEqual({
+  it('nothing open, some devices still learning', () => {
+    const attrs = attributes({ normal: 135, learning: 43 });
+    expect(line(attrs)).toEqual({
       tone: 'ok',
       badge: 'check',
       title: 'Wireless as usual',
-      secondary: '178 devices',
+      secondary: '135 as usual · 43 learning',
     });
-    expect(line(attributes(), 'de')).toMatchObject({ title: 'Funk wie üblich', secondary: '178 Geräte' });
+    expect(line(attrs, 'de')).toMatchObject({ title: 'Funk wie üblich', secondary: '135 wie üblich · 43 lernen noch' });
+    expect(line(attributes({ normal: 135, learning: 1 }), 'de').secondary).toBe('135 wie üblich · 1 lernt noch');
+  });
+
+  it('nothing open, nobody learning', () => {
+    const attrs = attributes({ normal: 178, learning: 0 });
+    expect(line(attrs)).toEqual({ tone: 'ok', badge: 'check', title: 'Wireless as usual', secondary: '178 devices' });
+    expect(line(attrs, 'de')).toMatchObject({ title: 'Funk wie üblich', secondary: '178 Geräte' });
     expect(line(attributes({ normal: 1, learning: 0 }), 'de').secondary).toBe('1 Gerät');
     expect(line(attributes({ normal: 1, learning: 0 })).secondary).toBe('1 device');
+  });
+
+  it('nothing open, older sensor without `normal`', () => {
+    const old = { incidents: [], watched: 178, learning: 43 };
+    expect(line(old)).toEqual({ tone: 'ok', badge: 'check', title: 'Wireless as usual', secondary: '178 devices' });
+    expect(line(old, 'de')).toMatchObject({ title: 'Funk wie üblich', secondary: '178 Geräte' });
   });
 
   it('one device', () => {
@@ -198,18 +218,20 @@ describe('groups', () => {
   });
 
   it('works without `better` and `normal` (older integration)', () => {
-    const old = { incidents: [], watched: 40, learning: 3 };
-    const summary = summarize(old);
+    const summary = summarize({ incidents: [], watched: 40, learning: 3 });
     expect(summary.groups.better).toEqual([]);
-    expect(restText(summary, ctx())).toBe('40 watched · 3 learning');
-    expect(restText(summary, ctx('de'))).toBe('40 überwacht · 3 lernen noch');
+    expect(summary.normal).toBeNull();
   });
 
-  it('writes the last line', () => {
-    expect(restText(summarize(drawing()), ctx())).toBe('128 as usual · 45 learning');
-    expect(restText(summarize(drawing()), ctx('de'))).toBe('128 wie üblich · 45 lernen noch');
-    expect(restText(summarize(attributes({ learning: 0 })), ctx())).toBe('133 as usual');
-    expect(restText(summarize(attributes({ learning: 1 })), ctx('de'))).toBe('133 wie üblich · 1 lernt noch');
+  it('opens only when a group has a device', () => {
+    expect(canOpen(null)).toBe(false);
+    expect(canOpen(summarize(attributes()))).toBe(false);
+    expect(canOpen(summarize(attributes({ incidents: [incident({ devices: [device({ recovered: true })] })] })))).toBe(
+      false,
+    );
+    expect(canOpen(summarize(attributes({ better: [betterDevice()] })))).toBe(true);
+    expect(canOpen(summarize(attributes({ incidents: [incident({ ongoing: true })] })))).toBe(true);
+    expect(canOpen(summarize(drawing()))).toBe(true);
   });
 });
 

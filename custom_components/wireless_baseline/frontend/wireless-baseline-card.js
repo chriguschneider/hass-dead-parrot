@@ -7,7 +7,8 @@
 // HTMLElement and customElements do not exist.
 //
 // The card decides nothing (ADR-0007): it groups what the incidents sensor
-// says (ADR-0005) and calls wireless_baseline.accept and get_devices.
+// says (ADR-0005) and calls wireless_baseline.accept. It opens only when a
+// group has a device: what nobody can act on is a number in the closed line.
 
 export const CARD_VERSION = '0.0.1';
 export const CARD_TAG = 'wireless-baseline-card';
@@ -54,9 +55,6 @@ export const TEXTS = {
     now: (v) => `now ${v}`,
     asUsualCount: (n) => `${n} as usual`,
     learningCount: (n) => `${n} learning`,
-    learning: 'learning',
-    watchedCount: (n) => `${n} watched`,
-    loading: 'Loading',
     bars: ['none', 'weak', 'fair', 'good', 'strong'],
     barsAlt: (usual, now) => `usual ${usual}, now ${now}`,
   },
@@ -88,9 +86,6 @@ export const TEXTS = {
     now: (v) => `jetzt ${v}`,
     asUsualCount: (n) => `${n} wie üblich`,
     learningCount: (n) => plural(n, '1 lernt noch', `${n} lernen noch`),
-    learning: 'lernt noch',
-    watchedCount: (n) => `${n} überwacht`,
-    loading: 'Lädt',
     bars: ['keiner', 'schwach', 'mässig', 'gut', 'stark'],
     barsAlt: (usual, now) => `sonst ${usual}, jetzt ${now}`,
   },
@@ -256,7 +251,12 @@ export function headline(summary, ctx) {
   const weakerCount = groupCount(weaker);
   const count = goneCount + weakerCount;
   if (count === 0) {
-    return { tone: 'ok', badge: 'check', title: t.asUsual, secondary: t.devices(summary.watched) };
+    // "135 as usual · 43 learning"; an older sensor without `normal` counts all it watches.
+    const secondary =
+      summary.learning && summary.normal !== null
+        ? `${t.asUsualCount(summary.normal)} · ${t.learningCount(summary.learning)}`
+        : t.devices(summary.watched);
+    return { tone: 'ok', badge: 'check', title: t.asUsual, secondary };
   }
   const entries = [...gone, ...weaker];
   const tone = goneCount ? 'gone' : 'weaker';
@@ -281,12 +281,9 @@ export function headline(summary, ctx) {
   return { tone, badge: String(count), title: t.problems(count), secondary: parts.join(' · ') };
 }
 
-/** "128 as usual · 45 learning"; an older sensor without `normal` shows `watched`. */
-export function restText(summary, ctx) {
-  const t = TEXTS[ctx.language] ?? TEXTS.en;
-  const parts = [summary.normal === null ? t.watchedCount(summary.watched) : t.asUsualCount(summary.normal)];
-  if (summary.learning) parts.push(t.learningCount(summary.learning));
-  return parts.join(' · ');
+/** The card opens only when a group has a device; no data opens nothing. */
+export function canOpen(summary) {
+  return Boolean(summary) && GROUP_ORDER.some((g) => summary.groups[g].length > 0);
 }
 
 /** "usual -52 · now -74 dBm"; a value that is missing is left out. */
@@ -375,9 +372,6 @@ svg { flex: none; width: 24px; height: 24px; fill: currentColor; }
   border-radius: var(--ha-card-border-radius, 12px); color: var(--primary-color); }
 .action.confirm { color: var(--error-color); border-color: var(--error-color); }
 .error { color: var(--error-color); font-size: 0.875em; margin-top: 4px; }
-.rest { padding: 8px 0; color: var(--secondary-text-color); }
-.listed { padding: 0 0 8px 18px; }
-.listed .row { padding: 4px 0; }
 `;
 
 const Base = globalThis.HTMLElement ?? class {};
@@ -405,7 +399,6 @@ export class WirelessBaselineCard extends Base {
     this._confirmKey = null;
     this._confirmTimer = null;
     this._errors = new Map();
-    this._rest = null;
   }
 
   setConfig(config) {
@@ -434,9 +427,9 @@ export class WirelessBaselineCard extends Base {
   }
 
   getCardSize() {
-    if (!this._expanded || !this._summary) return 1;
+    if (!this._expanded || !canOpen(this._summary)) return 1;
     const { groups } = this._summary;
-    return 2 + GROUP_ORDER.reduce((n, g) => n + (groups[g].length ? 1 + groups[g].length : 0), 0);
+    return 1 + GROUP_ORDER.reduce((n, g) => n + (groups[g].length ? 1 + groups[g].length : 0), 0);
   }
 
   getGridOptions() {
@@ -491,26 +484,34 @@ export class WirelessBaselineCard extends Base {
     style.textContent = STYLE;
     const card = document.createElement('ha-card');
 
-    const headButton = this._button(`row head tone-${head.tone}`, 'head', () => {
-      this._expanded = !this._expanded;
-      this._render();
-    });
-    headButton.setAttribute('aria-expanded', String(this._expanded));
+    // Nothing to open: a plain line. `_expanded` is kept for when a group fills again.
+    const openable = canOpen(summary);
+    const className = `row head tone-${head.tone}`;
+    let headLine;
+    if (openable) {
+      headLine = this._button(className, 'head', () => {
+        this._expanded = !this._expanded;
+        this._render();
+      });
+      headLine.setAttribute('aria-expanded', String(this._expanded));
+    } else {
+      headLine = el('div', className);
+    }
     const badge = el('span', 'badge');
     if (head.badge === 'check') badge.append(icon('check'));
     else badge.textContent = head.badge;
     const text = el('span', 'text');
     text.append(el('div', 'title', head.title));
     if (head.secondary) text.append(el('div', 'secondary', head.secondary));
-    headButton.append(badge, text);
-    if (summary) {
+    headLine.append(badge, text);
+    if (openable) {
       const chevron = icon(this._expanded ? 'up' : 'down');
       chevron.classList.add('chevron');
-      headButton.append(chevron);
+      headLine.append(chevron);
     }
-    card.append(headButton);
+    card.append(headLine);
 
-    if (this._expanded && summary) card.append(this._body(summary, ctx));
+    if (this._expanded && openable) card.append(this._body(summary, ctx));
 
     root.replaceChildren(style, card);
     this._built = true;
@@ -552,7 +553,6 @@ export class WirelessBaselineCard extends Base {
       }
       body.append(group);
     }
-    body.append(this._restLine(summary, ctx));
     return body;
   }
 
@@ -640,7 +640,7 @@ export class WirelessBaselineCard extends Base {
     pictures.setAttribute('aria-label', info.label);
     const arrow = el('span', null, '→');
     arrow.setAttribute('aria-hidden', 'true');
-    pictures.append(bars(info.usual, 'muted'), arrow, bars(info.current, kind === 'normal' ? 'muted' : 'now'));
+    pictures.append(bars(info.usual, 'muted'), arrow, bars(info.current, 'now'));
     change.append(pictures);
     if (info.diff) change.append(el('span', 'diff', info.diff));
     return change;
@@ -703,70 +703,6 @@ export class WirelessBaselineCard extends Base {
     this.dispatchEvent(
       new CustomEvent('hass-more-info', { detail: { entityId: device.entity }, bubbles: true, composed: true }),
     );
-  }
-
-  _restLine(summary, ctx) {
-    const t = this._t();
-    const wrap = el('div', 'rest-wrap');
-    const open = this._rest !== null;
-    const button = this._button('row rest', 'rest', () => {
-      if (this._rest) this._rest = null;
-      else this._loadRest();
-      this._render();
-    });
-    button.setAttribute('aria-expanded', String(open));
-    const more = icon(open ? 'up' : 'right');
-    more.classList.add('chevron');
-    button.append(el('span', 'text', restText(summary, ctx)), more);
-    wrap.append(button);
-    if (!open) return wrap;
-
-    const list = el('div', 'listed');
-    if (this._rest.loading) list.append(el('div', 'secondary', t.loading));
-    else if (this._rest.error) list.append(el('div', 'error', this._rest.error));
-    else {
-      const byName = (a, b) =>
-        (a.area ?? '').localeCompare(b.area ?? '', ctx.locale) ||
-        deviceName(a).localeCompare(deviceName(b), ctx.locale);
-      const devices = this._rest.devices;
-      const rows = [
-        ...devices.filter((d) => d.status === 'normal').sort(byName),
-        ...devices.filter((d) => d.status === 'learning').sort(byName),
-      ];
-      for (const d of rows) {
-        const row = el('div', 'row');
-        const text = el('span', 'text');
-        text.append(el('div', 'name', deviceName(d)));
-        const meta = [d.area, d.status === 'learning' ? t.learning : null]
-          .filter(Boolean)
-          .join(' · ');
-        if (meta) text.append(el('div', 'secondary', meta));
-        row.append(text);
-        if (d.status === 'normal') row.append(this._change(d, 'normal', ctx));
-        list.append(row);
-      }
-    }
-    wrap.append(list);
-    return wrap;
-  }
-
-  async _loadRest() {
-    const request = { loading: true };
-    this._rest = request;
-    try {
-      const result = await this._hass.callWS({
-        type: 'call_service',
-        domain: DOMAIN,
-        service: 'get_devices',
-        service_data: {},
-        return_response: true,
-      });
-      Object.assign(request, { loading: false, devices: result?.response?.devices ?? [] });
-    } catch (err) {
-      Object.assign(request, { loading: false, error: err?.message ?? String(err) });
-    }
-    // Closed (or reopened) while loading: this answer is for nobody.
-    if (this._rest === request) this._render();
   }
 
   _button(className, focusId, onClick, label) {

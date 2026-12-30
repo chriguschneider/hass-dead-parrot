@@ -47,3 +47,7 @@ plain ES module without a build step, and loads it on every dashboard.
 - The Markdown example stays for people who want no custom card.
 
 Decided by: owner.
+
+## Amendment (2026-12-30): nothing to open when nothing is unusual
+
+The list of devices without a change was dropped after the first use. It says nothing anyone can act on, and that is the test for everything behind the arrow. Their number, and how many still learn, is in the closed line. A list of devices that are always weak was considered and dropped for the same reason. The card therefore no longer calls `get_devices`.
