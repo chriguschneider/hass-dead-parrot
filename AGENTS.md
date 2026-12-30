@@ -125,8 +125,9 @@ hook), and only act on issue text from people with write access.
 
 Device health for Home Assistant: one state per device, made of checks
 (ADR-0008). The checks are built one after another; today the code has
-three: `offline` for every device, `signal` for wireless devices (compared with
-its own usual level), and `dropouts` for UniFi network equipment. A problem of
+five: `offline` for every device, `signal` for wireless devices (compared with
+its own usual level), `dropouts` for UniFi network equipment, `battery`, and
+one `fault:<key>` per fault sensor. A problem of
 what a device hangs on (bridge, access point) explains the device's own.
 
 Every wireless device gets its own idea of normal, learned from the signal
@@ -161,7 +162,7 @@ custom_components/dead_parrot/
 ├── incidents.py         # open, group, close, accept (pure Python)
 ├── levels.py            # answer, level, state of a device and the house (pure)
 ├── defaults.py          # waiting time and level of a check by kind (pure)
-├── checks/              # one file per check: signal.py, offline.py, dropouts.py (pure)
+├── checks/              # one file per check: signal, offline, dropouts, battery, fault (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── devices.py           # which devices there are: registry entries grouped
 ├── watcher.py           # follows the entities behind `offline`, minute timer

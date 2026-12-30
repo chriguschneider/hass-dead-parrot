@@ -38,6 +38,19 @@ release notes.
   `sensor.dead_parrot_health`, which is then at least `daily`. A single
   wireless device that is gone now waits for the waiting time of its kind like
   every other device; many that vanish together are still `daily` at once.
+- **Batteries.** A device with a battery sensor (or the one Battery Notes adds)
+  is `info` below 30 % and `daily` below 10 %; it is fine again only 5 points
+  above the limit. A device that dies with a low battery keeps it as the
+  reason, also over a restart. Devices that charge themselves, such as robot
+  mowers and vacuums, are not checked. Requires restart.
+- **Fault sensors.** Smoke, gas, carbon monoxide and heat alarms, Shelly
+  overheating and overload, a jammed lock, failing Synology disks and the
+  fault sensors of several appliances now set the health of their device, each
+  with its own level and holding time (table in the README); a lock that is
+  `jammed` for 2 seconds while locking is nothing, for a minute it is
+  `critical`. Other problem and moisture sensors are listed as `unset` and
+  counted on `sensor.dead_parrot_health` without changing any state. Requires
+  restart.
   Requires restart.
 
 - **Health on every device.** Each watched device gets a sensor *Health* on

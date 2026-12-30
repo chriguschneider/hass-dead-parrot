@@ -81,6 +81,39 @@ states and long-term statistics.
   integration under a config entry of their own; they say nothing about the
   device.
 
+## Batteries and faults
+
+Measured by the owner on one live system over 10 days, entered 2026-12-30
+(#48). Keys are translation keys of the entity registry, states as Home
+Assistant shows them.
+
+- **Battery Notes** adds a sensor with translation key `battery_plus` to the
+  device it describes, under its own config entry, in percent.
+- **No battery to change:** `huawei_solar` (house storage), `mobile_app`,
+  `familylink`, `husqvarna_automower`, `dreame_vacuum` and `aiper` charge
+  themselves.
+- **Locks** report `jammed` for less than 2 seconds while locking (four times
+  in 10 days) and once stayed `jammed` for almost 8 hours.
+- **Vacuums** (`dreame_vacuum`) report `washboard_level` in their `error`
+  sensor for seconds on every return to the dock; the fine state is
+  `no_error`. The `error` sensor of `husqvarna_automower` also shows
+  `wait_updating`, which is no fault.
+- **A tumble dryer** had a binary sensor of class `problem` on for 43 seconds.
+- **`huawei_solar`** has sensors `alarm` and `alarms`; without an alarm their
+  state is `None`.
+- **`miele`** `notification_active` also turns on when a programme has
+  finished.
+- **`synology_dsm`** `status` (class `safety`) gives advice on settings, not a
+  defect; `disk_exceed_bad_sector_thr` and `disk_below_remain_life_thr` are
+  defects of a disk.
+- **`shelly`** protections have the keys `overheating`, `overpowering`,
+  `overcurrent` and `overvoltage`, each also with `_with_channel_name`, and
+  `restart_required`.
+- **`unifiprotect`** alarms have the keys `smoke_alarm_detected` and
+  `co_alarm_detected`.
+- **`solar_twin`** registers its device as a service (`entry_type: service`)
+  and has binary sensors of class `problem`.
+
 ## Long-term statistics
 
 - **Read:** 2026-12-30, source of Home Assistant 2026.10.4

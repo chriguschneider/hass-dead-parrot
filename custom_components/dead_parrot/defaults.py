@@ -5,7 +5,7 @@ chosen by integration, entity domain, device class or translation key, never
 by an entity id or a name (ADR-0008). The `offline` table and its numbers were
 set by the owner in #44, the fault table and the batteries not to change in
 #48; the measurements behind them are in docs/upstream.md, "Devices" and
-"Faults".
+"Batteries and faults".
 """
 
 from __future__ import annotations
@@ -195,7 +195,7 @@ def _sensor(e: Entity, integration: str, *keys: str) -> bool:
 
 
 # First match wins; None means the sensor is not watched. The rows were set by
-# the owner in #48 (docs/upstream.md, "Faults").
+# the owner in #48 (docs/upstream.md, "Batteries and faults").
 FAULT_RULES: tuple[tuple[Callable[[Entity], bool], Fault | None], ...] = (
     (
         lambda e: _of_class(e, *URGENT_CLASSES),
