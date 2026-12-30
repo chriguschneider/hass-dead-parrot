@@ -6,11 +6,16 @@ the in-memory recorder as external statistics.
 
 from __future__ import annotations
 
+import threading
+import time
 from datetime import datetime, timedelta
 from typing import Any
+from unittest.mock import patch
 
 import pytest
+from homeassistant.components.recorder import statistics
 from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
     async_list_statistic_ids,
     statistics_during_period,
 )
@@ -194,6 +199,41 @@ async def test_hourly_mean_written_once_and_read_back(
     assert await _measured(hass, sensor) == [(hour_1, -50.0), (hour_2, -90.0)]
     # Read back in the same check that wrote it.
     assert data[sensor.id].mean_24h == pytest.approx(-70.0)
+
+
+async def test_read_waits_for_a_slow_write(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    bluetooth: FakeBluetooth,
+) -> None:
+    """The recorder's queue is empty while its last task still runs."""
+    freezer.move_to(T0)
+    sensor = _bt_sensor(hass, "bluetooth_drop_1")
+    bluetooth.heard[bluetooth_address(hass, sensor)] = [-50]
+    coordinator = await _setup(hass, config_entry)
+    await _check_at(hass, freezer, 60)
+
+    started = threading.Event()
+    write = statistics.import_statistics
+
+    def slow(*args: Any) -> bool:
+        started.set()
+        time.sleep(0.3)
+        return write(*args)
+
+    def queued(*args: Any) -> None:
+        async_add_external_statistics(*args)
+        # Go on only once the recorder has taken the task from its queue.
+        assert started.wait(5)
+
+    freezer.move_to(T0 + timedelta(minutes=120))
+    with (
+        patch.object(statistics, "import_statistics", slow),
+        patch.object(sources, "async_add_external_statistics", queued),
+    ):
+        await coordinator.async_refresh()
+    assert coordinator.data[sensor.id].mean_24h == pytest.approx(-50.0)
 
 
 @pytest.mark.parametrize(("days", "status"), [(6, LEARNING), (7, NORMAL)])

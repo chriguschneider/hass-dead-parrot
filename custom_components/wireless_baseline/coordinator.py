@@ -27,7 +27,6 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
-from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -309,7 +308,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if self._next_sample_hour():
             # The recorder writes in its queue; the reads below must see the
             # hour that just ended.
-            await get_instance(self.hass).async_block_till_done()
+            await sources.async_recorder_written(self.hass)
 
         if self._daily_day != today:
             self._daily = await sources.async_read_daily(

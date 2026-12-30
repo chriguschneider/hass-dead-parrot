@@ -18,6 +18,7 @@ from homeassistant.components.recorder.statistics import (
     async_list_statistic_ids,
     statistics_during_period,
 )
+from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -162,6 +163,18 @@ def async_add_hourly_mean(
             }
         ],
     )
+
+
+async def async_recorder_written(hass: HomeAssistant) -> None:
+    """Wait until everything queued for the recorder so far is in the database.
+
+    `Recorder.async_block_till_done` returns at once when the queue is empty,
+    although the last task may still be running. A task of our own always
+    waits behind it.
+    """
+    done = hass.loop.create_future()
+    get_instance(hass).queue_task(SynchronizeTask(done))
+    await done
 
 
 async def async_clear_measured(hass: HomeAssistant) -> None:
