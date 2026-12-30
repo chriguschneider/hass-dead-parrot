@@ -40,6 +40,19 @@ const texts = (card, selector) => $$(card, selector).map((n) => n.textContent);
 const entryNames = (card) => texts(card, '.body > .group > .item > .entry .name');
 const button = (card, label) => $$(card, 'button').find((b) => b.textContent === label);
 const entry = (card, name) => $$(card, '.entry').find((b) => b.querySelector('.name')?.textContent === name);
+
+/** Nothing to open: no button, no chevron, no aria-expanded, a tap changes nothing. */
+function expectPlain(card) {
+  expect($$(card, 'button')).toHaveLength(0);
+  expect($(card, '.chevron')).toBeNull();
+  expect($(card, '[aria-expanded]')).toBeNull();
+  expect($(card, '.body')).toBeNull();
+  const before = $(card, 'ha-card');
+  $(card, '.head').click();
+  expect($(card, 'ha-card')).toBe(before);
+  expect($(card, '.body')).toBeNull();
+}
+
 const flush = () => new Promise((resolve) => queueMicrotask(resolve)).then(() => Promise.resolve());
 
 beforeEach(() => {
@@ -67,21 +80,83 @@ describe('closed', () => {
     expect($(card, '.body')).toBeNull();
   });
 
-  it('shows no data for an unavailable or missing sensor', () => {
+  it('shows no data for an unavailable or missing sensor, as a plain line', () => {
     const card = mount(makeHass(attributes(), { state: 'unavailable' }));
     expect($(card, '.title').textContent).toBe('No data');
-    expect($(card, '.chevron')).toBeNull();
     expect($(card, '.badge').textContent).toBe('?');
-    expect($(card, '.body')).toBeNull();
+    expectPlain(card);
     const missing = mount({ ...makeHass(attributes()), states: {} });
     expect($(missing, '.title').textContent).toBe('No data');
+    expectPlain(missing);
   });
 
   it('speaks German', () => {
     const card = mount(makeHass(drawing(), { language: 'de' }));
     expect($(card, '.title').textContent).toBe('3 Geräte mit Problemen');
     expect(texts(card, '.group-head .name')).toEqual(['Weg · ', 'Schlechter · ', 'Besser · ', 'Seit langem · ']);
-    expect($(card, '.rest').textContent).toBe('128 wie üblich · 45 lernen noch');
+  });
+});
+
+describe('nothing unusual', () => {
+  it('is a plain line with the numbers', () => {
+    const card = mount(makeHass(attributes({ normal: 135, learning: 43 })), {});
+    expect($(card, '.title').textContent).toBe('Wireless as usual');
+    expect($(card, '.head .secondary').textContent).toBe('135 as usual · 43 learning');
+    expect($(card, '.head').classList.contains('tone-ok')).toBe(true);
+    expectPlain(card);
+
+    const german = mount(makeHass(attributes({ normal: 135, learning: 43 }), { language: 'de' }), {});
+    expect($(german, '.title').textContent).toBe('Funk wie üblich');
+    expect($(german, '.head .secondary').textContent).toBe('135 wie üblich · 43 lernen noch');
+    expectPlain(german);
+  });
+
+  it('counts all devices when nobody learns or `normal` is missing', () => {
+    const nobody = mount(makeHass(attributes({ normal: 178, learning: 0 })), {});
+    expect($(nobody, '.head .secondary').textContent).toBe('178 devices');
+    expectPlain(nobody);
+    const old = mount(makeHass({ incidents: [], watched: 178, learning: 43 }, { language: 'de' }), {});
+    expect($(old, '.head .secondary').textContent).toBe('178 Geräte');
+    expectPlain(old);
+  });
+
+  it('opens for only better devices, or only ongoing problems', () => {
+    for (const attrs of [
+      attributes({ better: [betterDevice({ name: 'Fridge plug' })] }),
+      attributes({ incidents: [incident({ ongoing: true })] }),
+    ]) {
+      const card = mount(makeHass(attrs), {});
+      const head = $(card, 'button.head');
+      expect(head.classList.contains('tone-ok')).toBe(true);
+      expect($(card, '.title').textContent).toBe('Wireless as usual');
+      expect(head.getAttribute('aria-expanded')).toBe('false');
+      expect(head.querySelector('.chevron')).not.toBeNull();
+      head.click();
+      expect($(card, 'button.head').getAttribute('aria-expanded')).toBe('true');
+      expect($$(card, '.group')).toHaveLength(1);
+    }
+  });
+
+  it('shows no body with expanded and nothing to show, and opens when a problem arrives', () => {
+    const hass = makeHass(attributes());
+    const card = mount(hass, { expanded: true });
+    expectPlain(card);
+    expect(card.getCardSize()).toBe(1);
+    card.hass = update(hass, attributes({ incidents: [incident({ devices: [garden()] })] }));
+    expect($(card, 'button.head').getAttribute('aria-expanded')).toBe('true');
+    expect(entry(card, 'Garden sensor')).toBeDefined();
+  });
+
+  it('keeps a card closed by hand closed across going back to normal and a new problem', () => {
+    const hass = makeHass(drawing());
+    const card = mount(hass, { expanded: true });
+    $(card, 'button.head').click();
+    expect($(card, '.body')).toBeNull();
+    card.hass = update(hass, attributes());
+    expectPlain(card);
+    card.hass = update(hass, attributes({ incidents: [incident({ devices: [garden()] })] }));
+    expect($(card, 'button.head').getAttribute('aria-expanded')).toBe('false');
+    expect($(card, '.body')).toBeNull();
   });
 });
 
@@ -97,7 +172,7 @@ describe('open', () => {
       'Cellar · for 2 days',
     ]);
     expect(entry(card, 'Doorbell').querySelector('.change').textContent).toBe('no signal');
-    expect($(card, '.rest').textContent).toBe('128 as usual · 45 learning');
+    expect($(card, '.body').lastElementChild.classList.contains('group')).toBe(true);
   });
 
   it('keeps the ongoing group collapsed until tapped', () => {
@@ -110,10 +185,9 @@ describe('open', () => {
     expect(entry(card, 'Shed plug')).toBeDefined();
   });
 
-  it('leaves out empty groups and shows only the last line with nothing to report', () => {
-    const card = mount(makeHass(attributes()));
-    expect($$(card, '.group')).toHaveLength(0);
-    expect($(card, '.rest').textContent).toBe('133 as usual · 45 learning');
+  it('leaves out empty groups', () => {
+    const card = mount(makeHass(attributes({ better: [betterDevice()] })));
+    expect(texts(card, '.group-head .name')).toEqual(['Better · ']);
   });
 
   it('counts neither recovered devices nor ongoing incidents', () => {
@@ -268,60 +342,22 @@ describe('open device', () => {
 });
 
 describe('devices as usual', () => {
-  const listed = [
-    { ...device({ name: 'Zulu lamp', area: 'Attic', usual: -60, current: -61 }), status: 'normal', radio: 'wifi', spread: 2 },
-    { ...device({ name: 'Alpha lamp', area: 'Attic', usual: -50, current: -50 }), status: 'normal', radio: 'wifi', spread: 2 },
-    { ...device({ name: 'New tag', area: 'Attic', usual: null, current: -70 }), status: 'learning', radio: 'bluetooth', spread: null },
-    { ...device({ name: 'Bad one' }), status: 'weaker', radio: 'wifi', spread: 2 },
-  ];
-
-  it('calls get_devices only when the last line opens, again on every opening', async () => {
+  it('never calls get_devices', async () => {
     const hass = makeHass(drawing());
-    let answer;
-    hass.callWS.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    const card = mount(hass);
+    const card = mount(hass, {});
+    // Tap everything that can be tapped, a few rounds deep, accept included.
+    for (let round = 0; round < 4; round += 1) {
+      for (const b of $$(card, 'button')) {
+        if (b.isConnected) b.click();
+      }
+    }
+    await flush();
+    card.hass = update(hass, attributes());
     card.hass = update(hass, drawing());
     expect(hass.callWS).not.toHaveBeenCalled();
-
-    $(card, 'button.rest').click();
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
-    expect(hass.callWS).toHaveBeenCalledWith({
-      type: 'call_service',
-      domain: 'wireless_baseline',
-      service: 'get_devices',
-      service_data: {},
-      return_response: true,
-    });
-    expect($(card, '.listed').textContent).toBe('Loading');
-    answer({ context: {}, response: { devices: listed } });
-    await flush();
-    expect(texts(card, '.listed .name')).toEqual(['Alpha lamp', 'Zulu lamp', 'New tag']);
-    expect($$(card, '.listed .bars')).toHaveLength(4);
-    expect($$(card, '.listed .bars.now')).toHaveLength(0);
-
-    card.hass = update(hass, drawing());
-    expect(hass.callWS).toHaveBeenCalledTimes(1);
-    expect(texts(card, '.listed .name')).toHaveLength(3);
-
-    $(card, 'button.rest').click();
-    expect($(card, '.listed')).toBeNull();
-    $(card, 'button.rest').click();
-    expect(hass.callWS).toHaveBeenCalledTimes(2);
-  });
-
-  it('shows the message when the list cannot be fetched', async () => {
-    const hass = makeHass(drawing());
-    hass.callWS.mockRejectedValue({ message: 'Integration not loaded' });
-    const card = mount(hass);
-    $(card, 'button.rest').click();
-    await flush();
-    expect($(card, '.listed .error').textContent).toBe('Integration not loaded');
-  });
-
-  it('shows watched for an older integration without better and normal', () => {
-    const card = mount(makeHass({ incidents: [], watched: 12, learning: 0 }));
-    expect($(card, '.rest').textContent).toBe('12 watched');
-    expect($$(card, '.group')).toHaveLength(0);
+    const services = hass.callService.mock.calls.map((call) => call[1]);
+    expect(services).not.toContain('get_devices');
+    expect(services.every((s) => s === 'accept')).toBe(true);
   });
 });
 
