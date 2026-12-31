@@ -36,6 +36,15 @@ ROWS = [
             _binary("surepetcare", "connectivity"),
         )
     ),
+    # hassio: an app that has stopped (#99)
+    (
+        _binary("hassio", "running"),
+        Level.DAILY,
+        timedelta(minutes=15),
+        False,
+        "off",
+        "on",
+    ),
     # any: smoke, gas, carbon monoxide, heat
     (_binary("zha", "smoke"), Level.CRITICAL, AT_ONCE, True, "on", "off"),
     (_binary("zha", "gas"), Level.CRITICAL, AT_ONCE, True, "on", "off"),
@@ -231,6 +240,9 @@ def test_no_default_is_unset(entity: Entity) -> None:
         _binary("smlight", "connectivity", "internet"),
         _binary("smlight", "connectivity", "vpn"),
         Entity("zha", "sensor", "connectivity"),
+        # Running is watched only for an app (#99).
+        _binary("esphome", "running"),
+        Entity("hassio", "sensor", "running"),
     ],
 )
 def test_no_fault_sensor(entity: Entity) -> None:
@@ -246,6 +258,22 @@ def test_a_lost_connection_has_its_own_reason() -> None:
     assert (result.answer, result.reason) == (Answer.PROBLEM, fault.LOST)
     smoke = fault_default(_binary("zha", "smoke"))
     assert not smoke.connection
+
+
+def test_a_stopped_app_is_learned_but_no_lost_connection() -> None:
+    """Its check is there after 7 days `on`, like a connection's (#99)."""
+    default = fault_default(_binary("hassio", "running"))
+    assert default is not None and default.learned and not default.connection
+    assert fault_default(_binary("esphome", "connectivity")).learned
+    assert not fault_default(_binary("zha", "smoke")).learned
+    result = fault.check(
+        fault=default, state="off", since=T0, now=T0 + HOUR, entity=ENTITY
+    )
+    assert (result.answer, result.reason) == (Answer.PROBLEM, "fault")
+    unknown = fault.check(
+        fault=default, state="unavailable", since=None, now=T0, entity=ENTITY
+    )
+    assert unknown.answer is Answer.UNKNOWN
 
 
 def test_first_match_wins() -> None:

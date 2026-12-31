@@ -349,6 +349,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if device_ids is None:
             self.async_update_listeners()
             return
+        # A device that gains or loses its last check gains or loses its
+        # Health, which the listeners add and remove (#99).
+        if before.keys() != self.health.keys():
+            self.async_update_listeners()
         changed = device_ids | {
             device_id
             for device_id in before.keys() | self.health.keys()

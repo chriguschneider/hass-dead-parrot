@@ -176,7 +176,8 @@ class DeviceWatcher:
         self._by_entity: dict[str, str] = {}
         # Offline, but not judged yet: startup, or integration not loaded.
         self._pending: set[str] = set()
-        # Devices with a connection sensor whose check is not there yet (#98).
+        # Devices with a connection or app sensor whose check is not there yet
+        # (#98, #99).
         self._learning: set[str] = set()
         # Config entries of the devices that are not loaded, and since when.
         self._not_loaded: dict[str, datetime] = {}
@@ -733,11 +734,11 @@ class DeviceWatcher:
         for sensor in device.faults:
             built_in = sensor.fault
             chosen = False
-            if built_in.connection:
+            if built_in.learned:
                 if own & {sensor.registry_id, sensor.entity_id}:
                     continue
                 # What others hang on is critical, as a radio (ADR-0010).
-                if device_id in self._bridges:
+                if built_in.connection and device_id in self._bridges:
                     built_in = replace(built_in, level=Level.CRITICAL)
                 one = found.checks.get(Key(sensor.key, SENSOR, sensor.registry_id))
                 chosen = one is not None and one.level is not None
@@ -827,15 +828,15 @@ class DeviceWatcher:
                 records.fault_since[device_id] = kept
             else:
                 del records.fault_since[device_id]
-        # Of every connection sensor found, also one an own check or a
-        # setting leaves out for now (#98).
-        connections = {
+        # Of every connection and app sensor found, also one an own check or
+        # a setting leaves out for now (#98, #99).
+        learned = {
             f.registry_id
             for d in self.raw.values()
             for f in d.faults
-            if f.fault.connection
+            if f.fault.learned
         }
-        for ref in records.connected_since.keys() - connections:
+        for ref in records.connected_since.keys() - learned:
             del records.connected_since[ref]
         with_values = {
             v.registry_id for d in self.devices.values() for v in d.values
@@ -980,7 +981,7 @@ class DeviceWatcher:
             | records.dropouts.keys()
             | records.dropouts_since.keys()
             | records.fault_since.keys()
-            # A connection sensor's check appears after 7 days (#98).
+            # A connection or app sensor's check appears after 7 days (#98, #99).
             | self._learning
             # `older_than` moves with the clock, a waiting time too (#54).
             | {d.id for d in self.devices.values() if d.values}
@@ -1143,11 +1144,11 @@ class DeviceWatcher:
                     since = state.last_changed
             if since is not None:
                 starts[sensor.registry_id] = since
-            if sensor.fault.connection:
+            if sensor.fault.learned:
                 if not self._connected(sensor, state, since, now):
                     learning = True
                     continue
-                if offline_now:
+                if offline_now and sensor.fault.connection:
                     results[sensor.name] = CheckResult(
                         Answer.UNKNOWN, reason=OFFLINE, entity=sensor.entity_id
                     )
@@ -1179,7 +1180,7 @@ class DeviceWatcher:
         since: datetime | None,
         now: datetime,
     ) -> bool:
-        """Whether the check of a connection sensor is there (#98).
+        """Whether the check of a connection or app sensor is there (#98, #99).
 
         It is once the sensor has been `on` for 7 days, or a level is set for
         that sensor. An `off` shorter than the waiting time does not break the
