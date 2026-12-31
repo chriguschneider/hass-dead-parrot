@@ -49,6 +49,20 @@ states and long-term statistics.
   are deprecated shims). Read 2026-12-30, source of the Home Assistant version
   in `requirements_test.txt`; checked in a test: two config entries that
   register the same `mac` connection get two registry entries.
+- **Child devices** (#72): `DeviceRegistry.async_get(device_id)` can return a
+  `ChildDeviceEntry` (`homeassistant/helpers/device_registry.py`), which
+  has only the fields of `BaseDeviceEntry` plus `parent_device_id`; it is not
+  a `DeviceEntry`. `connections`, `via_device_id`, `manufacturer`, `model`,
+  `model_id`, `sw_version`, `hw_version`, `serial_number`, `entry_type` and
+  `configuration_url` do not exist on it (`_CHILD_DEVICE_COMPAT_ATTRS`): a
+  custom integration that reads one gets a default and a log warning, "will
+  stop working in Home Assistant 2027.9.0". `name`, `name_by_user`, `area_id`,
+  `config_entry_id` and `disabled` are on both. `DeviceRegistry.devices`
+  lists main devices only (children are in `child_devices`). Read 2026-12-31,
+  source of the Home Assistant version in `requirements_test.txt`. Dead
+  Parrot skips a child device whose signal sensor it finds (`isinstance(device,
+  dr.DeviceEntry)`, which also holds where children do not exist yet);
+  everything else it reads from a registry entry is on both kinds.
 - **The same device twice:** a Wi-Fi device that UniFi also sees as a network
   client has one registry entry of its own integration and one of `unifi`,
   with the same `mac` connection. Measured by the owner on one live system

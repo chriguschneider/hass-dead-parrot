@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Home Assistant 2026.12 no longer logs a warning at every start about Dead Parrot reading the connections of a child device. A signal sensor on a child device is skipped, as before. Requires restart.
+
 ## [v0.1.0-beta.1] — 2026-12-31
 
 ![Left, a list of devices with their health: the garage lock is critical, the heating bridge daily, the garden sensor info, two are OK. Right, the Dead Parrot card with one device gone, two weaker and one better than usual.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/overview.png)

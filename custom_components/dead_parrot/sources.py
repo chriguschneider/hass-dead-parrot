@@ -105,7 +105,11 @@ def async_discover(hass: HomeAssistant) -> dict[str, SignalSensor]:
         if not _is_signal_sensor(entry):
             continue
         device = dev_reg.async_get(entry.device_id)
-        if device is None or (radio := radio_of(device.connections)) is None:
+        # A child device has no `connections` (docs/upstream.md); where the
+        # registry has none, every device is a `DeviceEntry`.
+        if not isinstance(device, dr.DeviceEntry):
+            continue
+        if (radio := radio_of(device.connections)) is None:
             continue
         chosen = by_device.get(device.id)
         # The registry id is stable across renames, so the choice is too.
