@@ -549,3 +549,58 @@ for its changes, of category `config`. They are data the user entered, not
 results of a check, which stay attributes of Health. `battery` still reads
 Battery Notes first and the device's own sensor next; when the first goes, the
 second answers without a message.
+
+## Amendment 2026-12-31: three more checks (#97 to #100)
+
+Connection lost, app stopped and open updates, without any setup. The first two
+are rows of the fault table (fourth step, #48) with the problem state `off`, so
+names, `set_check`, mutes and messages are those of a fault. **The levels, the
+15 minutes, the 7 days and the list of what is not watched are assumptions;**
+the facts about the sensors are in `docs/upstream.md`.
+
+### 1. A connection sensor and `offline`
+
+- For `offline`, a binary sensor of class `connectivity` that is `off` counts
+  like `unavailable`, if the device has another entity that counts and no
+  watched device hangs on it. Some integrations keep this sensor available
+  while everything else is gone, and such a device was never offline.
+- While a device is offline (waiting or a problem), its connection check is
+  `unknown` with `reason: offline`. One loss is one problem.
+
+### 2. Connection lost
+
+- Every binary sensor of class `connectivity` of the device's own integration:
+  `daily` after 15 minutes, and `critical` after 15 minutes when another watched
+  device hangs on it (`via_device`), as for a radio in ADR-0010.
+- **Only what is normally `on`.** The check is there once the sensor has been
+  `on` for 7 days, the shortest history ADR-0003 learns from. An `off` shorter
+  than the waiting time, `unavailable` and `unknown` do not break the 7 days. A
+  level set for that one sensor starts the check at once.
+- Not watched: `aiper` (a pool robot is out of reach under water) and the
+  translation keys `cloud`, `internet` and `vpn`, which speak of a service or a
+  choice, not of the device. Phones and sensors of helpers are not watched
+  anyway.
+- This problem is a cause for what hangs on the device (section 5).
+
+### 3. An app has stopped
+
+- The binary sensor of class `running` of `hassio`, where the user enabled it:
+  `daily` after 15 minutes, with the same 7 days. An app that runs on demand is
+  hardly ever `on` for 7 days, and Home Assistant has no entity that says how an
+  app starts.
+
+### 4. Open updates
+
+- One number for the house, the attribute `updates` of
+  `sensor.dead_parrot_health` with the count per integration. It is
+  information only: no check on a device, no message, and it changes neither the
+  Health of a device nor the state of the house. With hundreds of update
+  entities anything per device would hide what matters.
+
+### 5. An own check goes first
+
+A sensor used by an own check gets no connection or app check. One sensor, one
+result.
+
+Decided by: owner (#97 to #100): the three checks, that updates are `info` only,
+and that nothing reports twice.

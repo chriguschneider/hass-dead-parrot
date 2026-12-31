@@ -152,3 +152,16 @@ Decided by: owner (#73, #74).
 - The text entity is removed from the entity registry at the next start.
 
 Decided by: owner.
+
+## Amendment 2026-12-31: detected changes, types from the library (#95, #102)
+
+- Two more buttons per device with a battery, `battery_change_yes` and
+  `battery_change_no`, available only while there is something to answer or to
+  take back. The date gets the attribute `source`, `detected` for a change that
+  Dead Parrot entered itself.
+- "Administrators only" has one exception: the answer from a phone that an
+  administrator chose as a target (ADR-0011 section 4).
+- A type nobody entered can come from the library, after the device's own
+  sensor and the same model in this house: `source: library`.
+
+Decided by: ADR-0011, ADR-0012.

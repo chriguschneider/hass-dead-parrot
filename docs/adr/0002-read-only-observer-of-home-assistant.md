@@ -51,3 +51,15 @@ Built in #52: `notify.py` is the only file that calls such an action, a
 for the targets in the options. What was sent is kept in
 `.storage/dead_parrot.messages` so that a restart repeats nothing; it is no
 history of states. Decided by: ADR-0008, amendment of the sixth step.
+
+## Amendment 2026-12-31: answers from the phone, statistics of batteries (#93 to #96)
+
+- One event is a new input: `mobile_app_notification_action`, fired when a
+  button of a Dead Parrot notification is pressed. Only the random id of an
+  open question is accepted, and it can only enter or refuse a battery change.
+  Still nothing is called on another integration but the message itself.
+- The hourly long-term statistics of battery sensors are read once a day. No
+  history of them is kept. Stored are open questions, how many answers in a row
+  were Yes, and when the firmware version of a device last changed (14 days).
+
+Decided by: ADR-0011.
