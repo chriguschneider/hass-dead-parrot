@@ -17,9 +17,11 @@ GUIDES = {
 }
 # The pages the README links to; none may name what the code lacks.
 PAGES = ("checks.md", "settings.md", "messages.md", "signal.md", "reference.md")
-ALL_DOCS = {"README.md": README} | {
-    f"docs/{page}": ROOT / "docs" / page for page in PAGES
-} | GUIDES
+ALL_DOCS = (
+    {"README.md": README}
+    | {f"docs/{page}": ROOT / "docs" / page for page in PAGES}
+    | GUIDES
+)
 # Set in #64: a first-time reader gets about 1,500 words, the rest is linked.
 README_MAX_WORDS = 1700
 DASHBOARD = ROOT / "examples" / "dashboard.yaml"
