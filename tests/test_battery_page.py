@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import pytest
+import voluptuous as vol
 from homeassistant.auth.models import User
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE
@@ -25,6 +26,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
+from custom_components.dead_parrot.batteries import USUAL
 from custom_components.dead_parrot.const import DOMAIN
 from custom_components.dead_parrot.diagnostics import (
     async_get_config_entry_diagnostics,
@@ -47,7 +49,8 @@ from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
 from .test_notify import PHONE, _options
 
 LIGHT = ("light", None)
-TYPE = ("text", "battery_type")
+TYPE = ("select", "battery_type")
+QUANTITY = ("number", "battery_quantity")
 REPLACED = ("date", "battery_replaced")
 NOW_BUTTON = ("button", "battery_replaced_now")
 MATTER_TYPE = ("sensor", "battery_replacement_description")
@@ -83,12 +86,33 @@ async def _call(hass: HomeAssistant, service: str, **data: Any) -> Any:
     )
 
 
-async def _enter(hass: HomeAssistant, device: dr.DeviceEntry, value: str) -> None:
+async def _enter(hass: HomeAssistant, device: dr.DeviceEntry, option: str) -> None:
     await hass.services.async_call(
-        "text",
-        "set_value",
-        {"entity_id": _entity_id(hass, device, TYPE), "value": value},
+        "select",
+        "select_option",
+        {"entity_id": _entity_id(hass, device, TYPE), "option": option},
         blocking=True,
+    )
+
+
+async def _count(hass: HomeAssistant, device: dr.DeviceEntry, value: int) -> None:
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": _entity_id(hass, device, QUANTITY), "value": value},
+        blocking=True,
+    )
+
+
+def _shown(hass: HomeAssistant, device: dr.DeviceEntry) -> tuple[str, str]:
+    """Type and quantity as the device page shows them."""
+    return _state(hass, device, TYPE).state, _state(hass, device, QUANTITY).state
+
+
+def _sources(hass: HomeAssistant, device: dr.DeviceEntry) -> tuple[Any, Any]:
+    return tuple(
+        _state(hass, device, which).attributes.get("source")
+        for which in (TYPE, QUANTITY)
     )
 
 
@@ -125,7 +149,11 @@ async def test_entities_on_every_device_with_a_battery(
     lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
     await _setup(hass, config_entry)
 
-    assert _state(hass, sensor, TYPE).entity_id == "text.garden_sensor_battery_type"
+    assert _state(hass, sensor, TYPE).entity_id == "select.garden_sensor_battery_type"
+    assert (
+        _state(hass, sensor, QUANTITY).entity_id
+        == "number.garden_sensor_battery_quantity"
+    )
     assert (
         _state(hass, sensor, REPLACED).entity_id
         == "date.garden_sensor_battery_replaced"
@@ -137,27 +165,37 @@ async def test_entities_on_every_device_with_a_battery(
     assert _state(hass, sensor, TYPE).attributes["friendly_name"] == (
         "Garden sensor Batterietyp"
     )
+    assert _state(hass, sensor, QUANTITY).attributes["friendly_name"] == (
+        "Garden sensor Batterieanzahl"
+    )
     registry = er.async_get(hass)
-    for which in (TYPE, REPLACED, NOW_BUTTON):
+    for which in (TYPE, QUANTITY, REPLACED, NOW_BUTTON):
         entry = registry.async_get(_entity_id(hass, sensor, which))
         assert entry.entity_category == "config"
         assert entry.device_id == sensor.id
         assert _entity_id(hass, lamp, which) is None
-    # Unknown: empty, no change.
-    assert _state(hass, sensor, TYPE).state == ""
+    # Unknown: no type, no quantity, no change.
+    assert _shown(hass, sensor) == ("unknown", "unknown")
     assert _state(hass, sensor, REPLACED).state == "unknown"
+    quantity = _state(hass, sensor, QUANTITY).attributes
+    assert (quantity["min"], quantity["max"], quantity["step"], quantity["mode"]) == (
+        1,
+        100,
+        1,
+        "box",
+    )
 
     # Without the check `battery` they go; the data stay.
     await _enter(hass, sensor, "AAA")
     await _call(hass, "set_check", check="battery", device_id=sensor.id, level="off")
-    for which in (TYPE, REPLACED, NOW_BUTTON):
+    for which in (TYPE, QUANTITY, REPLACED, NOW_BUTTON):
         assert _entity_id(hass, sensor, which) is None
     assert (await _batteries(hass))[sensor.id]["type"] == "AAA"
     await _call(hass, "reset_check", check="battery", device_id=sensor.id)
     assert _state(hass, sensor, TYPE).state == "AAA"
 
 
-async def test_quantity_and_type_are_entered_on_the_page(
+async def test_type_and_quantity_are_chosen_on_the_page(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     freezer,
@@ -167,32 +205,43 @@ async def test_quantity_and_type_are_entered_on_the_page(
     sensor = _with_battery(hass)
     coordinator = await _setup(hass, config_entry)
 
-    for given, shown, kind, quantity in (
-        ("2x AAA", "2× AAA", "AAA", 2),
-        ("2 x AAA", "2× AAA", "AAA", 2),
-        ("2×AAA", "2× AAA", "AAA", 2),
-        ("CR2032", "CR2032", "CR2032", None),
-        ("Rechargeable", "Rechargeable", "Rechargeable", None),
-    ):
-        await _enter(hass, sensor, given)
-        state = _state(hass, sensor, TYPE)
-        assert state.state == shown
-        assert "source" not in state.attributes
-        found = (await _batteries(hass))[sensor.id]
-        assert (found["type"], found["quantity"], found["source"]) == (
-            kind,
-            quantity,
-            None,
-        )
+    assert _state(hass, sensor, TYPE).attributes["options"] == [
+        *USUAL,
+        "Rechargeable",
+        "not_entered",
+    ]
+
+    # Each keeps the other.
+    await _count(hass, sensor, 2)
+    assert _shown(hass, sensor) == ("unknown", "2")
+    for kind in ("AAA", "Rechargeable"):
+        await _enter(hass, sensor, kind)
+        assert _shown(hass, sensor) == (kind, "2")
+    await _count(hass, sensor, 3)
+    assert _shown(hass, sensor) == ("Rechargeable", "3")
+    assert _sources(hass, sensor) == (None, None)
+    found = (await _batteries(hass))[sensor.id]
+    assert (found["type"], found["quantity"], found["source"]) == (
+        "Rechargeable",
+        3,
+        None,
+    )
     await coordinator.async_save_now()
     assert hass_storage[BATTERIES_KEY]["data"]["devices"][sensor.id] == {
         "type": "Rechargeable",
+        "quantity": 3,
         "replaced": [],
     }
 
-    # Empty takes it back.
-    await _enter(hass, sensor, "")
-    assert _state(hass, sensor, TYPE).state == ""
+    # Whole numbers from 1 to 100 only.
+    for value in (0, 101, 2.5):
+        with pytest.raises((ServiceValidationError, vol.Invalid)):
+            await _count(hass, sensor, value)
+    assert _shown(hass, sensor) == ("Rechargeable", "3")
+
+    # `not_entered` takes back both.
+    await _enter(hass, sensor, "not_entered")
+    assert _shown(hass, sensor) == ("unknown", "unknown")
     await coordinator.async_save_now()
     assert hass_storage[BATTERIES_KEY]["data"]["devices"] == {}
 
@@ -213,32 +262,38 @@ async def test_where_a_type_that_was_not_entered_comes_from(
     dev_reg.async_update_device(other.id, manufacturer="Acme", model="Plug")
     await _setup(hass, config_entry)
 
-    state = _state(hass, lock, TYPE)
-    assert (state.state, state.attributes["source"]) == ("CR123A", "sensor")
+    assert _shown(hass, lock) == ("CR123A", "unknown")
+    assert _sources(hass, lock) == ("sensor", None)
     # A Matter type sensor is no fault or value check.
     assert set(_checks(hass, lock)) == {"offline", "battery"}
 
     # Entered on one, the same model shows it too; another model does not.
-    await _enter(hass, first, "2x AAA")
-    state = _state(hass, second, TYPE)
-    assert (state.state, state.attributes["source"]) == ("2× AAA", "same_model")
-    assert _state(hass, other, TYPE).state == ""
+    await _enter(hass, first, "AAA")
+    await _count(hass, first, 2)
+    assert _shown(hass, second) == ("AAA", "2")
+    assert _sources(hass, second) == ("same_model", "same_model")
+    assert _shown(hass, other) == ("unknown", "unknown")
     found = await _batteries(hass)
     assert (found[second.id]["type"], found[second.id]["source"]) == (
         "AAA",
         "same_model",
     )
 
-    # What is entered comes first.
+    # What is entered comes first; a quantity alone goes with the model's type.
+    await _count(hass, second, 4)
+    assert _shown(hass, second) == ("AAA", "4")
+    assert _sources(hass, second) == ("same_model", None)
     await _enter(hass, lock, "CR2")
     await _enter(hass, second, "CR2450")
-    for device, shown in ((lock, "CR2"), (second, "CR2450")):
-        state = _state(hass, device, TYPE)
-        assert state.state == shown
-        assert "source" not in state.attributes
+    for device, shown in ((lock, ("CR2", "unknown")), (second, ("CR2450", "4"))):
+        assert _shown(hass, device) == shown
+        assert _sources(hass, device) == (None, None)
     # Taken back, the device's own and the model's show again.
-    await _enter(hass, lock, "")
-    assert _state(hass, lock, TYPE).state == "CR123A"
+    await _enter(hass, lock, "not_entered")
+    assert _shown(hass, lock) == ("CR123A", "unknown")
+    await _enter(hass, second, "not_entered")
+    assert _shown(hass, second) == ("AAA", "2")
+    assert _sources(hass, second) == ("same_model", "same_model")
 
 
 async def test_the_quantity_comes_from_the_device_too(
@@ -256,27 +311,28 @@ async def test_the_quantity_comes_from_the_device_too(
     hass.states.async_set(quantity, "2")
     await _setup(hass, config_entry)
 
-    state = _state(hass, lock, TYPE)
-    assert (state.state, state.attributes["source"]) == ("2× AAA", "sensor")
+    assert _shown(hass, lock) == ("AAA", "2")
+    assert _sources(hass, lock) == ("sensor", "sensor")
     assert set(_checks(hass, lock)) == {"offline", "battery"}
 
-    async def shown(value: str, type_: str = "AAA") -> str:
+    async def shown(value: str, type_: str = "AAA") -> tuple[str, str]:
         hass.states.async_set(kind, type_)
         hass.states.async_set(quantity, value)
         config_entry.runtime_data.coordinator.async_update_listeners()
         await hass.async_block_till_done()
-        return _state(hass, lock, TYPE).state
+        return _shown(hass, lock)
 
-    # A quantity of 1, or one that is missing or not a whole number: the
-    # type alone.
-    for value in ("1", "0", "-2", "2.5", "unavailable", "unknown", "two"):
-        assert await shown(value) == "AAA"
+    assert await shown("1") == ("AAA", "1")
+    # Missing or not a whole number: the type alone.
+    for value in ("0", "-2", "2.5", "unavailable", "unknown", "two"):
+        assert await shown(value) == ("AAA", "unknown")
     # A quantity in the type text wins.
-    assert await shown("4", "3x AAA") == "3× AAA"
-    assert await shown("3") == "3× AAA"
-    # Entered quantity and type win over the sensor.
+    assert await shown("4", "3x AAA") == ("AAA", "3")
+    assert await shown("3") == ("AAA", "3")
+    # A type chosen keeps the quantity shown; entered, both win over the sensor.
     await _enter(hass, lock, "CR2")
-    assert _state(hass, lock, TYPE).state == "CR2"
+    assert await shown("5") == ("CR2", "3")
+    assert _sources(hass, lock) == (None, None)
 
 
 async def test_every_change_is_kept_over_a_restart(
@@ -356,11 +412,13 @@ async def test_set_battery_and_get_batteries(
         "replaced": [earlier.isoformat(), T0.isoformat()],
     }
     assert found[binary.id]["level"] is None
-    assert _state(hass, sensor, TYPE).state == "2× AAA"
+    assert _shown(hass, sensor) == ("AAA", "2")
     assert _state(hass, sensor, REPLACED).state == T0.date().isoformat()
 
-    # Only the fields given; `replaced` replaces every change.
+    # Only the fields given; `replaced` replaces every change. Each shows at
+    # once.
     await _call(hass, "set_battery", device_id=sensor.id, quantity=3)
+    assert _shown(hass, sensor) == ("AAA", "3")
     await _call(hass, "set_battery", device_id=sensor.id, replaced=earlier.isoformat())
     found = (await _batteries(hass))[sensor.id]
     assert (found["type"], found["quantity"], found["note"]) == (
@@ -372,6 +430,14 @@ async def test_set_battery_and_get_batteries(
     await _call(hass, "set_battery", device_id=sensor.id, note="", quantity=None)
     found = (await _batteries(hass))[sensor.id]
     assert (found["quantity"], found["note"]) == (None, None)
+    # A type that is not in the list is an option of every device now.
+    await _call(hass, "set_battery", device_id=sensor.id, type="Mignon")
+    assert _state(hass, sensor, TYPE).state == "Mignon"
+    for device in (sensor, binary):
+        assert _state(hass, device, TYPE).attributes["options"][-2:] == [
+            "Mignon",
+            "not_entered",
+        ]
 
     for data, key in (
         ({"device_id": sensor.id}, "no_battery_field"),
@@ -403,9 +469,14 @@ async def test_only_administrators(
     await _setup(hass, config_entry)
     calls = (
         (
-            "text",
+            "select",
+            "select_option",
+            {"entity_id": _entity_id(hass, sensor, TYPE), "option": "AAA"},
+        ),
+        (
+            "number",
             "set_value",
-            {"entity_id": _entity_id(hass, sensor, TYPE), "value": "AAA"},
+            {"entity_id": _entity_id(hass, sensor, QUANTITY), "value": 2},
         ),
         (
             "date",
@@ -433,7 +504,7 @@ async def test_only_administrators(
             context=Context(user_id=hass_read_only_user.id),
         )
     found = (await _batteries(hass))[sensor.id]
-    assert (found["type"], found["replaced"]) == (None, [])
+    assert (found["type"], found["quantity"], found["replaced"]) == (None, None, [])
 
     for domain, service, data in calls:
         await hass.services.async_call(
@@ -444,7 +515,8 @@ async def test_only_administrators(
             context=Context(user_id=hass_admin_user.id),
         )
     found = (await _batteries(hass))[sensor.id]
-    assert found["type"] == "AAA"
+    # `set_battery` with `type: AAA` takes the quantity back, as before.
+    assert (found["type"], found["quantity"]) == ("AAA", None)
     assert len(found["replaced"]) == 2
 
 
@@ -650,6 +722,91 @@ async def test_a_running_problem_survives_every_way_battery_notes_leaves(
     await hass.config_entries.async_set_disabled_by(helper.entry_id, None)
     hass.states.async_set(noted, "7")
     await _settled("problem", 7.0)
+
+
+async def test_the_data_of_beta_2_need_no_migration(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A store and a registry as 0.1.0-beta.2 left them (#82)."""
+    freezer.move_to(T0)
+    sensor, remote, lamp = (_with_battery(hass) for _ in range(3))
+    stored = {
+        sensor.id: {"type": "AAA", "quantity": 2, "replaced": [T0.isoformat()]},
+        # Entered as free text then: not in the list.
+        remote.id: {"type": "Mignon", "replaced": []},
+    }
+    hass_storage[BATTERIES_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": BATTERIES_KEY,
+        "data": {"devices": stored},
+    }
+    registry = er.async_get(hass)
+    for device in (sensor, remote):
+        registry.async_get_or_create(
+            "text",
+            DOMAIN,
+            f"{device.id}_battery_type",
+            config_entry=config_entry,
+            device_id=device.id,
+            suggested_object_id=f"{device.id}_battery_type",
+        )
+    coordinator = await _setup(hass, config_entry)
+
+    # The text is gone from the registry; the select and number took over.
+    assert [
+        e for e in er.async_entries_for_config_entry(registry, config_entry.entry_id)
+        if e.domain == "text"
+    ] == []
+    assert _shown(hass, sensor) == ("AAA", "2")
+    assert _state(hass, sensor, REPLACED).state == T0.date().isoformat()
+    assert _shown(hass, remote) == ("Mignon", "unknown")
+    assert _sources(hass, remote) == (None, None)
+    for device in (sensor, remote, lamp):
+        assert _state(hass, device, TYPE).attributes["options"][-2:] == [
+            "Mignon",
+            "not_entered",
+        ]
+    # A quantity chosen keeps the type.
+    await _count(hass, remote, 4)
+    assert _shown(hass, remote) == ("Mignon", "4")
+
+    await coordinator.async_save_now()
+    assert hass_storage[BATTERIES_KEY]["data"]["devices"] == {
+        **stored,
+        remote.id: {"type": "Mignon", "quantity": 4, "replaced": []},
+    }
+
+
+async def test_types_named_by_a_sensor_are_options(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    lock = _loaded(hass, add_device(hass, "matter", (LIGHT, BATTERY, MATTER_TYPE)))
+    _, level, kind = _ids(hass, lock)
+    hass.states.async_set(level, "60")
+    hass.states.async_set(kind, "2x LR6")
+    sensor = _with_battery(hass)
+    await _setup(hass, config_entry)
+
+    assert _shown(hass, lock) == ("LR6", "2")
+    for device in (lock, sensor):
+        assert _state(hass, device, TYPE).attributes["options"][-2:] == [
+            "LR6",
+            "not_entered",
+        ]
+    # Chosen for another device, the type stays when the sensor changes.
+    await _enter(hass, sensor, "LR6")
+    hass.states.async_set(kind, "CR2")
+    config_entry.runtime_data.coordinator.async_update_listeners()
+    await hass.async_block_till_done()
+    assert _shown(hass, lock) == ("CR2", "unknown")
+    options = _state(hass, sensor, TYPE).attributes["options"]
+    assert options.count("CR2") == 1
+    assert options[-2:] == ["LR6", "not_entered"]
 
 
 async def test_diagnostics_count_but_name_nothing(

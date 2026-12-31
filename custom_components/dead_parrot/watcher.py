@@ -162,6 +162,9 @@ class DeviceWatcher:
         self.devices: dict[str, Device] = {}
         # Main ids of the devices with the check `battery` (#74).
         self.with_battery: frozenset[str] = frozenset()
+        # The battery type sensors of those devices, and the types stored (#82).
+        self._type_sensors: tuple[str, ...] = ()
+        self._stored_types: frozenset[str] = frozenset()
         # The watcher's checks of every checked device, by main registry id.
         self.results: dict[str, dict[str, CheckResult]] = {}
         # What each device hangs on: main ids of its bridges and access point.
@@ -248,6 +251,19 @@ class DeviceWatcher:
         self._models = batteries.same_model(
             {device_id: d.model for device_id, d in self.raw.items()}, self.batteries
         )
+        self._stored_types = frozenset(
+            b.type for b in self.batteries.devices.values() if b.type is not None
+        )
+
+    def battery_types(self) -> frozenset[str]:
+        """Every battery type stored or named by a sensor in this house (#82)."""
+        named = set()
+        for entity_id in self._type_sensors:
+            state = self.hass.states.get(entity_id)
+            if state is not None and _known(state.state):
+                if (kind := batteries.parse(state.state)[1]) is not None:
+                    named.add(kind)
+        return self._stored_types | named
 
     def battery_kind(self, device_id: str) -> batteries.Kind | None:
         """The battery type of a device: entered, named by the device, or
@@ -379,6 +395,14 @@ class DeviceWatcher:
             self._carry(self.devices, devices, now)
             self.devices = devices
             self.with_battery = frozenset(d.id for d in devices.values() if d.battery)
+            self._type_sensors = tuple(
+                sorted(
+                    raw.battery_type
+                    for device_id in self.with_battery
+                    if (raw := self.raw.get(device_id)) is not None
+                    and raw.battery_type is not None
+                )
+            )
             self._main_of = {m: d.id for d in devices.values() for m in d.members}
             self._by_entity = {
                 e: d.id for d in devices.values() if d.checked for e in d.watched

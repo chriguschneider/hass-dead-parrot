@@ -228,3 +228,26 @@ def test_entered_before_the_device_before_the_same_model() -> None:
     assert batteries.kind_of(Battery(), None, ("Acme", "Plug"), models) is None
     # Entered notes alone do not make a type.
     assert batteries.kind_of(Battery(note="x"), None, None, models) is None
+
+
+def test_an_entered_quantity_goes_with_the_type_found() -> None:
+    """The quantity is a control of its own on the device page (#82)."""
+    models = {MODEL: Kind("AAA", 2, SAME_MODEL)}
+    assert batteries.kind_of(Battery(quantity=3), None, MODEL, models) == Kind(
+        "AAA", 3, SAME_MODEL
+    )
+    assert batteries.kind_of(Battery(quantity=3), "2x CR2", MODEL, models) == Kind(
+        "CR2", 3, SENSOR
+    )
+    assert batteries.kind_of(Battery(quantity=3), None, None, models) is None
+
+
+def test_the_options_are_the_usual_types_then_those_of_the_house() -> None:
+    usual = [*batteries.USUAL, batteries.RECHARGEABLE]
+    assert batteries.options([]) == usual
+    assert batteries.options(["mignon", "AAA", "LR6", "Mignon", "Rechargeable"]) == [
+        *usual,
+        "LR6",
+        "Mignon",
+        "mignon",
+    ]

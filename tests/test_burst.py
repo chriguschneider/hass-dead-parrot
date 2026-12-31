@@ -157,7 +157,7 @@ BATTERY_DEVICES = 100
 # Looks at the whole house while 450 devices are set up, measured without the
 # platforms of the device page; they add none.
 SETUP_LOOKS = 1
-DEVICE_PAGE_PLATFORMS = ("button", "date", "select", "switch", "text")
+DEVICE_PAGE_PLATFORMS = ("button", "date", "number", "select", "switch")
 BATTERY = ("sensor", None, "battery")
 
 
@@ -211,10 +211,11 @@ async def test_the_device_page_adds_no_work_to_a_burst(
     await _setup(hass, config_entry)
     assert len(calls) == SETUP_LOOKS
     devices = DEVICE_PAGE_DEVICES + 1
-    # Each written once; the buttons with the one to accept all.
-    assert writes["select"] == (devices if device_page else 0)
+    # Each written once; the buttons with the one to accept all, the selects
+    # with the battery type.
+    assert writes["select"] == (devices + BATTERY_DEVICES if device_page else 0)
     assert writes["switch"] == (devices if device_page else 0)
-    for domain in ("text", "date"):
+    for domain in ("number", "date"):
         assert writes[domain] == (BATTERY_DEVICES if device_page else 0)
     assert writes["button"] == (BATTERY_DEVICES + 1 if device_page else 0)
     await _at(hass, freezer, timedelta(minutes=1))
