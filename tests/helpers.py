@@ -31,6 +31,7 @@ def add_signal_sensor(
     state_class: str | None = "measurement",
     disabled_by: er.RegistryEntryDisabler | None = None,
     device_name: str | None = None,
+    translation_key: str | None = None,
 ) -> er.RegistryEntry:
     """A device with one sensor, registered the way an integration does."""
     n = next(_counter)
@@ -57,6 +58,7 @@ def add_signal_sensor(
         unit_of_measurement=unit,
         capabilities=None if state_class is None else {"state_class": state_class},
         disabled_by=disabled_by,
+        translation_key=translation_key,
     )
 
 

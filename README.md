@@ -167,10 +167,10 @@ current level.
 
 ## Limits
 
-- It compares the signal only of Wi-Fi and Bluetooth devices that have a
-  signal sensor in Home Assistant. Incidents, events and the card come only
-  from them. Zigbee, Z-Wave and Thread devices are checked for being offline,
-  not for their signal.
+- It compares the signal only of Wi-Fi, Bluetooth and Z-Wave devices that have
+  a signal sensor in Home Assistant. Incidents, events and the card come only
+  from them. Zigbee and Thread devices are checked for being offline, not for
+  their signal.
 - A device needs 7 days of history before its signal is judged. Bluetooth
   devices and newly enabled signal sensors always learn for 7 days first.
 - Offline is judged from `unavailable` entities. Integrations that keep the

@@ -95,7 +95,7 @@ reloads the integration; open incidents stay.
 
 | Option | Meaning | Default |
 |---|---|---|
-| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth. At least one. A device on a radio that is switched off keeps its Health, `offline`, `battery` and messages; only its signal is not compared. What is stored is `radios_off`, the radios switched off, so a radio added in a later version is on. | both |
+| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth, Z-Wave. At least one. A device on a radio that is switched off keeps its Health, `offline`, `battery` and messages; only its signal is not compared. What is stored is `radios_off`, the radios switched off, so a radio added in a later version is on. | all |
 | `excluded_devices` | Devices to leave out, from every check. Any registry entry of a device leaves out the whole device. | none |
 | `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone in an incident (1 to 1440). Its health waits for the waiting time of its kind, unless the incident is shared. | 5 |
 | `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |

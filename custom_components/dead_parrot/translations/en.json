@@ -57,7 +57,8 @@
     "radios": {
       "options": {
         "wifi": "Wi-Fi",
-        "bluetooth": "Bluetooth"
+        "bluetooth": "Bluetooth",
+        "zwave": "Z-Wave"
       }
     },
     "language": {
