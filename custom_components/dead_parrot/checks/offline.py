@@ -17,6 +17,7 @@ WAITING = "waiting"
 
 UNAVAILABLE = "unavailable"
 UNKNOWN = "unknown"
+CONNECTION_LOST = "off"
 
 # States of the UniFi `device_state` sensor that mean the equipment is away;
 # it stays available itself (ADR-0008 section 4, #44).
@@ -49,9 +50,17 @@ def check(
     return CheckResult(Answer.OK)
 
 
-def entities_offline(states: Iterable[str | None]) -> bool | None:
-    """True when every entity is `unavailable`; None when none has a state."""
-    known = [s for s in states if s is not None]
+def entities_offline(
+    states: Iterable[str | None], connections: Iterable[str | None] = ()
+) -> bool | None:
+    """True when every entity is `unavailable`; None when none has a state.
+
+    `connections` are the states of connection sensors that stay available
+    while the device is gone (docs/upstream.md, "Connection sensors"): `off`
+    counts like `unavailable` (ADR-0008, amendment 2026-12-31, section 1).
+    """
+    lost = (UNAVAILABLE if s == CONNECTION_LOST else s for s in connections)
+    known = [s for s in (*states, *lost) if s is not None]
     if not known:
         return None
     return all(s == UNAVAILABLE for s in known)

@@ -85,6 +85,17 @@ Netzwerkgerät von UniFi ist offline, wenn sein Zustandssensor
 ist dieser Sensor `unavailable`, fehlt der Controller, und die Antwort ist
 unbekannt.
 
+Manche Integrationen, darunter der Statussensor von ESPHome und der
+Verbindungssensor von Home Connect, lassen einen Binärsensor der Klasse
+`connectivity` verfügbar, während alles andere des Geräts weg ist. Für
+`offline` zählt ein solcher Sensor, der `off` ist, wie `unavailable`: Der
+Ausfall beginnt, wenn die letzte Entität wegging, und endet, wenn der Sensor
+wieder `on` ist oder eine andere Entität zurück ist. Das gilt nur, wenn das
+Gerät noch eine andere Entität hat, die zählt, und kein anderes überwachtes
+Gerät an ihm hängt (`via_device`): Eine Bridge ist noch da, wenn sie ihre
+eigene Verbindung verliert. Ein Gerät, dessen einzige Entität dieser Sensor
+ist, wird wie bisher beurteilt.
+
 Wie lange ein Gerät offline sein darf und wie dringend es dann ist, hängt von
 seiner Art ab. Es gilt die erste passende Zeile:
 
