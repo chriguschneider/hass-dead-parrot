@@ -327,6 +327,10 @@ class DeviceWatcher:
             for key in kept.keys() - found.keys():
                 del kept[key]
 
+    def own_entities(self, key: str) -> tuple[str | None, ...]:
+        """The entity ids of an own check's sensors; None for a deleted one."""
+        return self._own.get(key, ("", ()))[1]
+
     def _has_state(self, entity_id: str) -> bool:
         return self.hass.states.get(entity_id) is not None
 

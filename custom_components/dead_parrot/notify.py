@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT as UNIT
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
@@ -231,10 +232,32 @@ class Notifier:
 
     def _names(self, message: Message) -> texts.Names:
         dev_reg = dr.async_get(self.hass)
+        ent_reg = er.async_get(self.hass)
         area_reg = ar.async_get(self.hass)
+        own = self._coordinator.devices.settings.own
         problems = [*message.problems, *(e.problem for e in message.ended)]
         devices: dict[str, tuple[str, str]] = {}
         for device_id in {p.device_id for p in problems}:
+            if device_id in own:
+                # An own check without a device: named by its sensor (#54).
+                entity_id = next(
+                    iter(self._coordinator.devices.own_entities(device_id)), None
+                )
+                entity = None if entity_id is None else ent_reg.async_get(entity_id)
+                state = None if entity_id is None else self.hass.states.get(entity_id)
+                area = (
+                    None
+                    if entity is None or entity.area_id is None
+                    else area_reg.async_get_area(entity.area_id)
+                )
+                devices[device_id] = (
+                    texts.display_name(
+                        own[device_id].name if state is None else state.name,
+                        None if area is None else area.name,
+                    ),
+                    "",
+                )
+                continue
             device = dev_reg.async_get(device_id)
             if device is None:
                 continue
@@ -252,13 +275,18 @@ class Notifier:
                 "" if entry is None else entry.domain,
             )
         entities = {}
+        units = {}
         for problem in problems:
             if problem.entity is not None:
                 state = self.hass.states.get(problem.entity)
                 entities[problem.entity] = (
                     problem.entity if state is None else state.name
                 )
-        return texts.Names(devices, entities)
+                unit = None if state is None else state.attributes.get(UNIT)
+                if isinstance(unit, str):
+                    units[problem.entity] = unit
+        checks = {p.check: own[p.check].name for p in problems if p.check in own}
+        return texts.Names(devices, entities, units, checks)
 
     @callback
     def _async_send_message(self, message: Message, now: datetime) -> None:
@@ -268,6 +296,10 @@ class Notifier:
             e.problem.device_id for e in message.ended
         }
         device_id = next(iter(device_ids)) if len(device_ids) == 1 else None
+        # An own check without a device has no device page to open (#54).
+        dev_reg = dr.async_get(self.hass)
+        if device_id is not None and dev_reg.async_get(device_id) is None:
+            device_id = None
         tag = SUMMARY_TAG if message.kind == SUMMARY else message.tag
         data = companion_data(
             message.kind, tag=tag, urgent=message.urgent, device_id=device_id

@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, SIGNAL
+from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, OWN, SIGNAL, VALUE
 from .checks.battery import LOW
 from .checks.offline import GONE
 from .checks.signal import WEAK, WEAKER
@@ -61,11 +61,15 @@ class Names:
     """What the texts need to know beyond the problems.
 
     `devices` maps a device registry id to its display name and integration,
-    `entities` an entity id to the name of the sensor.
+    `entities` an entity id to the name of the sensor, `units` to its unit.
+    `checks` maps the key of an own check to its name (#54); an own check
+    without a device is in `devices` under its key.
     """
 
     devices: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     entities: Mapping[str, str] = field(default_factory=dict)
+    units: Mapping[str, str] = field(default_factory=dict)
+    checks: Mapping[str, str] = field(default_factory=dict)
 
     def device(self, device_id: str) -> str:
         return self.devices.get(device_id, (device_id, ""))[0]
@@ -154,6 +158,63 @@ LABELS: Mapping[tuple[str, str], tuple[str, str]] = {
 }
 _UNKNOWN = ("Problem", "problem")
 
+# The checks of the value table in `defaults.py` (#54): what is wrong, and the
+# same with its value and unit in `{v}`, as (German, English). The backup is
+# said with the time since it was made.
+BACKUP = "backup"
+VALUES: Mapping[str, tuple[tuple[str, str], tuple[str, str] | None]] = {
+    "disk": (
+        ("Speicherplatz knapp", "disk space low"),
+        ("Speicherplatz zu {v} belegt", "disk {v} full"),
+    ),
+    "memory": (
+        ("Arbeitsspeicher knapp", "memory low"),
+        ("Arbeitsspeicher zu {v} belegt", "memory {v} in use"),
+    ),
+    "temperature": (
+        ("Prozessor zu heiss", "processor too hot"),
+        ("Prozessor bei {v}", "processor at {v}"),
+    ),
+    "memory_pressure": (
+        ("Speicher unter Druck", "memory under pressure"),
+        ("Speicherdruck {v}", "memory pressure {v}"),
+    ),
+    "io_pressure": (
+        ("Datenträger unter Druck", "disk I/O under pressure"),
+        ("E/A-Druck {v}", "I/O pressure {v}"),
+    ),
+    "cpu_pressure": (
+        ("Prozessor unter Druck", "processor under pressure"),
+        ("Prozessordruck {v}", "CPU pressure {v}"),
+    ),
+    "chip_temperature": (
+        ("Zigbee-Chip zu heiss", "Zigbee chip too hot"),
+        ("Zigbee-Chip bei {v}", "Zigbee chip at {v}"),
+    ),
+    BACKUP: (("kein aktuelles Backup", "no recent backup"), None),
+    "main_brush_left": (
+        ("Hauptbürste ersetzen", "replace the main brush"),
+        ("Hauptbürste ersetzen: noch {v}", "replace the main brush: {v} left"),
+    ),
+    "side_brush_left": (
+        ("Seitenbürste ersetzen", "replace the side brush"),
+        ("Seitenbürste ersetzen: noch {v}", "replace the side brush: {v} left"),
+    ),
+    "filter_left": (
+        ("Filter ersetzen", "replace the filter"),
+        ("Filter ersetzen: noch {v}", "replace the filter: {v} left"),
+    ),
+    "sensor_dirty_left": (
+        ("Sensoren reinigen", "clean the sensors"),
+        ("Sensoren reinigen: noch {v}", "clean the sensors: {v} left"),
+    ),
+    "wheel_dirty_left": (
+        ("Rad reinigen", "clean the wheel"),
+        ("Rad reinigen: noch {v}", "clean the wheel: {v} left"),
+    ),
+    "detergent": (("Reinigungsmittel fast leer", "detergent low"), None),
+}
+
 
 def fault_key(check: str) -> str | None:
     """The key of a `fault:<key>` check, without a registry id or channel."""
@@ -163,12 +224,31 @@ def fault_key(check: str) -> str | None:
     return rest.split(":")[0].removesuffix(_CHANNEL_SUFFIX)
 
 
+def value_key(check: str) -> str | None:
+    """The key of a `value:<key>` check, without a registry id."""
+    kind, _, rest = check.partition(":")
+    if kind != VALUE or not rest:
+        return None
+    return rest.split(":")[0]
+
+
+def _is_own(check: str) -> bool:
+    return check.startswith(f"{OWN}:")
+
+
 def _pick(pair: tuple[str, str], lang: str) -> str:
     return pair[0] if lang == DE else pair[1]
 
 
 def label(problem: Problem, lang: str, names: Names) -> str:
     """What the problem is, without a time: "Batterie schwach"."""
+    if _is_own(problem.check):
+        # An own check is named by its name (#54).
+        return names.checks.get(problem.check, problem.check)
+    if (key := value_key(problem.check)) is not None:
+        if key in VALUES:
+            return _pick(VALUES[key][0], lang)
+        return names.entities.get(problem.entity or "", key)
     if (key := fault_key(problem.check)) is not None:
         if key in FAULTS:
             return _pick(FAULTS[key], lang)
@@ -185,9 +265,36 @@ def _number(value: float) -> str:
     return str(int(value)) if float(value).is_integer() else f"{value:.1f}"
 
 
+def _with_unit(value: float, unit: str | None) -> str:
+    return f"{_number(value)} {unit}" if unit else _number(value)
+
+
+def _value_phrase(
+    problem: Problem, lang: str, now: datetime, names: Names
+) -> str | None:
+    """A value check with its value: "Speicherplatz zu 91 % belegt"."""
+    if _is_own(problem.check):
+        if problem.value is None:
+            return None
+        return f"{label(problem, lang, names)}: {_number(problem.value)}"
+    key = value_key(problem.check)
+    if key is None:
+        return None
+    if key == BACKUP and problem.since is not None:
+        d = duration(now - problem.since, lang, since=True)
+        return f"letztes Backup vor {d}" if lang == DE else f"last backup {d} ago"
+    texts = VALUES.get(key, (None, None))[1]
+    if texts is None or problem.value is None:
+        return None
+    unit = names.units.get(problem.entity or "")
+    return _pick(texts, lang).format(v=_with_unit(problem.value, unit))
+
+
 def phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
     """What, and since when: "seit 15 Minuten nicht erreichbar"."""
     de = lang == DE
+    if (text := _value_phrase(problem, lang, now, names)) is not None:
+        return text
     what = (problem.check, problem.reason)
     if what == (DROPOUTS, DROPOUTS) and problem.value is not None:
         n = _number(problem.value)
@@ -322,7 +429,7 @@ def _over(message: Message, lang: str, names: Names) -> tuple[str, str]:
 
 
 def _group_key(problem: Problem, names: Names) -> tuple[str, str | None, str]:
-    check = fault_key(problem.check) or problem.check
+    check = fault_key(problem.check) or value_key(problem.check) or problem.check
     return (check, problem.reason, names.integration(problem.device_id))
 
 

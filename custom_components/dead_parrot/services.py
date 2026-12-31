@@ -1,6 +1,6 @@
 """Actions `accept`, `confirm` and `get_devices`, and for administrators
-`set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50) and
-`test_message` (#52)."""
+`set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
+`test_message` (#52), `set_own_check` and `remove_own_check` (#54)."""
 
 from __future__ import annotations
 
@@ -25,11 +25,22 @@ from homeassistant.util import dt as dt_util
 
 from . import settings
 from .baseline import BETTER
-from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, SIGNAL, battery, dropouts
+from .checks import (
+    BATTERY,
+    DROPOUTS,
+    FAULT,
+    OFFLINE,
+    SIGNAL,
+    VALUE,
+    battery,
+    dropouts,
+)
+from .checks.value import NUMBERS
+from .checks.value import Rule as ValueRule
 from .const import DOMAIN
 from .coordinator import IntegrationCoordinator, IntegrationData
-from .defaults import OTHER
-from .devices import Device, FaultSensor
+from .defaults import OTHER, VALUE_RULES
+from .devices import Device, FaultSensor, ValueSensor
 from .entity import device_attributes
 from .settings import (
     AFTER,
@@ -57,11 +68,17 @@ SERVICE_MUTE = "mute"
 SERVICE_UNMUTE = "unmute"
 SERVICE_GET_SETTINGS = "get_settings"
 SERVICE_TEST_MESSAGE = "test_message"
+SERVICE_SET_OWN_CHECK = "set_own_check"
+SERVICE_REMOVE_OWN_CHECK = "remove_own_check"
 ATTR_INCIDENT_ID = "incident_id"
 ATTR_DEVICE_ID = "device_id"
 ATTR_ENTITY_ID = "entity_id"
 ATTR_CHECK = "check"
 ATTR_UNTIL = "until"
+ATTR_NAME = "name"
+ATTR_CONDITION = "condition"
+ATTR_STEPS = "steps"
+ATTR_VALUE = "value"
 
 _TARGET = {
     vol.Required(ATTR_CHECK): cv.string,
@@ -69,47 +86,86 @@ _TARGET = {
     vol.Exclusive(ATTR_ENTITY_ID, "target"): cv.entity_id,
 }
 
-SET_CHECK_SCHEMA = vol.Schema(
-    {
-        **_TARGET,
-        vol.Optional(LEVEL): vol.In([*LEVELS, OFF]),
-        vol.Optional(AFTER): vol.All(
-            vol.Coerce(int),
-            vol.Range(min=0, max=int(MAX_AFTER.total_seconds() // 60)),
-        ),
-        vol.Optional(LIMITS): vol.All(
-            {
-                vol.In(LEVELS): vol.All(
-                    vol.Coerce(float), vol.Range(min=0, max=100, min_included=False)
-                )
-            },
-            vol.Length(min=1),
-        ),
-        vol.Optional(COUNT): vol.All(
-            vol.Coerce(int),
-            vol.Range(min=settings.COUNT_RANGE[0], max=settings.COUNT_RANGE[1]),
-        ),
-        vol.Optional(URGENT): cv.boolean,
-    }
+
+def _limits_in_range(data: dict[str, Any]) -> dict[str, Any]:
+    """Battery limits are percentages; those of a value check are in the
+    unit of its sensor and checked with the check (#54)."""
+    limits = data.get(LIMITS)
+    if (
+        limits is not None
+        and not str(data.get(ATTR_CHECK, "")).startswith(f"{VALUE}:")
+        and any(not 0 < percent <= 100 for percent in limits.values())
+    ):
+        raise vol.Invalid("limits must be above 0 and up to 100", path=[LIMITS])
+    return data
+
+
+SET_CHECK_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            **_TARGET,
+            vol.Optional(LEVEL): vol.In([*LEVELS, OFF]),
+            vol.Optional(AFTER): vol.All(
+                vol.Coerce(int),
+                vol.Range(min=0, max=int(MAX_AFTER.total_seconds() // 60)),
+            ),
+            vol.Optional(LIMITS): vol.All(
+                {vol.In(LEVELS): vol.Coerce(float)}, vol.Length(min=1)
+            ),
+            vol.Optional(COUNT): vol.All(
+                vol.Coerce(int),
+                vol.Range(min=settings.COUNT_RANGE[0], max=settings.COUNT_RANGE[1]),
+            ),
+            vol.Optional(URGENT): cv.boolean,
+        }
+    ),
+    _limits_in_range,
 )
 
 RESET_CHECK_SCHEMA = vol.Schema(_TARGET)
 
-MUTE_SCHEMA = vol.Schema(
+# An own check without a device is muted by its check alone (#54).
+MUTE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional(ATTR_DEVICE_ID): cv.string,
+            vol.Optional(ATTR_CHECK): cv.string,
+            # A date alone is read as midnight of that day.
+            vol.Required(ATTR_UNTIL): vol.Any(cv.datetime, cv.date),
+        }
+    ),
+    cv.has_at_least_one_key(ATTR_DEVICE_ID, ATTR_CHECK),
+)
+
+UNMUTE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional(ATTR_DEVICE_ID): cv.string,
+            vol.Optional(ATTR_CHECK): cv.string,
+        }
+    ),
+    cv.has_at_least_one_key(ATTR_DEVICE_ID, ATTR_CHECK),
+)
+
+# Loose on purpose: every wrong combination of condition, value and steps is
+# refused by `settings.own_check` with an error that says what is wrong.
+SET_OWN_CHECK_SCHEMA = vol.Schema(
     {
-        vol.Required(ATTR_DEVICE_ID): cv.string,
+        vol.Required(ATTR_NAME): cv.string,
+        vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+        vol.Required(ATTR_CONDITION): cv.string,
+        vol.Optional(ATTR_STEPS): vol.All(cv.ensure_list, [dict]),
+        vol.Optional(ATTR_VALUE): vol.Any(
+            None, vol.Coerce(float), cv.string, [cv.string]
+        ),
+        vol.Optional(LEVEL): cv.string,
+        vol.Optional(AFTER): vol.Coerce(int),
+        vol.Optional(URGENT): cv.boolean,
         vol.Optional(ATTR_CHECK): cv.string,
-        # A date alone is read as midnight of that day.
-        vol.Required(ATTR_UNTIL): vol.Any(cv.datetime, cv.date),
     }
 )
 
-UNMUTE_SCHEMA = vol.Schema(
-    {
-        vol.Required(ATTR_DEVICE_ID): cv.string,
-        vol.Optional(ATTR_CHECK): cv.string,
-    }
-)
+REMOVE_OWN_CHECK_SCHEMA = vol.Schema({vol.Required(ATTR_CHECK): cv.string})
 
 ACCEPT_SCHEMA = vol.All(
     vol.Schema(
@@ -166,6 +222,21 @@ def async_setup_services(hass: HomeAssistant) -> None:
         _async_test_message,
         TEST_MESSAGE_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SET_OWN_CHECK,
+        _async_set_own_check,
+        SET_OWN_CHECK_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_REMOVE_OWN_CHECK,
+        _async_remove_own_check,
+        REMOVE_OWN_CHECK_SCHEMA,
     )
 
 
@@ -271,9 +342,9 @@ def _refused(err: Invalid) -> ServiceValidationError:
 
 def _sensor(
     coordinator: IntegrationCoordinator, registry_id: str
-) -> tuple[Device, FaultSensor] | None:
+) -> tuple[Device, FaultSensor | ValueSensor] | None:
     for device in coordinator.devices.raw.values():
-        for sensor in device.faults:
+        for sensor in (*device.faults, *device.values):
             if sensor.registry_id == registry_id:
                 return device, sensor
     return None
@@ -289,7 +360,7 @@ def _target(
     kind = settings.kind(check)
     raw = coordinator.devices.raw
     if (entity_id := data.get(ATTR_ENTITY_ID)) is not None:
-        if kind != FAULT:
+        if kind not in settings.PER_SENSOR:
             raise Invalid("sensor_only_for_fault", check=check)
         entity = er.async_get(hass).async_get(entity_id)
         found = None if entity is None else _sensor(coordinator, entity.id)
@@ -304,8 +375,10 @@ def _target(
             )
         return Key(check, SENSOR, entity.id)
     if (device_id := data.get(ATTR_DEVICE_ID)) is None:
-        if kind == FAULT and not any(
-            sensor.key == check for d in raw.values() for sensor in d.faults
+        if kind in settings.PER_SENSOR and not any(
+            sensor.key == check
+            for d in raw.values()
+            for sensor in (*d.faults, *d.values)
         ):
             raise Invalid("unknown_check", check=check)
         return Key(check, ALL)
@@ -319,6 +392,7 @@ def _target(
         DROPOUTS: device is not None and device.network_state is not None,
         BATTERY: device is not None and bool(device.battery),
         FAULT: device is not None and any(s.key == check for s in device.faults),
+        VALUE: device is not None and any(s.key == check for s in device.values),
     }
     if not has[kind]:
         raise Invalid("check_not_on_device", device_id=device_id, check=check)
@@ -335,7 +409,11 @@ def _needs_level(
     raw = coordinator.devices.raw
     if key.scope == SENSOR:
         found = _sensor(coordinator, key.id)
-        if found is None or found[1].fault.level is not None:
+        if (
+            found is None
+            or not isinstance(found[1], FaultSensor)
+            or found[1].fault.level is not None
+        ):
             return
         level = changed.resolve(key.check, found[0].id, key.id).level
     elif key.check == OFFLINE:
@@ -400,8 +478,17 @@ async def _async_reset_check(call: ServiceCall) -> None:
 def _muted_device(
     coordinator: IntegrationCoordinator, data: Mapping[str, Any]
 ) -> tuple[str, str | None]:
-    """The main id and the check of a mute; the check one the device has."""
-    device_id = data[ATTR_DEVICE_ID]
+    """The main id and the check of a mute; the check one the device has.
+
+    An own check without a device is a device of its own: its check alone
+    (#54).
+    """
+    device_id = data.get(ATTR_DEVICE_ID)
+    if device_id is None:
+        check = data[ATTR_CHECK]
+        if check not in coordinator.health.get(check, {}):
+            raise Invalid("check_needs_device", check=check)
+        return check, None
     main = coordinator.devices.main_of(device_id)
     if main not in coordinator.health:
         raise Invalid("unknown_device", device_id=device_id)
@@ -435,18 +522,82 @@ async def _async_mute(call: ServiceCall) -> None:
 
 async def _async_unmute(call: ServiceCall) -> None:
     coordinator = _coordinator(call.hass)
-    main = coordinator.devices.main_of(call.data[ATTR_DEVICE_ID])
-    if coordinator.devices.settings.unmute(main, call.data.get(ATTR_CHECK)):
+    if (device_id := call.data.get(ATTR_DEVICE_ID)) is None:
+        main, check = call.data[ATTR_CHECK], None
+    else:
+        main = coordinator.devices.main_of(device_id)
+        check = call.data.get(ATTR_CHECK)
+    if coordinator.devices.settings.unmute(main, check):
         coordinator.async_settings_changed()
+
+
+def _own_steps(data: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The steps given, or the one step of `value`, `level` and `after`."""
+    single = {k: data[k] for k in (ATTR_VALUE, LEVEL, AFTER) if k in data}
+    if ATTR_STEPS in data:
+        if single:
+            raise Invalid("steps_and_single")
+        return list(data[ATTR_STEPS])
+    return [single] if single else []
+
+
+async def _async_set_own_check(call: ServiceCall) -> ServiceResponse:
+    hass = call.hass
+    coordinator = _coordinator(hass)
+    data = call.data
+    found = coordinator.devices.settings
+    ent_reg = er.async_get(hass)
+    try:
+        key = data.get(ATTR_CHECK)
+        if key is not None and key not in found.own:
+            raise Invalid("unknown_own_check", check=key)
+        sensors = []
+        for entity_id in data[ATTR_ENTITY_ID]:
+            entity = ent_reg.async_get(entity_id)
+            if entity is not None:
+                sensors.append(entity.id)
+            elif hass.states.get(entity_id) is not None:
+                # Without a registry entry it cannot be renamed: kept by its
+                # entity id.
+                sensors.append(entity_id)
+            else:
+                raise Invalid("unknown_entity", entity_id=entity_id)
+        check = settings.own_check(
+            data[ATTR_NAME],
+            sensors,
+            data[ATTR_CONDITION],
+            _own_steps(data),
+            data.get(URGENT, False),
+        )
+    except Invalid as err:
+        raise _refused(err) from err
+    if key is None:
+        key = settings.own_key(found.own)
+    found.own[key] = check
+    coordinator.async_settings_changed()
+    return {"check": key}
+
+
+async def _async_remove_own_check(call: ServiceCall) -> None:
+    coordinator = _coordinator(call.hass)
+    key = call.data[ATTR_CHECK]
+    if not coordinator.devices.settings.remove_own(key):
+        raise _refused(Invalid("unknown_own_check", check=key))
+    coordinator.async_settings_changed()
 
 
 def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:
     """The built-in default a setting replaces, in the fields of a setting."""
     if key.scope == SENSOR and key.id is not None:
         found = _sensor(coordinator, key.id)
-        return {} if found is None else _fault_default(found[1])
+        return {} if found is None else _sensor_default(found[1])
     device = None if key.id is None else coordinator.devices.raw.get(key.id)
     kind = settings.kind(key.check)
+    if kind == VALUE:
+        rule = next(
+            (r for k, r in VALUE_RULES.values() if f"{VALUE}:{k}" == key.check), None
+        )
+        return {} if rule is None else _value_default(rule)
     if kind == OFFLINE:
         default = OTHER if device is None else device.default
         if default is None:
@@ -464,6 +615,23 @@ def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:
         if sensors:
             return _fault_default(sensors[0])
     return {}
+
+
+def _sensor_default(sensor: FaultSensor | ValueSensor) -> dict[str, Any]:
+    if isinstance(sensor, ValueSensor):
+        return _value_default(sensor.rule)
+    return _fault_default(sensor)
+
+
+def _value_default(rule: ValueRule) -> dict[str, Any]:
+    """A built-in value check in the fields of `set_check`, with its steps."""
+    data: dict[str, Any] = {
+        ATTR_CONDITION: rule.condition,
+        ATTR_STEPS: settings.own_to_json(settings.OwnCheck("", (), rule))[ATTR_STEPS],
+    }
+    if rule.condition in NUMBERS:
+        data[LIMITS] = {step.level.value: step.value for step in rule.steps}
+    return data
 
 
 def _fault_default(sensor: FaultSensor) -> dict[str, Any]:
@@ -521,4 +689,26 @@ async def _async_get_settings(call: ServiceCall) -> ServiceResponse:
     }
     # A fault sensor without a default that gets a level waits this long.
     defaults[FAULT] = {AFTER: int(settings.FAULT_AFTER.total_seconds() // 60)}
-    return {"checks": checks, "mutes": mutes, "defaults": defaults}
+    own = []
+    for key, check in sorted(found.own.items(), key=lambda o: (o[1].name, o[0])):
+        item = {"check": key} | settings.own_to_json(check)
+        refs = item.pop("sensors")
+        # Entity ids as they are now; None for a sensor that was deleted.
+        item[ATTR_ENTITY_ID] = [_entity_id(entities, ref) for ref in refs]
+        first = entities.get_entry(refs[0])
+        device_id = None if first is None else first.device_id
+        item |= {"device_id": device_id, "device_name": device_name(device_id)}
+        own.append(item)
+    response: dict[str, Any] = {"checks": checks, "mutes": mutes}
+    # Listed when there is one, so that an answer without stays as it was.
+    if own:
+        response["own"] = own
+    return response | {"defaults": defaults}
+
+
+def _entity_id(entities: er.EntityRegistryItems, ref: str) -> str | None:
+    """The entity id of a sensor of an own check; None once deleted."""
+    if "." in ref:
+        return ref
+    entity = entities.get_entry(ref)
+    return None if entity is None else entity.entity_id
