@@ -14,6 +14,10 @@ from ..levels import Answer, CheckResult
 from . import FAULT
 from .offline import UNAVAILABLE, UNKNOWN, WAITING
 
+# The reason of a connection sensor's problem, so that its message says that
+# the connection is lost (#98).
+LOST = "connection_lost"
+
 
 def name(key: str) -> str:
     """The name of the result of a fault sensor with this key."""
@@ -46,7 +50,8 @@ def check(
     if not fault.is_problem(state):
         return CheckResult(Answer.OK, entity=entity)
     if since is None or now - since >= fault.after:
+        reason = LOST if fault.connection else FAULT
         return CheckResult(
-            Answer.PROBLEM, fault.level, FAULT, since=since, entity=entity
+            Answer.PROBLEM, fault.level, reason, since=since, entity=entity
         )
     return CheckResult(Answer.OK, reason=WAITING, since=since, entity=entity)

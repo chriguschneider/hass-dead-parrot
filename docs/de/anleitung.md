@@ -199,6 +199,8 @@ Helfern. Es gilt die erste passende Zeile:
 | `huawei_solar` | Sensoren `alarm`, `alarms`, alles ausser `None` | `daily` | 5 Minuten |
 | jede | Klasse `moisture` | kein Standard: ein Leck oder einfach Regen | |
 | jede andere | Klasse `problem`, `safety` | kein Standard | |
+| `aiper`; jede mit dem Schlüssel `cloud`, `internet` oder `vpn` | Klasse `connectivity` | nicht überwacht | |
+| jede andere | Klasse `connectivity`, `off` ist das Problem ([Verbindung verloren](#verbindung-verloren)) | `daily`, `critical` bei einer Bridge | 15 Minuten |
 
 Der Sensor muss die ganze Zeit der letzten Spalte im Störungszustand sein
 (`on`, `jammed`, ein Fehler); bis dahin antwortet die Prüfung `ok` mit
@@ -211,6 +213,38 @@ Problem. Ein Störungssensor, der `unavailable` ist, ist unbekannt.
 Ein Störungssensor ohne Standard antwortet `unset`: Er wird aufgeführt, hat
 keine Stufe und ändert den Zustand des Geräts nie. `sensor.dead_parrot_health`
 zählt solche Sensoren in `unset`.
+
+#### Verbindung verloren
+
+Ein Gerät, das da ist, aber seine Verbindung verloren hat, ist ein Problem: zum
+Beispiel die Bridge von Zigbee2MQTT, deren *Connection state* `off` ist,
+während Home Assistant und MQTT laufen. Jeder binäre Sensor der Klasse
+`connectivity` der eigenen Integration des Geräts ist ein Störungssensor, dessen
+Störungszustand `off` ist, benannt wie die anderen (`fault:connectivity`,
+`fault:ethernet`). Es braucht keine Einrichtung.
+
+- Er ist nach 15 Minuten `daily`, und nach 15 Minuten `critical`, wenn ein
+  anderes überwachtes Gerät am Gerät hängt (eine Bridge), mit `reason:
+  connection_lost`. Die Meldungen sagen, dass die Verbindung verloren ist.
+- **Nur, was sonst `on` ist:** Die Prüfung gibt es, sobald der Sensor 7 Tage
+  lang `on` war. Ein `off`, das kürzer ist als seine Wartezeit, unterbricht die
+  7 Tage nicht, `unavailable` und `unknown` auch nicht; ein längeres beginnt
+  sie von vorn. Ein unbenutzter Netzwerkanschluss ist nie `on` und meldet darum
+  nie etwas. Eine Stufe für diesen einen Sensor mit `dead_parrot.set_check`
+  (`entity_id`) startet die Prüfung sofort.
+- Nicht überwacht: `aiper` (ein Poolroboter ist unter Wasser nicht erreichbar),
+  die Schlüssel `cloud`, `internet` und `vpn` jeder Integration (ein Dienst
+  oder eine Wahl, nicht das Gerät), Telefone, Sensoren von Helfern, Sensoren
+  ohne Gerät und die Verbindungen von Diensten.
+- **Nicht doppelt:** Solange das Gerät offline ist (Wartezeit oder Problem),
+  antwortet die Prüfung `unknown` mit `reason: offline`. Ein Sensor, den eine
+  eigene Prüfung verwendet, hat keine solche Prüfung; wird die eigene Prüfung
+  entfernt, ist sie wieder da.
+- Eine verlorene Verbindung erklärt das `offline` dessen, was am Gerät hängt,
+  wie [unten](#woran-ein-gerät-hängt).
+
+Die 7 Tage, die 15 Minuten, die Stufen und was nicht überwacht wird, sind
+Annahmen, nicht gemessen (ADR-0008, Nachtrag 2026-12-31).
 
 ### Das System und andere Werte
 
@@ -249,7 +283,8 @@ Ein Gerät hängt an seiner Bridge (dem Gerät, über das es in Home Assistant
 verbunden ist) und, bei einem WLAN-Gerät, das UniFi auch als Client sieht, am
 Access Point, mit dem der Client zuletzt verbunden war. Begann das Problem
 `offline` oder `weaker` des Geräts höchstens 30 Minuten vor dem Problem
-(`offline` oder `dropouts`) dessen, woran es hängt, oder währenddessen, ist es
+(`offline`, `dropouts` oder eine [verlorene Verbindung](#verbindung-verloren))
+dessen, woran es hängt, oder währenddessen, ist es
 erklärt: Es erhält `cause` mit der Geräte-ID der Bridge oder des Access Points,
 und seine Stufe sinkt auf `info`. Ein solches Gerät zählt in
 `sensor.dead_parrot_health` als `affected`, nicht unter einer Stufe; seine
@@ -639,7 +674,7 @@ Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
 `fault:…`, `value:…`, `own:…`), je mit `answer` (`problem`, `ok`, `unknown`,
 oder `unset` für einen Störungssensor ohne Standard), `level`, `reason`
 (`weaker`, `weak`, `learning_rule`, `gone`, `waiting`, `dropouts`, `integration`, `low`,
-`fault`, `missing` oder die Bedingung einer Wert- oder eigenen Prüfung:
+`fault`, `connection_lost`, `offline`, `missing` oder die Bedingung einer Wert- oder eigenen Prüfung:
 `above`, `below`, `on`, `off`, `equal`, `not_equal`, `older_than`,
 `not_reported`), `value` (dBm, `lqi` bei Zigbee, Aussetzer der letzten Stunde, Batterie in
 Prozent, die Zahl einer Wertprüfung oder das Alter eines Zeitpunkts in

@@ -34,6 +34,16 @@ def test_problem_start_of_offline_or_dropouts() -> None:
     assert causes.problem_start({"signal": weak}) is None
 
 
+def test_problem_start_of_a_lost_connection() -> None:
+    """A lost connection explains like `offline` (#98); another fault does not."""
+    lost = CheckResult(Answer.PROBLEM, Level.CRITICAL, "connection_lost", since=T0)
+    assert causes.problem_start({"fault:connectivity": lost}) == T0
+    smoke = CheckResult(Answer.PROBLEM, Level.CRITICAL, "fault", since=T0)
+    assert causes.problem_start({"fault:smoke": smoke}) is None
+    waiting = CheckResult(Answer.OK, reason="waiting", since=T0)
+    assert causes.problem_start({"fault:connectivity": waiting}) is None
+
+
 def test_track_keeps_an_ended_span_for_15_minutes() -> None:
     spans = causes.track({}, {AP: T0}, T0)
     assert spans == {AP: causes.Span(T0)}

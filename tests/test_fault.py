@@ -24,6 +24,18 @@ def _binary(integration: str, device_class=None, key=None) -> Entity:
 
 # (entity, level, holds for, urgent, a problem state, a fine state)
 ROWS = [
+    # any: a connection sensor (#98); `critical` for a bridge is the watcher's
+    *(
+        (entity, Level.DAILY, timedelta(minutes=15), False, "off", "on")
+        for entity in (
+            _binary("esphome", "connectivity"),
+            _binary("mqtt", "connectivity"),
+            _binary("smlight", "connectivity", "ethernet"),
+            _binary("smlight", "connectivity", "wifi"),
+            _binary("home_connect", "connectivity"),
+            _binary("surepetcare", "connectivity"),
+        )
+    ),
     # any: smoke, gas, carbon monoxide, heat
     (_binary("zha", "smoke"), Level.CRITICAL, AT_ONCE, True, "on", "off"),
     (_binary("zha", "gas"), Level.CRITICAL, AT_ONCE, True, "on", "off"),
@@ -162,7 +174,8 @@ def test_row(
         )
 
     assert check(fine, None, T0) == CheckResult(Answer.OK, entity=ENTITY)
-    expected = CheckResult(Answer.PROBLEM, level, "fault", since=T0, entity=ENTITY)
+    reason = fault.LOST if default.connection else "fault"
+    expected = CheckResult(Answer.PROBLEM, level, reason, since=T0, entity=ENTITY)
     assert check(problem, T0, T0 + after) == expected
     if after:
         assert check(problem, T0, T0 + after - timedelta(seconds=1)) == CheckResult(
@@ -212,10 +225,27 @@ def test_no_default_is_unset(entity: Entity) -> None:
         Entity("dreame_vacuum", "sensor", None, "status"),
         Entity("huawei_solar", "sensor", None, "device_status"),
         Entity("shelly", "sensor", None, "overheating"),
+        # Connections that are not watched (#98).
+        _binary("aiper", "connectivity"),
+        _binary("shelly", "connectivity", "cloud"),
+        _binary("smlight", "connectivity", "internet"),
+        _binary("smlight", "connectivity", "vpn"),
+        Entity("zha", "sensor", "connectivity"),
     ],
 )
 def test_no_fault_sensor(entity: Entity) -> None:
     assert fault_default(entity) is None
+
+
+def test_a_lost_connection_has_its_own_reason() -> None:
+    default = fault_default(_binary("esphome", "connectivity"))
+    assert default is not None and default.connection
+    result = fault.check(
+        fault=default, state="off", since=T0, now=T0 + HOUR, entity=ENTITY
+    )
+    assert (result.answer, result.reason) == (Answer.PROBLEM, fault.LOST)
+    smoke = fault_default(_binary("zha", "smoke"))
+    assert not smoke.connection
 
 
 def test_first_match_wins() -> None:
