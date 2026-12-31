@@ -3,6 +3,13 @@
 - **Status:** Superseded by ADR-0008
 - **Date:** 2026-12-30
 
+> **What still holds (2026-12-31, #64):** the names and attributes of
+> `sensor.dead_parrot_incidents`, `event.dead_parrot_incident` and
+> `button.dead_parrot_accept_all`, the actions `accept` and `get_devices`, the
+> option keys of the amendment "options" (`radios` is stored as `radios_off`
+> since #62, see ADR-0008) and the card attributes of the amendment "what the
+> card needs". Health, levels, messages and everything else are ADR-0008.
+
 ## Context
 
 People need a list for a dashboard and something automations can react to.

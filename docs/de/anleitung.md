@@ -6,19 +6,31 @@ oder einer seiner Sensoren eine Störung meldet. Eine volle Festplatte, ein
 heisser Prozessor oder ein altes Backup zählen auch, ebenso eigene Prüfungen
 auf beliebigen Sensoren. Bei Funkgeräten lernt es
 zudem, welches Signal für jedes normal ist, und meldet nur echte
-Veränderungen. Die englische Fassung ist die [README](../../README.md).
+Veränderungen. Die englische Fassung ist die [README](../../README.md) mit
+ihren Seiten unter [`docs/`](../reference.md).
+
+> **Stand: Beta**, für Leute, die gerne testen. Was Ihnen auffällt, melden
+> Sie bitte in den
+> [Issues](https://github.com/chriguschneider/hass-dead-parrot/issues).
 
 ## Installation
+
+Dead Parrot braucht Home Assistant **2026.10** oder neuer.
 
 1. In HACS unter ⋮ → *Benutzerdefinierte Repositories* die Adresse
    `https://github.com/chriguschneider/hass-dead-parrot` als Typ
    *Integration* hinzufügen.
-2. **Dead Parrot** herunterladen und Home Assistant neu starten.
+2. **Dead Parrot** herunterladen und Home Assistant neu starten. Betas sind
+   Vorabversionen: HACS bietet sie an, sobald Sie für Dead Parrot in HACS
+   Vorabversionen einschalten, oder Sie wählen die Version beim
+   Herunterladen.
 3. Einstellungen → Geräte & Dienste → **Integration hinzufügen** →
    *Dead Parrot*.
 
-Von Hand: den Ordner `custom_components/dead_parrot/` nach
-`config/custom_components/` kopieren und neu starten.
+Von Hand: den Ordner `custom_components/dead_parrot/` der
+[neusten Version](https://github.com/chriguschneider/hass-dead-parrot/releases)
+nach `config/custom_components/` kopieren, Home Assistant neu starten und
+die Integration wie in Schritt 3 hinzufügen.
 
 Es gibt genau einen Eintrag; beim Hinzufügen ist nichts einzugeben.
 
@@ -32,7 +44,9 @@ ist) und das Signal bei -65 dBm oder schwächer ist. Für diese Regel gibt es
 keine Einstellung: Jedes Gerät wird mit sich selbst verglichen.
 
 Ein Gerät braucht 7 Tage Verlauf, bevor es beurteilt wird; bis dahin ist es
-`learning`. Solange ein Gerät ein Problem hat, bleibt sein üblicher Wert
+`learning`. WLAN-Geräte nutzen den Verlauf, den Home Assistant schon hat, und
+werden meist sofort beurteilt. Bluetooth-Geräte und neu aktivierte
+Signalsensoren haben keinen solchen Verlauf und lernen zuerst 7 Tage. Solange ein Gerät ein Problem hat, bleibt sein üblicher Wert
 eingefroren. Ein langer Ausfall wird also nie von selbst zum neuen Normal.
 
 ## Welche Geräte überwacht werden
@@ -40,9 +54,10 @@ eingefroren. Ein langer Ausfall wird also nie von selbst zum neuen Normal.
 **Offline** wird für jedes Gerät in Home Assistant geprüft, mit diesen
 Ausnahmen:
 
-- deaktivierte Geräte und Dienste (etwa die Sonne oder ein Backup); ein Dienst
-  erscheint, wenn eine Zeile der Störungstabelle unten mit einer Stufe einen
-  seiner Sensoren erfasst, und dann nur mit seinen Störungssensoren,
+- deaktivierte Geräte und Dienste (etwa die Sonne); ein Dienst erscheint,
+  wenn eine Zeile der Störungstabelle mit einer Stufe oder der Wertetabelle
+  unten einen seiner Sensoren erfasst, und dann nur mit diesen Sensoren (ein
+  Backup etwa mit `value:backup`),
 - Handys (`mobile_app`) und Bermuda, weil sie sich bewegen oder eine Distanz
   messen,
 - Geräte ohne aktivierte Entität ihrer eigenen Integration (ein Gerät, das nur
@@ -55,6 +70,12 @@ hat ein Gerät ihrer eigenen Integration und eines von UniFi für dieselbe
 MAC-Adresse. Dead Parrot behandelt sie als **ein** Gerät; sein Sensor Zustand
 sitzt auf dem Gerät, das nicht der Netzwerk-Client ist. Netzwerkgeräte von
 UniFi (Router, Switches, Access Points) werden überwacht.
+
+Geräte unter einem anderen Gerät («untergeordnete Geräte» von Home
+Assistant, ein logischer Teil eines übergeordneten Geräts) werden noch nicht
+angeschaut: Ein Störungs- oder Batteriesensor dort warnt nicht. Ein Gerät,
+das nur über ein anderes verbunden ist (eine Bridge), ist ein eigenes Gerät
+und wird überwacht.
 
 Ein Gerät ist **offline**, wenn alle aktivierten Entitäten seiner eigenen
 Integration `unavailable` sind. Tasten, Ereignisse, Szenen und Updates sagen
@@ -136,8 +157,8 @@ geprüft.
 ### Störungen
 
 Jeder Störungssensor eines Geräts erhält eine eigene Prüfung namens
-`fault:<Übersetzungsschlüssel oder Geräteklasse>` (zum Beispiel
-`fault:smoke`), mit der Entitäts-ID des Sensors als `entity`. Hat ein Gerät
+`fault:<Übersetzungsschlüssel, Geräteklasse oder Domäne>` (zum Beispiel
+`fault:smoke` oder, bei einem Schloss, `fault:lock`), mit der Entitäts-ID des Sensors als `entity`. Hat ein Gerät
 zwei Sensoren mit demselben Namen, behält der erste den einfachen Namen, die
 späteren erhalten ihre Registry-ID angehängt; ein einmal vergebener Name
 ändert sich nicht. Störungssensoren sind
@@ -155,7 +176,7 @@ Helfern. Es gilt die erste passende Zeile:
 | jede | ein Schloss im Zustand `jammed` | `critical` | 1 Minute |
 | `synology_dsm` | `disk_exceed_bad_sector_thr`, `disk_below_remain_life_thr` | `critical` | 5 Minuten |
 | `synology_dsm` | `status` (Rat zu Einstellungen, kein Defekt) | `info` | 1 Stunde |
-| `brother` | alle | `info` | 1 Stunde |
+| `brother` | jeder binäre Sensor einer Störungsklasse oben | `info` | 1 Stunde |
 | `miele` | `notification_active` | nicht überwacht, meldet auch ein beendetes Programm | |
 | `miele`, `vzug`, `bright_side`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | Klasse `problem` | `daily` | 5 Minuten |
 | `dreame_vacuum`, `husqvarna_automower` | Sensor `error`, alles ausser `no_error` (und `wait_updating` beim Mäher) | `daily` | 5 Minuten |
@@ -242,8 +263,8 @@ bestätigen.
 
 ### Eine Prüfung ändern
 
-Jede Prüfung lässt sich für einen Störungssensor, ein Gerät oder alle Geräte
-ändern, mit `dead_parrot.set_check` (nur Administratoren). Es zählt die
+Jede eingebaute Prüfung lässt sich für einen Störungs- oder Wertsensor, ein
+Gerät oder alle Geräte ändern, mit `dead_parrot.set_check` (nur Administratoren). Es zählt die
 genauste Einstellung, Feld für Feld: Sensor, dann Gerät, dann alle, dann der
 eingebaute Standard. Ein Gerät, das nur seine Wartezeit ändert, behält die
 Stufe, die für alle Geräte gesetzt ist.
@@ -252,7 +273,7 @@ Stufe, die für alle Geräte gesetzt ist.
 |---|---|---|
 | `level` | jede Prüfung | `critical`, `daily`, `info` oder `off`: Die Prüfung gibt es nicht. `signal` kennt nur `off`. |
 | `after` | `offline`, `fault:…` | Minuten, bis es ein Problem ist (0 bis 20160, 14 Tage). |
-| `limits` | `battery`, `value:…` | `battery`: Prozent pro Stufe, ersetzt die Tabelle oben. `value:…`: die Grenze pro Stufe in der Einheit des Sensors (Stunden bei `value:backup`), jede Stufe wartet so lange wie die eingebaute Stufe ihres Levels. Eine fehlende Stufe wird nicht verwendet. Nicht zusammen mit `level`, ausser `off`; `level` allein gibt jeder Stufe diese Stufe. |
+| `limits` | `battery`, `value:…` | `battery`: Prozent pro Stufe, ersetzt die Tabelle oben. `value:…`: die Grenze pro Stufe in der Einheit des Sensors (Stunden bei `value:backup`), jede Stufe wartet so lange wie die eingebaute Stufe ihres Levels, bei einem Level ohne eingebaute Stufe so lange wie die erste. Eine fehlende Stufe wird nicht verwendet. Nicht zusammen mit `level`, ausser `off`. `level` allein gibt jeder Batteriestufe dieses Level; eine Wertprüfung behält eine Stufe, die zuerst gilt, mit diesem Level. |
 | `count` | `dropouts` | Aussetzer innerhalb einer Stunde (2 bis 100). |
 | `urgent` | alle ausser `signal` | Ein kritisches Problem durchbricht ein stummes Telefon (siehe [Meldungen](#meldungen)). |
 
@@ -260,9 +281,12 @@ Stufe, die für alle Geräte gesetzt ist.
   `value:<key>`, wie es der Health-Sensor aufführt, ohne angehängte
   Registry-ID. `entity_id` gibt es nur für einen Störungs- oder Wertsensor,
   `device_id` darf jedes Gerät einer Gruppe sein; ohne beides gilt die
-  Einstellung für alle Geräte.
+  Einstellung für alle Geräte. Eigene Prüfungen ändert
+  `dead_parrot.set_own_check`, siehe unten.
 - Ein Störungssensor ohne Standard wird zu einer normalen Prüfung, sobald er
-  eine Stufe hat, und wartet 5 Minuten, ausser `after` ist gesetzt. `offline`
+  eine Stufe hat, und wartet 5 Minuten, ausser `after` ist gesetzt. Bei einem
+  Dienst geht das nicht: Einer, dessen Störungssensoren alle keinen Standard
+  haben, erscheint gar nicht. `offline`
   eines Geräts, das standardmässig nicht geprüft wird, braucht eine Stufe und
   wartet dann 12 Stunden, ausser `after` ist gesetzt.
 - `signal: off` lässt das Signal aus dem Health weg; der übliche Pegel wird
@@ -278,10 +302,15 @@ Stufe, die für alle Geräte gesetzt ist.
   Dasselbe gilt für `dead_parrot.reset_check` und für eine geänderte eigene
   Prüfung.
 - `dead_parrot.reset_check` entfernt die Einstellung für einen Sensor, ein
-  Gerät oder alle: Was darunter liegt, gilt wieder. `dead_parrot.get_settings` liefert jede Einstellung und
-  Stummschaltung mit Registry-IDs, Namen und Entity-IDs, jede mit dem
-  eingebauten Standard, den sie ersetzt, und die eingebauten Standards für
-  alle Geräte.
+  Gerät oder alle: Was darunter liegt, gilt wieder.
+- `dead_parrot.get_settings` liefert jede Einstellung mit Registry-ID, Name
+  und Entity-ID und dem eingebauten Standard, den sie ersetzt, und jede
+  Stummschaltung mit Geräte-ID, Name, Prüfung und Ende. Unter `defaults`
+  stehen die eingebauten Standards für alle Geräte von `offline` (die Zeile
+  «alles andere»), `dropouts`, `battery` und `signal` sowie die Wartezeit
+  eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle und
+  die übrigen Zeilen der Offline-Tabelle stehen nicht darin, sondern oben;
+  eine Einstellung einer solchen Prüfung nennt den Standard, den sie ersetzt.
 - Einstellungen liegen in `.storage/dead_parrot.settings`, nach Registry-ID:
   Ein Umbenennen behält sie, ein gelöschtes Gerät oder ein gelöschter Sensor
   nimmt sie mit (ein deaktiviertes nicht). Wird die Integration entfernt, wird
@@ -467,12 +496,10 @@ schwächer sein als beim besten
 - Dead Parrot führt die Stundenmittel dieser Messung als eigene
   Statistik in der Datenbank von Home Assistant (keine zusätzlichen
   Entitäten). Wird die Integration entfernt, wird sie gelöscht.
-- Der alte Verlauf des Signalsensors wird nicht verwendet, jedes
-  Bluetooth-Gerät ist nach dem Update also 7 Tage lang `learning`. Ein Vorfall,
-  der für ein Bluetooth-Gerät offen war, schliesst sich nach einer Stunde von
-  selbst.
+- Der eigene Verlauf des Signalsensors wird nicht verwendet, jedes
+  Bluetooth-Gerät ist also in seinen ersten 7 Tagen `learning`.
 - Ohne die Bluetooth-Integration haben Bluetooth-Geräte keinen Wert; WLAN
-  funktioniert wie bisher.
+  funktioniert auch ohne sie.
 
 ## Zustand
 
@@ -483,9 +510,9 @@ wenn ich es bis morgen liegen lasse?*
 
 | Zustand | Bedeutung |
 |---|---|
-| `critical` (Kritisch) | Sofort handeln: Ein Netzwerkgerät oder ein Schloss ist offline, ein Netzwerkgerät setzt immer wieder aus, oder ein Störungssensor meldet Rauch, Gas, Hitze, Überhitzung, ein blockiertes Schloss oder eine defekte Festplatte. |
-| `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist länger offline, als seine Art erlaubt, seine Batterie ist unter 10 %, ein Störungssensor meldet eine Störung, oder es ist zusammen mit vielen anderen Geräten weg oder schwächer als üblich. |
-| `info` (Info) | Gut zu wissen: Die Batterie ist unter 30 %, das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist), oder das Problem ist durch das erklärt, woran das Gerät hängt. |
+| `critical` (Kritisch) | Sofort handeln: Ein Netzwerkgerät oder ein Schloss ist offline, ein Netzwerkgerät setzt immer wieder aus, ein Störungssensor meldet Rauch, Gas, Kohlenmonoxid, Hitze, Überhitzung, Überlast, Überstrom, Überspannung, ein blockiertes Schloss oder eine defekte Festplatte, ein Wert von Festplatte, Speicher, Prozessortemperatur, Druck oder Zigbee-Chip ist über seiner zweiten Grenze oder das letzte Backup älter als 72 Stunden, oder eine eigene oder geänderte Prüfung sagt `critical`. |
+| `daily` (Morgen) | Kaputt, kann aber bis morgen warten: Das Gerät ist länger offline, als seine Art erlaubt, seine Batterie ist unter 10 % (oder ein binärer Batteriesensor ist `on`), ein Störungssensor meldet eine Störung, ein Wert von Festplatte, Speicher, Prozessortemperatur, Druck oder Zigbee-Chip ist über seiner ersten Grenze, das letzte Backup ist älter als 36 Stunden, eine Bürste, ein Filter oder ein Sensor eines Saugroboters ist verbraucht oder sein Reinigungsmittel knapp, eine eigene oder geänderte Prüfung sagt `daily`, oder es ist zusammen mit vielen anderen Geräten weg oder schwächer als üblich. |
+| `info` (Info) | Gut zu wissen: Die Batterie ist unter 30 %, das Signal ist schwächer als üblich, oder es ist schwach (-75 dBm oder weniger in den letzten 24 Stunden, auch wenn das üblich ist), ein Shelly braucht einen Neustart, ein Synology hat einen Rat zu seinen Einstellungen, ein Brother-Drucker meldet eine Störung, das Problem ist durch das erklärt, woran das Gerät hängt, oder eine eigene oder geänderte Prüfung sagt `info`. |
 | `ok` (In Ordnung) | Keine Prüfung fand ein Problem, und mindestens eine konnte es beurteilen. |
 | unbekannt | Noch nichts messbar: lernt noch, kein Wert, nichts, was es sagen kann, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
 
@@ -519,8 +546,8 @@ und es löst kein Ereignis aus.
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm sind, zählt unter keiner Stufe. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. |
-| `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm oder erklärt sind, zählt unter keiner Stufe, auch nicht unter `ok` oder `unknown`. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. |
+| `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 
@@ -542,8 +569,8 @@ sind übersetzt.
 | `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät oder alle entfernen. |
 | `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. |
 | `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden; ohne `check` jede des Geräts. |
-| `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung und Stummschaltung zurück, die eigenen Prüfungen (`own`, wenn es eine gibt) und die eingebauten Standards. |
-| `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
+| `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung mit dem eingebauten Standard zurück, den sie ersetzt, jede Stummschaltung, die eigenen Prüfungen (`own`, wenn es eine gibt) und unter `defaults` die eingebauten Standards für alle Geräte von `offline` (die Zeile «alles andere»), `dropouts`, `battery`, `signal` und die Wartezeit eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle stehen nicht in `defaults`, sondern oben. |
+| `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende, solange `urgent_breaks_through` eingeschaltet ist. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
 | `dead_parrot.set_own_check` | Administratoren: eine eigene Prüfung anlegen (`name`, `entity_id`, `condition`, `value`, `level`, `after` oder `steps`, `urgent`) oder mit `check` eine ändern. Die Antwort nennt ihr `check`. |
 | `dead_parrot.remove_own_check` | Administratoren: eine eigene Prüfung (`check`) samt ihren Stummschaltungen entfernen. |
 
@@ -634,7 +661,7 @@ Wer eigene Meldungen bauen will: das Ereignis
    Vorfall schliesst sich von selbst, wenn das Signal eine Stunde lang wieder
    nahe beim Üblichen ist (`closed`).
 3. **Akzeptieren**, wenn der neue Wert jetzt so ist, zum Beispiel nach dem
-   Verschieben eines Sensors: **Accept all** drücken oder
+   Verschieben eines Sensors: **Alle akzeptieren** drücken oder
    `dead_parrot.accept` aufrufen. Das Gerät lernt seinen Wert dann
    7 Tage lang neu (`accepted`).
 
@@ -690,6 +717,11 @@ Geräten, dem üblichen und dem aktuellen Wert auflistet.
 - Das Signal nur von WLAN- und Bluetooth-Geräten. Zigbee-, Z-Wave- und
   Thread-Geräte werden auf offline geprüft, nicht auf ihr Signal.
 - Ein Gerät braucht 7 Tage Verlauf, bevor sein Signal beurteilt wird.
+  Bluetooth-Geräte und neu aktivierte Signalsensoren lernen immer zuerst 7
+  Tage.
+- Geräte unter einem anderen Gerät («untergeordnete Geräte» von Home
+  Assistant) werden noch nicht angeschaut: Ein Störungs- oder Batteriesensor
+  dort warnt nicht.
 - Ein langsamer Rückgang über Monate wird nicht gemeldet: Der übliche Wert
   wandert mit.
 - Ein batteriebetriebenes BTHome-Gerät, das verstummt, wird **nicht** als weg

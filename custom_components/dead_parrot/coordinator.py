@@ -6,8 +6,9 @@ coordinator's listeners. Each check also feeds ``incidents.update``; the steps
 it returns go out once through the ``SIGNAL_STEP`` dispatcher signal, with the
 numbers of the check that produced them.
 
-`offline` of every device is followed in between by the ``DeviceWatcher``; a
-change of one device reaches only its Health sensor and the house's, through
+Every check but `signal` (`offline`, `dropouts`, `battery`, `fault:…`,
+`value:…` and the own checks) is followed in between by the ``DeviceWatcher``;
+a change of one device reaches only its Health sensor and the house's, through
 ``SIGNAL_HEALTH``.
 """
 

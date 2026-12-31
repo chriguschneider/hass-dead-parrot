@@ -83,7 +83,8 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class IntegrationOptionsFlow(OptionsFlow):
-    """Radios, devices to leave out, and the two waiting numbers.
+    """Radios, devices to leave out, minutes until gone, devices for a shared
+    incident, and the section *Messages*.
 
     The "weaker than usual" rule has no option on purpose (ADR-0003).
     """
@@ -124,13 +125,13 @@ class IntegrationOptionsFlow(OptionsFlow):
                         CONF_SHARED_MIN_DEVICES: int(
                             user_input[CONF_SHARED_MIN_DEVICES]
                         ),
-                        # Kept flat: stored options without them stay valid.
+                        # Kept flat; a missing key means its default.
                         CONF_TARGETS: list(given.get(CONF_TARGETS, [])),
                         CONF_SUMMARY_TIME: given[CONF_SUMMARY_TIME],
                         CONF_URGENT_BREAKS_THROUGH: given[CONF_URGENT_BREAKS_THROUGH],
                         CONF_SAY_WHEN_OVER: given[CONF_SAY_WHEN_OVER],
                     }
-                    # `auto` is what stored options without it mean.
+                    # `auto` is stored as a missing key.
                     | (
                         {}
                         if (language := given.get(CONF_LANGUAGE, LANGUAGE_AUTO))

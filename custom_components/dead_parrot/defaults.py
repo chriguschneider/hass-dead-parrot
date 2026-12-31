@@ -127,7 +127,8 @@ class Fault:
     """Level and holding time of a fault sensor; `level` None is no default.
 
     The sensor has a problem in one of the `problem` states or, with `fine`,
-    in any state but those. `urgent` is for the messages of a later step.
+    in any state but those. `urgent`: its critical message breaks through a
+    silent phone.
     """
 
     level: Level | None

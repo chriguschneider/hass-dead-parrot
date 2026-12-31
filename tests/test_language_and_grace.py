@@ -66,7 +66,7 @@ async def test_language_of_the_messages(
     await hass.config.async_update(language=home)
     phone = _phone(hass)
     smoke = _smoke(hass)
-    # None: stored options from before the option existed.
+    # None: the key is missing, which means `auto`.
     more = {} if chosen is None else {CONF_LANGUAGE: chosen}
     await _with(hass, config_entry, _options(PHONE, **more))
     hass.states.async_set(_sensor_of(hass, smoke), "on")

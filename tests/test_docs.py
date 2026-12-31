@@ -9,10 +9,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPONENT = ROOT / "custom_components" / "dead_parrot"
+README = ROOT / "README.md"
+# The README is short; these name every entity, action and option.
 GUIDES = {
-    "README.md": ROOT / "README.md",
+    "docs/reference.md": ROOT / "docs" / "reference.md",
     "docs/de/anleitung.md": ROOT / "docs" / "de" / "anleitung.md",
 }
+# The pages the README links to; none may name what the code lacks.
+PAGES = ("checks.md", "settings.md", "messages.md", "signal.md", "reference.md")
+ALL_DOCS = (
+    {"README.md": README}
+    | {f"docs/{page}": ROOT / "docs" / page for page in PAGES}
+    | GUIDES
+)
+# Set in #64: a first-time reader gets about 1,500 words, the rest is linked.
+README_MAX_WORDS = 1700
 DASHBOARD = ROOT / "examples" / "dashboard.yaml"
 SENSOR = "sensor.dead_parrot_incidents"
 
@@ -53,13 +64,20 @@ def test_guides_name_every_entity_action_and_option() -> None:
             assert f"`{thing}`" in text, f"{name} does not name `{thing}`"
 
 
-def test_guides_name_the_same_things() -> None:
+def test_docs_name_nothing_unknown() -> None:
     known = _entities() | _actions() | _options()
-    for name, path in GUIDES.items():
+    for name, path in ALL_DOCS.items():
         text = _read(path)
         found = set(re.findall(r"`((?:sensor|event|button)\.\w+)`", text))
         found |= set(re.findall(r"`(dead_parrot\.\w+)`", text))
         assert found <= known, f"{name} names unknown {sorted(found - known)}"
+
+
+def test_readme_is_short_and_links_every_page() -> None:
+    text = _read(README)
+    assert len(text.split()) <= README_MAX_WORDS
+    for page in PAGES:
+        assert f"](docs/{page}" in text, f"README.md does not link docs/{page}"
 
 
 def test_german_guide_uses_swiss_spelling() -> None:

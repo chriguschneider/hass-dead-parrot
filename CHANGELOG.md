@@ -9,165 +9,122 @@ release notes.
 
 ## [Unreleased]
 
+The first beta, for people who like to test. Installing it requires a restart
+of Home Assistant. Feedback is welcome in the
+[issues](https://github.com/chriguschneider/hass-dead-parrot/issues).
+
 ### Added
 
-- **Offline for every device.** Every device in Home Assistant now gets its
-  Health sensor, not only wireless ones, and is reported when all entities of
-  its own integration stay `unavailable` for longer than its kind allows:
-  15 minutes for locks and UniFi network equipment (`critical`), 1 hour for
-  Sure Petcare and SMLIGHT, 20 hours for Huawei Solar, 12 hours for everything
-  else (`daily`). TVs, Cast and similar devices that are switched off on
-  purpose are not checked. While the waiting time runs the check says
-  `waiting`, and the start of an outage survives a restart. A Wi-Fi device
-  that also appears as a UniFi client is one device. Phones, services and
-  disabled devices are left out, and so is every device in "Devices to leave
-  out", whichever of its entries you picked. Incidents, events and the card are unchanged. Requires restart.
-- **New devices.** A device that turns up later is marked `new` on its Health
-  sensor and counted in `sensor.dead_parrot_health` until you confirm it
-  with the new action `dead_parrot.confirm`; everything present when you
-  update counts as known. Requires restart.
-- **Access points that keep dropping out.** UniFi network equipment that goes
-  offline 5 times within an hour is `critical`, even when each dropout lasts
-  only a minute; it ends after 3 hours without one, and a restart does not lose
-  it. Requires restart.
-- **Explained by what a device hangs on.** When a bridge or the access point a
-  client was last connected to has a problem, the devices that went offline or
-  weaker with it say so (`cause`) and drop to `info`; the house sensor counts
-  them as `affected` instead of under a level. An integration that does not
-  load for 15 minutes is listed in `integrations` on
-  `sensor.dead_parrot_health`, which is then at least `daily`. A single
-  wireless device that is gone now waits for the waiting time of its kind like
-  every other device; many that vanish together are still `daily` at once.
-- **Batteries.** A device with a battery sensor (or the one Battery Notes adds)
-  is `info` below 30 % and `daily` below 10 %; it is fine again only 5 points
-  above the limit. A device that dies with a low battery keeps it as the
-  reason, also over a restart. Devices that charge themselves, such as robot
-  mowers and vacuums, are not checked. Requires restart.
+#### Health of every device
+
+- **One Health state per device.** Every watched device gets a sensor
+  *Health* on its own device page: `critical` (act now), `daily` (can wait
+  until tomorrow), `info`, `ok`, or unknown while nothing can be measured. The
+  attribute `checks` says why. `sensor.dead_parrot_health` shows the worst of
+  all devices and how many are at each level.
+- **Offline.** A device is reported when all entities of its own integration
+  stay `unavailable` for longer than its kind allows: 15 minutes for locks and
+  UniFi network equipment (`critical`), 1 hour for Sure Petcare and SMLIGHT,
+  20 hours for Huawei Solar, 12 hours for everything else (`daily`). TVs, Cast
+  and similar devices that are switched off on purpose are not checked;
+  phones and disabled devices are left out. A Wi-Fi device that also appears
+  as a UniFi client is one device. The start of an outage survives a restart.
+- **Batteries.** A device with a battery sensor (or the one Battery Notes
+  adds) is `info` below 30 % and `daily` below 10 %; it is fine again only 5
+  points above the limit. A device that dies with a low battery keeps it as
+  the reason. Devices that charge themselves, such as robot mowers and
+  vacuums, are not checked.
 - **Fault sensors.** Smoke, gas, carbon monoxide and heat alarms, Shelly
   overheating and overload, a jammed lock, failing Synology disks and the
-  fault sensors of several appliances now set the health of their device, each
-  with its own level and holding time (table in the README); a lock that is
-  `jammed` for 2 seconds while locking is nothing, for a minute it is
-  `critical`. Other problem and moisture sensors are listed as `unset` and
-  counted on `sensor.dead_parrot_health` without changing any state. Requires
-  restart.
-  Requires restart.
-- **Change a check for one sensor, one device or all.** The new action
-  `dead_parrot.set_check` sets the level (or `off`), the waiting time, the
-  battery limits, the number of dropouts or `urgent` of a check, field by
-  field: a device that may be off for two days, a fault sensor without a
-  default that gets a level, other battery limits for every device.
-  `dead_parrot.reset_check` takes a setting back, `dead_parrot.get_settings`
-  lists them with the built-in defaults. A change applies at once; a problem
-  that still is one keeps its start and sends no "OK again", and an adjusted
-  check says `adjusted: true`. Administrators only. Requires restart.
-- **Mute what is known.** `dead_parrot.mute` mutes a device or one of its
-  checks until a date, for example a garden sensor put away until spring; it
-  ends by itself, or earlier with `dead_parrot.unmute`. The device keeps its
-  Health and shows `muted_until`; only `sensor.dead_parrot_health` leaves the
-  muted problem out and counts such devices in `muted`. Administrators only.
-  Requires restart.
-- **One device per integration entry.** A relay, printer or television that
-  has an integration entry of its own and no power while Home Assistant starts
-  is now simply offline, with its usual waiting time and level, instead of an
-  integration that does not load. Requires restart.
-- **Messages to your phone.** Choose one or more targets in the new section
-  *Messages* of the options (nothing is sent until you do): a `critical`
-  problem arrives at once, says where and since when, and is replaced by "OK
-  again" with how long it lasted when it is over; everything else comes at
-  most once a day in a summary at 08:00, and only when something new is in it.
-  Smoke, gas, carbon monoxide, overheating and overpowering break through a
-  silent phone with the companion app; change that per check with `urgent`.
-  German or English, as Home Assistant is set or as you choose under
-  `language`. Nothing is sent in the first ten minutes after Home Assistant
-  started, also when you change an option in that time. Try it with the new
-  action `dead_parrot.test_message`. A target that no longer exists shows up
-  under Repairs. Requires restart.
-- **Checks of the system itself.** A disk (each mount point) above 85 %,
+  fault sensors of several appliances set the health of their device, each
+  with its own level and holding time: a lock that is `jammed` for 2 seconds
+  while locking is nothing, for a minute it is `critical`. Other problem and
+  moisture sensors are listed as `unset` and change no state until you give
+  them a level.
+- **Disk, memory, backup and more.** A disk (each mount point) above 85 %,
   memory above 90 %, a hot processor or Zigbee chip, memory, I/O or CPU
   pressure of System Monitor, an automatic backup older than 36 hours, and
   worn brushes, filters or low detergent of a Dreame vacuum are reported,
-  `critical` from a second limit. System Monitor and Backup appear as devices
-  of their own. Change the limits with `dead_parrot.set_check` and `limits`.
-  Requires restart.
-- **Your own checks on any sensor.** The new action
-  `dead_parrot.set_own_check` watches any sensor: on or off, above or below a
-  number, equal or not equal to a text, a point in time older than some hours,
-  or several sensors that have not reported for some minutes (a reported
-  silence stays over a restart until a sensor reports again), with up to
-  three steps and a waiting time each. The check shows in the Health of the
-  sensor's device; one on a sensor without a device counts in the house and is
-  listed in `own` on `sensor.dead_parrot_health`. Messages name it by its
-  name. `dead_parrot.remove_own_check` removes it. Requires restart.
+  `critical` from a second limit.
+- **Access points that keep dropping out.** UniFi network equipment that goes
+  offline 5 times within an hour is `critical`, even when each dropout lasts
+  only a minute; it ends after 3 hours without one.
+- **Explained by what a device hangs on.** When a bridge or the access point a
+  client was last connected to has a problem, the devices that went offline or
+  weaker with it say so (`cause`) and drop to `info`. An integration that does
+  not load for 15 minutes is listed on `sensor.dead_parrot_health`, which is
+  then at least `daily`; a relay, printer or TV with an integration entry of
+  its own is simply offline.
+- **New devices.** A device that turns up after the first start is marked
+  `new` and counted until you confirm it with `dead_parrot.confirm`.
 
-- **Health on every device.** Each watched device gets a sensor *Health* on
-  its own device page: `ok`, `info`, `daily`, `critical`, or unknown while
-  nothing can be measured yet. The attribute `checks` says why (signal weaker
-  than usual, signal weak at -75 dBm or less, device gone). A state is written
-  only when something changes; a new signal value alone at most once an hour,
-  so the recorder stays small. `sensor.dead_parrot_health` shows the worst of all devices and how many
-  devices are at each level. Incidents, events, actions and the card work as
-  before. Requires restart.
+#### Messages
+
+- **Messages to your phone.** Choose one or more targets in the section
+  *Messages* of the options; nothing is sent until you do. A `critical`
+  problem arrives at once, says where and since when, and is replaced by "OK
+  again" with how long it lasted. Everything else comes at most once a day in
+  a summary at 08:00, and only when something new is in it. Try it with
+  `dead_parrot.test_message`.
+- **Through a silent phone.** Smoke, gas, carbon monoxide, overheating and
+  overpowering break through a silent phone with the companion app; change
+  that per check with `urgent`. Texts are German or English, as Home Assistant
+  is set or as you choose under `language`. A target that no longer exists
+  shows up under Repairs.
+
+#### Your own settings
+
+- **Change any check** for one sensor, one device or all with
+  `dead_parrot.set_check`: level (or `off`), waiting time, battery or value
+  limits, number of dropouts, `urgent`. `dead_parrot.reset_check` takes a
+  setting back, `dead_parrot.get_settings` lists them. A change applies at
+  once and keeps a running problem and its start. Administrators only.
+- **Mute what is known.** `dead_parrot.mute` mutes a device or one of its
+  checks until a date, for example a garden sensor put away until spring. The
+  device keeps its Health; only `sensor.dead_parrot_health` leaves the muted
+  problem out. `dead_parrot.unmute` ends it earlier. Administrators only.
+- **Your own checks on any sensor.** `dead_parrot.set_own_check` watches any
+  sensor: on or off, above or below a number, equal or not equal to a text, a
+  point in time older than some hours, or several sensors that have not
+  reported for some minutes, with up to three steps and a waiting time each.
+  `dead_parrot.remove_own_check` removes it. Administrators only.
+- **Options**, without YAML: which radios' signal to compare, devices to leave
+  out of every check, minutes until a device counts as gone (default 5) and
+  devices needed for a shared incident (default 5).
+
+#### Wireless signal
+
+- **Compared with itself.** Every Wi-Fi and Bluetooth device with a signal
+  sensor in dBm is compared with its own usual level from Home Assistant's
+  long-term statistics. A signal clearly weaker than usual is `info`, a weak
+  one at -75 dBm or less is `info` too; many devices that go bad together are
+  `daily`.
+- **Bluetooth at the strongest receiver.** Bluetooth devices are measured at
+  the strongest receiver that hears them, because since Home Assistant 2026.12
+  a BTHome signal sensor no longer shows how well a device is received. Their
+  hourly levels are kept as a statistic in the recorder, so they learn for 7
+  days first.
+- **Incidents.** Devices that are weaker than usual or gone become one
+  incident per cause. `sensor.dead_parrot_incidents` lists them,
+  `event.dead_parrot_incident` fires `opened`, `grown`, `closed` and
+  `accepted` for automations, and `button.dead_parrot_accept_all` or
+  `dead_parrot.accept` say "this is normal now".
+- **Better than usual.** Devices that connect clearly better than usual are
+  listed too, on the card and in the attribute `better`; they are no incident.
+
+#### Card and guides
+
 - **A card of its own.** `custom:dead-parrot-card` is one line as long as
-  nothing is unusual, with how many devices are as usual and how many still
-  learn. It opens only when there is something to see: what is gone, weaker or
-  better than usual, with the largest change first. One
-  tap shows the exact levels and says "this is normal now". English and
-  German, in the card picker, nothing to add as a resource. Requires restart.
-- Devices that connect clearly **better** than usual for a day are listed too,
-  on the card, in the attribute `better` and by `get_devices`. They are no
-  incident and send no event. Requires restart.
-- A guide in English (README) and German (`docs/de/anleitung.md`): what
-  "usual" means, how to enable disabled signal sensors, entities, actions,
-  options and what to do with an incident, plus `examples/dashboard.yaml`, a
-  Markdown card listing open incidents.
-- Finds every Wi-Fi and Bluetooth device with a signal sensor in dBm and
-  compares it with its own usual level from Home Assistant's long-term
-  statistics, every five minutes. New, renamed, enabled or disabled sensors
-  are picked up without a restart.
-- Bluetooth devices are measured at the strongest Bluetooth receiver that
-  hears them, because since Home Assistant 2026.12 a BTHome signal sensor no
-  longer shows how well a device is received. Their hourly levels are kept as
-  a statistic in Home Assistant's recorder, so Bluetooth devices learn for 7
-  days first. Removing the integration deletes these statistics. Everything else works without the
-  Bluetooth integration.
-- A device whose signal sensor stays `unavailable` for five minutes is
-  reported as gone. Nothing is reported in the first ten minutes after Home
-  Assistant starts, while the device's integration is not loaded or is being
-  reloaded, or for a sensor that has not had a value since setup.
-- Devices that are weaker than usual or gone become incidents; incidents and
-  "this is normal now" survive a restart or reload, and nothing is announced
-  twice. Removing the integration deletes its stored file.
-- `sensor.dead_parrot_incidents` counts the open incidents and lists
-  them with their devices (name, area, entity, usual and current level);
-  incidents open for 14 days stay listed but no longer count. The list is not
-  written to the recorder.
-- Options (no YAML): which radios' signal to compare (Wi-Fi, Bluetooth; a
-  device on a radio switched off keeps its Health, offline, battery and
-  messages, and a radio added later is on), devices to
-  leave out, minutes until a device counts as gone (default 5, 1 to 1440) and
-  devices needed for a shared incident (default 5, 2 to 50). Changes apply at
-  once and keep open incidents.
-- `event.dead_parrot_incident` fires `opened`, `grown`, `closed` and
-  `accepted` with the incident, for automations and phone messages. This
-  includes what the first check after a start, restart or reload finds; after
-  a restart it is sent once Home Assistant has started, so automations see it.
-- `button.dead_parrot_accept_all` and the action
-  `dead_parrot.accept` (one incident or one device) say "this is normal
-  now"; the device learns its usual level again from then on.
-- The action `dead_parrot.get_devices` returns every watched device with
-  its health, checks, `new` and mute, and for a device with a signal sensor
-  its radio, usual level, spread, current value and status.
-- The entity ids are English in every language (`sensor.dead_parrot_incidents`,
-  `sensor.<device>_health`, ...), so the guides and the card fit a German Home
-  Assistant too; the names shown stay translated. The card finds the incidents
-  sensor also when it was renamed.
-- Diagnostics show how many devices per radio are normal, weaker or still
-  learning, with their numbers but without any name.
-
-### Removed
-
-- The "Update interval" option: the check always runs every five minutes.
+  nothing is unusual. It opens only when there is something to see: what is
+  gone, weaker or better than usual, largest change first, and one tap says
+  "this is normal now". English and German, in the card picker, nothing to add
+  as a resource.
+- **Guides** in English (README and the pages under `docs/`) and German
+  (`docs/de/anleitung.md`), plus `examples/dashboard.yaml`, a Markdown card
+  listing open incidents. `dead_parrot.get_devices` returns every watched
+  device with its health and checks. Entity ids are English in every language,
+  so the guides fit a German Home Assistant too.
+- **Diagnostics** show counts and numbers per radio, without any name.
 
 ## [v0.0.1] — 2026-12-30
 

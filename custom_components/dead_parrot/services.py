@@ -749,7 +749,7 @@ async def _async_get_settings(call: ServiceCall) -> ServiceResponse:
         item |= {"device_id": device_id, "device_name": device_name(device_id)}
         own.append(item)
     response: dict[str, Any] = {"checks": checks, "mutes": mutes}
-    # Listed when there is one, so that an answer without stays as it was.
+    # `own` is in the answer only when there is an own check.
     if own:
         response["own"] = own
     return response | {"defaults": defaults}

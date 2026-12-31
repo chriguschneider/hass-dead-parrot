@@ -251,7 +251,7 @@ export function headline(summary, ctx) {
   const weakerCount = groupCount(weaker);
   const count = goneCount + weakerCount;
   if (count === 0) {
-    // "135 as usual · 43 learning"; an older sensor without `normal` counts all it watches.
+    // "135 as usual · 43 learning"; a sensor without `normal` counts all it watches.
     const secondary =
       summary.learning && summary.normal !== null
         ? `${t.asUsualCount(summary.normal)} · ${t.learningCount(summary.learning)}`

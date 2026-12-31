@@ -4,7 +4,8 @@ Pure Python on purpose: nothing here imports Home Assistant. A device hangs on
 its bridge (`via_device`) and on the access point last named by its network
 client; the caller finds those. The problem of what it hangs on is the start
 of its `offline` or `dropouts` problem, kept as a span with an end once it is
-over. The incidents do not take the cause over yet.
+over. The incidents do not take the cause over; that is planned with the new
+card in #11.
 """
 
 from __future__ import annotations
