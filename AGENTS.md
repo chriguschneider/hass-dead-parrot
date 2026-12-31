@@ -173,6 +173,9 @@ custom_components/dead_parrot/
 ├── checks/              # one file per check: signal, offline, dropouts, battery, fault, value (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── replacement.py       # was the battery changed: the rule of ADR-0011 (pure)
+├── library.py           # the device library: check, read, match (ADR-0012, pure)
+├── library/
+│   └── devices.json     # one entry per model, each with its source (docs/library.md)
 ├── devices.py           # which devices there are: registry entries grouped
 ├── watcher.py           # follows the entities behind `offline`, minute timer
 ├── sources.py           # find signal sensors, tell the radio, read statistics
@@ -228,10 +231,13 @@ fill it in.
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
 - **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
-  `replacement.py`, `settings.py`, `messages.py`, `texts.py` and `checks/`
-  import nothing from
+  `replacement.py`, `library.py`, `settings.py`, `messages.py`, `texts.py`
+  and `checks/` import nothing from
   Home Assistant,** so
   they are tested without a running instance.
+- **Every library entry names its source** (ADR-0012). `devices.json` grows
+  one sourced entry per pull request; `tests/test_library.py` checks each one
+  (`docs/library.md`).
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
 
 ### Release procedure
