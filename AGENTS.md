@@ -154,7 +154,12 @@ household's device or room names.
 
 `docs/de/anleitung.md` is the German user guide and is written in German
 with Swiss spelling (ss, no ß). It must name the same entities, actions and
-options as the README (`tests/test_docs.py`). Everything else stays English.
+options as `docs/reference.md` (`tests/test_docs.py`). Everything else stays
+English.
+
+The README stays short (at most 1,700 words, `tests/test_docs.py`); the
+details live in `docs/checks.md`, `docs/settings.md`, `docs/messages.md`,
+`docs/signal.md` and `docs/reference.md`, each linked from the README.
 
 ### Repo structure (target)
 
