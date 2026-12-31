@@ -360,7 +360,10 @@ def from_json(data: Any) -> Settings:
 def _items(value: Any) -> Iterable[Mapping[str, Any]]:
     if not isinstance(value, list):
         return []
-    return [item for item in value if isinstance(item, Mapping)]
+    items = [item for item in value if isinstance(item, Mapping)]
+    if len(items) < len(value):
+        _LOGGER.warning("Dropping an unreadable part of the settings")
+    return items
 
 
 def _moment(value: Any) -> datetime | None:
