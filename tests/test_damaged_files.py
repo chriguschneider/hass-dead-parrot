@@ -298,7 +298,7 @@ async def test_an_incident_without_a_zone_of_a_real_device(
     freezer,
     hass_storage: dict[str, Any],
 ) -> None:
-    """Read, it would be compared with the aware time of the check."""
+    """Only the good incident is kept, and the check runs with it."""
     freezer.move_to(T0 + timedelta(hours=1))
     good = add_signal_sensor(hass, "wifi_good_1")
     bad = add_signal_sensor(hass, "wifi_bad_1")

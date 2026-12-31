@@ -313,7 +313,7 @@ def _parse_time(value: Any) -> datetime | None:
     if not isinstance(value, str):
         raise TypeError("time must be a string")
     moment = datetime.fromisoformat(value)
-    # Compared with aware times later on, a naive one would stop every check.
+    # Every other time is aware; a naive one cannot be compared with them.
     if moment.tzinfo is None:
         raise ValueError("time without a time zone")
     return moment
