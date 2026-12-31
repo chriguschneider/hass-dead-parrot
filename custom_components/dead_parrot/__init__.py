@@ -17,14 +17,22 @@ from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, Integra
 from .notify import Notifier, remove_issues
 from .services import async_setup_services
 from .sources import async_clear_measured
-from .store import DeviceStore, IncidentStore, MessagesStore, SettingsStore
+from .store import (
+    BatteryStore,
+    DeviceStore,
+    IncidentStore,
+    MessagesStore,
+    SettingsStore,
+)
 
 PLATFORMS: list[Platform] = [
     Platform.BUTTON,
+    Platform.DATE,
     Platform.EVENT,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.TEXT,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -86,11 +94,13 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
-    """Delete the stored incidents, devices, settings, sent messages and
-    measured statistics on removal, and the repair issues of targets."""
+    """Delete the stored incidents, devices, settings, battery data, sent
+    messages and measured statistics on removal, and the repair issues of
+    targets."""
     await IncidentStore(hass).async_remove()
     await DeviceStore(hass).async_remove()
     await SettingsStore(hass).async_remove()
+    await BatteryStore(hass).async_remove()
     await MessagesStore(hass).async_remove()
     remove_issues(hass)
     await async_clear_measured(hass)

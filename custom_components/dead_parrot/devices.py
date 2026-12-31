@@ -58,6 +58,12 @@ SILENT_DOMAINS = frozenset({"button", "event", "scene", "update"})
 BATTERY_NOTES = "battery_notes"
 BATTERY_NOTES_KEY = "battery_plus"
 BATTERY = "battery"
+# The battery type a device names itself (#74, docs/upstream.md, "Batteries
+# and faults"): Matter's replacement description.
+BATTERY_TYPE_SENSORS = frozenset({("matter", "battery_replacement_description")})
+
+# One battery source: its entity ids, and whether they are binary sensors.
+type BatterySource = tuple[tuple[str, ...], bool]
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,9 +108,11 @@ class Device:
     whose `ap_mac` names the access point; `macs` its own `mac` connections,
     formatted, by which an access point is found.
 
-    `battery` are the entity ids of its battery source, `battery_binary` True
-    when that is a binary sensor; `faults` its fault sensors (#48), `values`
-    its sensors of the built-in value table (#54).
+    `battery_sources` are its battery sources in order, `battery` the entity
+    ids of all of them; the first that is there counts (#48, #74). `faults`
+    are its fault sensors (#48), `values` its sensors of the built-in value
+    table (#54). `battery_type` is the entity id of the battery type the
+    device names itself, `model` its manufacturer and model (#74).
 
     The rules of `dropouts` and `battery` are the built-in ones until the
     watcher applies the settings (#50): then `default`, `battery` and
@@ -124,7 +132,9 @@ class Device:
     trackers: tuple[str, ...] = ()
     macs: frozenset[str] = frozenset()
     battery: tuple[str, ...] = ()
-    battery_binary: bool = False
+    battery_sources: tuple[BatterySource, ...] = ()
+    battery_type: str | None = None
+    model: tuple[str, str] | None = None
     faults: tuple[FaultSensor, ...] = ()
     values: tuple[ValueSensor, ...] = ()
     dropouts_rule: DropoutsRule | None = DropoutsRule()
@@ -350,10 +360,10 @@ def _device(
         network_state = next(
             e.entity_id for e in main.own if e.translation_key == NETWORK_EQUIPMENT_KEY
         )
-    battery: tuple[str, ...] = ()
-    battery_binary = False
+    sources: tuple[BatterySource, ...] = ()
     if not main.is_service and main.integration not in NO_BATTERY_TO_CHANGE:
-        battery, battery_binary = _battery(group)
+        sources = _battery(group)
+    device = main.device
     return Device(
         id=main.device.id,
         members=frozenset(c.device.id for c in group),
@@ -383,8 +393,23 @@ def _device(
             for kind, value in c.device.connections
             if kind == dr.CONNECTION_NETWORK_MAC
         ),
-        battery=battery,
-        battery_binary=battery_binary,
+        battery=tuple(e for ids, _ in sources for e in ids),
+        battery_sources=sources,
+        battery_type=next(
+            (
+                e.entity_id
+                for c in group
+                for e in c.own
+                if e.domain == "sensor"
+                and (e.platform, e.translation_key) in BATTERY_TYPE_SENSORS
+            ),
+            None,
+        ),
+        model=(
+            (device.manufacturer, device.model)
+            if device.manufacturer and device.model
+            else None
+        ),
         faults=_faults(group, names),
         values=_values(group, names),
     )
@@ -395,9 +420,12 @@ def _device_class(entity: er.RegistryEntry) -> str | None:
     return entity.device_class or entity.original_device_class
 
 
-def _battery(group: list[_Candidate]) -> tuple[tuple[str, ...], bool]:
-    """The entity ids of the first battery source of a device that exists,
-    and whether it is a binary sensor (#48)."""
+def _battery(group: list[_Candidate]) -> tuple[BatterySource, ...]:
+    """The battery sources of a device that exist, in order (#48).
+
+    All of them, not only the first: when the first goes away the next takes
+    over without a gap (#74).
+    """
     own = [e for c in group for e in c.own]
     every = own + [e for c in group for e in c.others]
     sources = (
@@ -424,10 +452,11 @@ def _battery(group: list[_Candidate]) -> tuple[tuple[str, ...], bool]:
             True,
         ),
     )
-    for entities, binary in sources:
-        if entities:
-            return tuple(sorted(e.entity_id for e in entities)), binary
-    return (), False
+    return tuple(
+        (tuple(sorted(e.entity_id for e in entities)), binary)
+        for entities, binary in sources
+        if entities
+    )
 
 
 def _faults(

@@ -152,8 +152,9 @@ def test_the_examples_of_the_issue() -> None:
     assert title == "3 neue Probleme"
     assert text.splitlines() == [
         "Garden Sensor: seit 12 Stunden nicht erreichbar",
-        "Access Point Attic: Batterie schwach: 8 %",
-        "Front Door Lock: Batterie schwach: 9.5 %",
+        # The battery as #74 says it; without a type or a change, no more.
+        "Access Point Attic: Batterie 8 %",
+        "Front Door Lock: Batterie 9.5 %",
     ]
 
 

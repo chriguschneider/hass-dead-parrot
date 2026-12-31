@@ -34,15 +34,16 @@ def _read(path: Path) -> str:
 
 # Platforms whose entities sit on the device page of every watched device
 # (ADR-0009): their ids begin with the device's name, so the guides name them
-# as `select.<device>_when_offline`.
-DEVICE_PLATFORMS = ("select", "switch")
+# as `select.<device>_when_offline`. Of the buttons only these do (#74).
+DEVICE_PLATFORMS = ("date", "select", "switch", "text")
+DEVICE_BUTTONS = ("battery_replaced_now",)
 
 
 def _entities() -> set[str]:
     strings = json.loads(_read(COMPONENT / "strings.json"))
     return {
         f"{domain}.<device>_{key}"
-        if domain in DEVICE_PLATFORMS
+        if domain in DEVICE_PLATFORMS or key in DEVICE_BUTTONS
         else f"{domain}.dead_parrot_{key}"
         for domain, items in strings["entity"].items()
         for key in items
@@ -77,7 +78,9 @@ def test_docs_name_nothing_unknown() -> None:
     for name, path in ALL_DOCS.items():
         text = _read(path)
         found = set(re.findall(r"`((?:sensor|event|button)\.\w+)`", text))
-        found |= set(re.findall(r"`((?:select|switch)\.<device>_\w+)`", text))
+        found |= set(
+            re.findall(r"`((?:select|switch|text|date|button)\.<device>_\w+)`", text)
+        )
         found |= set(re.findall(r"`(dead_parrot\.\w+)`", text))
         assert found <= known, f"{name} names unknown {sorted(found - known)}"
 

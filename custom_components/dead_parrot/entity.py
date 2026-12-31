@@ -23,7 +23,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import incidents
+from . import batteries, incidents
 from .baseline import BETTER
 from .const import DOMAIN, signal_device_health
 from .coordinator import DeviceCheck, IntegrationConfigEntry, IntegrationCoordinator
@@ -120,6 +120,53 @@ class DeviceSettingEntity(CoordinatorEntity[IntegrationCoordinator]):
         """A setting changed: every device is judged again, and every entity
         that shows it is told."""
         self.coordinator.async_settings_changed()
+
+
+class BatteryEntity(DeviceSettingEntity):
+    """Battery data of one device with the check `battery` (#74).
+
+    Reads and writes the battery data of the watcher only.
+    """
+
+    def _shown(self) -> bool:
+        return self._device_id in self.coordinator.devices.with_battery
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._shown()
+
+    @property
+    def _battery(self) -> batteries.Battery:
+        return self.coordinator.devices.batteries.get(self._device_id)
+
+    def _store(self, battery: batteries.Battery) -> None:
+        devices = self.coordinator.devices
+        devices.batteries.set(self._device_id, battery)
+        devices.async_batteries_changed()
+        # Every device of the same model may show another type now.
+        self.coordinator.async_update_listeners()
+
+
+@callback
+def async_follow_battery_devices(
+    hass: HomeAssistant,
+    entry: IntegrationConfigEntry,
+    domain: str,
+    key: str,
+    make: Callable[[dr.DeviceEntry], Entity],
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """One entity on every device with the check `battery` (#74)."""
+    coordinator = entry.runtime_data.coordinator
+    async_follow_devices(
+        hass,
+        entry,
+        domain,
+        f"_{key}",
+        lambda: coordinator.devices.with_battery,
+        make,
+        async_add_entities,
+    )
 
 
 def _round(value: float | None) -> float | None:

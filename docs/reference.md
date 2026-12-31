@@ -53,14 +53,18 @@ that something changed. It is never an incident and sends no event.
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
 | `select.<device>_when_offline` | On the device page of every device that is not left out, with or without a Health sensor, under *Configuration*: the level of `offline`. The default for this device (`default_critical`, `default_daily`, `default_info` or `default_off`, after a setting for all devices), then `critical`, `daily`, `info`, `off`. The attribute `after` is the waiting time that applies now, in minutes, null while it is off. Administrators only; see [settings.md](settings.md#on-the-device-page). |
 | `switch.<device>_muted` | On the device page of every device with a Health sensor, under *Configuration*: on while the whole device is muted, with the attribute `until` (null without an end). On mutes it until switched off; off ends the mute of the device, not those of its checks. Administrators only. |
+| `text.<device>_battery_type` | On the device page of every device with the check `battery`, under *Configuration*: the battery it needs, such as `2× AAA`, `CR2032` or `Rechargeable`; empty when unknown. `AAA`, `2x AAA`, `2 x AAA` and `2×AAA` are read as quantity and type, any other text as the type; an empty text takes it back. A type that was not entered comes from the device itself (`source: sensor`) or from another device of the same manufacturer and model in the house (`source: same_model`). Administrators only. |
+| `date.<device>_battery_replaced` | On the same devices: the day of the last battery change, unknown without one. A date set here corrects the last change, or is the first one; the changes before it stay. Administrators only. |
+| `button.<device>_battery_replaced_now` | On the same devices: a battery change now. Every change is kept. Administrators only. |
 
 An incident that has been open for 14 days stays on the list (`ongoing`) but
 no longer counts.
 
 The entity ids are the English ones above in every language of Home
 Assistant, and the ids of a device's Health sensor and controls end in
-`_health`, `_when_offline` and `_muted` after the device's name; the names
-shown are translated.
+`_health`, `_when_offline`, `_muted`, `_battery_type`, `_battery_replaced` and
+`_battery_replaced_now` after the device's name; the names shown are
+translated.
 
 ## Actions
 
@@ -77,6 +81,8 @@ shown are translated.
 | `dead_parrot.test_message` | Administrators: sends one test message, clearly marked, to every message target; with `urgent: true` as an urgent one while `urgent_breaks_through` is on. The answer lists the targets that `failed`. |
 | `dead_parrot.set_own_check` | Administrators: make an own check (`name`, `entity_id`, `condition`, `value`, `level`, `after` or `steps`, `urgent`), or change one with `check`. The answer has its `check`. |
 | `dead_parrot.remove_own_check` | Administrators: remove an own check (`check`) and its mutes. |
+| `dead_parrot.set_battery` | Administrators: set the battery of a device (`device_id`) with any of `type` (`2x AAA` sets the quantity too), `quantity`, `note` and `replaced` (one or several moments with a time zone, none in the future; replaces every change stored). Only the fields given are replaced; null or an empty text takes one back. See [settings.md](settings.md#battery-type-and-changes). |
+| `dead_parrot.get_batteries` | Administrators: returns every device with a battery, its check on or off, with `device_id`, `name`, `area`, `level` (the battery in percent, null for a binary sensor or none), `type`, `quantity`, `source` (null when entered, else `sensor` or `same_model`), `note` and `replaced` (every change, oldest first). |
 
 A wrong combination (an unknown check, `after` for `battery`, a moment in the
 past, a sensor of another check) is refused with a message that says what is

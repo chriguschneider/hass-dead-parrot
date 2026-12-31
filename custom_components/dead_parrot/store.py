@@ -1,7 +1,8 @@
 """Open incidents and accepted moments in `.storage/dead_parrot`, the start of
 outages and the new devices in `.storage/dead_parrot.devices`, changed checks
 and mutes in `.storage/dead_parrot.settings`, what was sent to the phone in
-`.storage/dead_parrot.messages`.
+`.storage/dead_parrot.messages`, battery type and changes in
+`.storage/dead_parrot.batteries`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
 Incidents are keyed by entity registry id, devices by device registry id, so a
@@ -19,7 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
-from . import incidents, messages, settings
+from . import batteries, incidents, messages, settings
 from .checks import battery
 from .const import DOMAIN
 from .levels import Answer, CheckResult, Level
@@ -309,6 +310,49 @@ class SettingsStore:
         self._store.async_delay_save(lambda: data, SAVE_DELAY)
 
     async def async_save(self, value: settings.Settings) -> None:
+        """Save now, replacing a pending delayed save."""
+        await self._store.async_save(value.to_json())
+
+    async def async_remove(self) -> None:
+        """Delete the stored file."""
+        await self._store.async_remove()
+
+
+BATTERIES_KEY = f"{DOMAIN}.batteries"
+BATTERIES_VERSION = 1
+
+
+class BatteryStore:
+    """Load and save `.storage/dead_parrot.batteries`: type, quantity, note
+    and every change of each device's battery (#74)."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(
+            hass, BATTERIES_VERSION, BATTERIES_KEY
+        )
+
+    async def async_load(self) -> batteries.Batteries:
+        """The stored data; unreadable parts are dropped one by one."""
+        try:
+            data = await self._store.async_load()
+        except (
+            HomeAssistantError,
+            NotImplementedError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as err:
+            _LOGGER.warning("Stored batteries are unreadable, starting empty: %s", err)
+            data = None
+        return batteries.from_json(data)
+
+    @callback
+    def async_delay_save(self, value: batteries.Batteries) -> None:
+        """Save a little later; Store also writes a pending save at stop."""
+        data = value.to_json()
+        self._store.async_delay_save(lambda: data, SAVE_DELAY)
+
+    async def async_save(self, value: batteries.Batteries) -> None:
         """Save now, replacing a pending delayed save."""
         await self._store.async_save(value.to_json())
 
