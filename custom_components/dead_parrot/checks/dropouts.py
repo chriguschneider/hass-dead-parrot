@@ -66,6 +66,19 @@ def problem_since(
     return None
 
 
+def since_after_change(
+    moments: Sequence[datetime], since: datetime | None, now: datetime, limit: int
+) -> datetime | None:
+    """The start of a running problem after its number changed (#60).
+
+    Judged afresh with the new number: the problem goes on with its old start
+    when the moments are enough for it, else it ends.
+    """
+    if since is None or problem_since(moments, None, now, limit) is None:
+        return None
+    return since
+
+
 def check(
     *,
     moments: Sequence[datetime],

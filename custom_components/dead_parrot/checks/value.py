@@ -204,3 +204,40 @@ def evaluate(
             starts,
         )
     return CheckResult(Answer.OK, value=value, entity=entity), starts
+
+
+def starts_after_change(
+    old: Rule,
+    new: Rule,
+    starts: Mapping[Level, datetime],
+    fresh: Mapping[Level, datetime],
+    now: datetime,
+) -> dict[Level, datetime]:
+    """Since when the steps of a changed rule hold (#56, #60).
+
+    A step whose value stays keeps its start, also with a new level, waiting
+    time or `urgent`, so a running problem neither ends nor waits again. A
+    step with a new value is judged afresh, without the hold of the old one:
+    `fresh` are the steps of `new` that hold now when judged without any
+    start. While the old rule has a problem, such a step goes on with the old
+    start of its level, or else with the earliest old start; while it only
+    waits, the step starts again, so that no waiting time ends early. A new
+    condition starts every step again.
+    """
+    if old.condition != new.condition or not starts:
+        return {}
+    after_of = {step.level: step.after for step in old.steps}
+    running = any(
+        level in after_of and now - start >= after_of[level]
+        for level, start in starts.items()
+    )
+    by_value = {step.value: step.level for step in old.steps}
+    found: dict[Level, datetime] = {}
+    for step in new.steps:
+        was = by_value.get(step.value)
+        if was is not None:
+            if was in starts:
+                found[step.level] = starts[was]
+        elif running and step.level in fresh:
+            found[step.level] = starts.get(step.level, min(starts.values()))
+    return found

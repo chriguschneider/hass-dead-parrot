@@ -76,6 +76,35 @@ def check(
     return CheckResult(Answer.PROBLEM, found, LOW, value)
 
 
+def after_change(last: CheckResult | None, old: Rule, new: Rule) -> CheckResult | None:
+    """The last result after the limits or levels changed (#60).
+
+    A limit that stays keeps its hold, also with a new level; a new limit is
+    judged afresh, without the hold of the old one.
+    """
+    if last is None or last.answer is not Answer.PROBLEM:
+        return last
+    if last.value is None:
+        return CheckResult(Answer.PROBLEM, new.low, LOW)
+    value = last.value
+    held = {
+        limit
+        for limit, step in old.steps
+        if level(value, last.level, ((limit, step),)) is not None
+    }
+    found = max(
+        (
+            step
+            for limit, step in new.steps
+            if value < limit or (limit in held and value < limit + HYSTERESIS)
+        ),
+        default=None,
+    )
+    if found is None:
+        return CheckResult(Answer.OK, value=value)
+    return CheckResult(Answer.PROBLEM, found, LOW, value)
+
+
 def percent(state: str | None) -> float | None:
     """The value of a battery sensor's state; None without a number."""
     if state is None:

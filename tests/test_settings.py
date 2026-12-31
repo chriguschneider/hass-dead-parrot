@@ -363,7 +363,9 @@ def test_an_edited_own_check_keeps_its_starts_only_for_the_same_measure() -> Non
     old = settings.own_check("Too warm", ["a"], "above", steps)
     starts = {Level.DAILY: NOW, Level.CRITICAL: NOW + timedelta(minutes=1)}
 
-    def edited(**more) -> dict[Level, datetime]:
+    def edited(
+        at: datetime = NOW, fresh: dict[Level, datetime] | None = None, **more
+    ) -> dict[Level, datetime]:
         given = {"name": "Too warm", "sensors": ["a"], "condition": "above"}
         given |= {"steps": steps} | more
         new = settings.own_check(
@@ -373,7 +375,7 @@ def test_an_edited_own_check_keeps_its_starts_only_for_the_same_measure() -> Non
             given["steps"],
             given.get("urgent", False),
         )
-        return settings.starts_after_edit(old, new, starts)
+        return settings.starts_after_edit(old, new, starts, fresh or {}, at)
 
     assert edited(name="Warm", urgent=True) == starts
     # A step's level and waiting time change, its start stays with it.
@@ -385,5 +387,13 @@ def test_an_edited_own_check_keeps_its_starts_only_for_the_same_measure() -> Non
     ) == {Level.INFO: NOW, Level.CRITICAL: NOW + timedelta(minutes=1)}
     assert edited(sensors=["b"]) == {}
     assert edited(condition="older_than") == {}
-    assert edited(steps=[steps[0], {**steps[1], "value": 11}]) == {}
-    assert edited(steps=steps[:1]) == {}
+    # A new value while only waiting: that step starts again (#56), the
+    # others keep their start.
+    eleven = [steps[0], {**steps[1], "value": 11}]
+    assert edited(steps=eleven, fresh={Level.CRITICAL: NOW}) == {Level.DAILY: NOW}
+    assert edited(steps=steps[:1]) == {Level.DAILY: NOW}
+    # A new value while the problem runs: it goes on with its old start when
+    # the value is beyond the new one too, else it is over (#60).
+    later = NOW + timedelta(minutes=2)
+    assert edited(later, {Level.CRITICAL: later}, steps=eleven) == starts
+    assert edited(later, steps=eleven) == {Level.DAILY: NOW}

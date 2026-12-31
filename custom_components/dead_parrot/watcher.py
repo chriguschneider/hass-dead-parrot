@@ -8,7 +8,8 @@ one timer a minute for the running waiting times, `older_than` and
 (ADR-0008 section 9). There is no loop over all states and no template. The
 start of an outage, the dropouts of the last 3 hours, the last access point
 of a client, the last battery result, the start of a fault or of a step of a
-value check and the new devices are kept in `.storage/dead_parrot.devices`.
+value check, the last report of a `not_reported` check (#60) and the new
+devices are kept in `.storage/dead_parrot.devices`.
 The settings, mutes and own checks of #50 and #54 are kept in
 `.storage/dead_parrot.settings` and applied to every device here.
 """
@@ -18,12 +19,18 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    CoreState,
+    Event,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.debounce import Debouncer
@@ -32,6 +39,7 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
 )
+from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
 from . import settings
@@ -71,6 +79,33 @@ NOT_LOADED = frozenset(
 # docs/upstream.md, "Access point of a client": the UniFi client tracker names
 # its access point in this attribute while the client is connected.
 AP_MAC = "ap_mac"
+
+# What belongs to the run of Home Assistant, not to the entry: a reload keeps
+# it, a start of Home Assistant begins it again (#60).
+_RUN = f"{DOMAIN}_run"
+
+
+@dataclass
+class _Run:
+    """The start of the run, and the `last_reported` of the first known state
+    of each sensor of a `not_reported` check in it.
+
+    After a start many integrations write a restored state: the first state
+    of a sensor is no report, a later one is (#60).
+    """
+
+    start: datetime
+    first: dict[str, datetime] = field(default_factory=dict)
+    started: bool = False
+
+
+@callback
+def _run_of(hass: HomeAssistant) -> _Run:
+    run: _Run | None = hass.data.get(_RUN)
+    # A reload while Home Assistant starts belongs to that start.
+    if run is None or (hass.state is not CoreState.running and run.started):
+        run = hass.data[_RUN] = _Run(dt_util.utcnow())
+    return run
 
 
 class DeviceWatcher:
@@ -135,11 +170,7 @@ class DeviceWatcher:
         self._own: dict[str, tuple[str, tuple[str | None, ...]]] = {}
         # Where an own check showed while its sensor existed.
         self._own_home: dict[str, str] = {}
-        # The latest report of the sensors of each `not_reported` check. It
-        # starts when this watcher does: after a restart that is the start of
-        # Home Assistant (#54).
-        self._last_report: dict[str, datetime] = {}
-        self._started = dt_util.utcnow()
+        self._run = _run_of(hass)
         self._unsub_states: CALLBACK_TYPE | None = None
         self._listening = False
 
@@ -234,8 +265,14 @@ class DeviceWatcher:
             async_track_time_interval(self.hass, self._async_tick, TICK)
         )
         entry.async_on_unload(self._async_stop)
+        run = self._run
+
+        @callback
+        def _started(hass: HomeAssistant) -> None:
+            run.started = True
+
+        entry.async_on_unload(async_at_started(self.hass, _started))
         self._listening = True
-        self._started = dt_util.utcnow()
         self._follow()
 
     @property
@@ -286,7 +323,9 @@ class DeviceWatcher:
         devices = {device_id: self._applied(d) for device_id, d in self.raw.items()}
         changed = devices != self.devices
         followed = self.followed
+        now = dt_util.utcnow()
         if changed:
+            self._carry(self.devices, devices, now)
             self.devices = devices
             self._main_of = {m: d.id for d in devices.values() for m in d.members}
             self._by_entity = {
@@ -296,7 +335,6 @@ class DeviceWatcher:
         if self.followed != followed:
             self._follow()
         self._update_records()
-        now = dt_util.utcnow()
         self._update_integrations(now)
         parents = self.parents
         self._update_parents()
@@ -339,9 +377,8 @@ class DeviceWatcher:
                 home = self._own_home.get(key, key)
             found[key] = (home, entity_ids)
         self._own = found
-        for kept in (self._own_home, self._last_report):
-            for key in kept.keys() - found.keys():
-                del kept[key]
+        for key in self._own_home.keys() - found.keys():
+            del self._own_home[key]
 
     def own_entities(self, key: str) -> tuple[str | None, ...]:
         """The entity ids of an own check's sensors; None for a deleted one."""
@@ -381,46 +418,78 @@ class DeviceWatcher:
 
     @callback
     def _evaluate_own(self, key: str, now: datetime) -> CheckResult:
-        check: OwnCheck = self.settings.own[key]
+        kept = self._records.values.get(key, {})
+        result, starts = self._own_rule(key, self.settings.own[key].rule, kept, now)
+        self._keep_starts(key, kept, starts)
+        return result
+
+    @callback
+    def _own_rule(
+        self,
+        key: str,
+        rule: value.Rule,
+        since: dict[Level, datetime],
+        now: datetime,
+    ) -> tuple[CheckResult, dict[Level, datetime]]:
+        """An own check judged by a rule from the starts given."""
         _, entity_ids = self._own[key]
-        rule = check.rule
         existing = [e for e in entity_ids if e is not None]
         first = entity_ids[0]
         if not existing or (rule.condition != value.NOT_REPORTED and first is None):
-            return CheckResult(Answer.UNKNOWN, reason=value.MISSING, entity=first)
-        records = self._records
-        kept = records.values.get(key, {})
+            missing = CheckResult(Answer.UNKNOWN, reason=value.MISSING, entity=first)
+            return missing, dict(since)
         if rule.condition == value.NOT_REPORTED:
-            states = [self.hass.states.get(e) for e in existing]
-            reports = [
-                s.last_reported
-                for s in states
-                if s is not None and value.known(s.state)
-            ]
-            last = max([*reports, self._last_report.get(key, self._started)])
-            self._last_report[key] = last
-            result, starts = value.evaluate(
+            return value.evaluate(
                 rule,
                 state=None,
                 changed=None,
                 now=now,
-                since=kept,
-                last_report=last,
+                since=since,
+                last_report=self._last_report(key, existing, now),
                 entity=existing[0],
             )
+        assert first is not None
+        state = self.hass.states.get(first)
+        return value.evaluate(
+            rule,
+            state=None if state is None else state.state,
+            changed=None if state is None else state.last_changed,
+            now=now,
+            since=since,
+            entity=first,
+        )
+
+    @callback
+    def _last_report(self, key: str, entity_ids: list[str], now: datetime) -> datetime:
+        """The latest report of the sensors of a `not_reported` check, kept.
+
+        An open problem goes on over a reload and a restart until a sensor
+        really reports again. Without one the silence counts from the start
+        of Home Assistant at the earliest, so that a night with Home Assistant
+        switched off is no silence; a new check counts from now (#60).
+        """
+        run = self._run
+        reports = []
+        for entity_id in entity_ids:
+            state = self.hass.states.get(entity_id)
+            if state is None or not value.known(state.state):
+                continue
+            first = run.first.setdefault(entity_id, state.last_reported)
+            if state.last_reported > first:
+                reports.append(state.last_reported)
+        records = self._records
+        stored = records.reports.get(key)
+        if stored is None:
+            floor = now
+        elif key in records.values:
+            floor = stored
         else:
-            assert first is not None
-            state = self.hass.states.get(first)
-            result, starts = value.evaluate(
-                rule,
-                state=None if state is None else state.state,
-                changed=None if state is None else state.last_changed,
-                now=now,
-                since=kept,
-                entity=first,
-            )
-        self._keep_starts(key, kept, starts)
-        return result
+            floor = max(stored, run.start)
+        last = max([*reports, floor])
+        if last != stored:
+            records.reports[key] = last
+            self._store.async_delay_save(records)
+        return last
 
     @callback
     def _keep_starts(
@@ -438,7 +507,76 @@ class DeviceWatcher:
     def async_own_edited(self, key: str, old: OwnCheck, new: OwnCheck) -> None:
         """Keep or drop since when the steps of an edited own check hold."""
         kept = self._records.values.get(key, {})
-        self._keep_starts(key, kept, settings.starts_after_edit(old, new, kept))
+        now = dt_util.utcnow()
+        fresh: dict[Level, datetime] = {}
+        if kept and old.sensors == new.sensors and key in self._own:
+            _, fresh = self._own_rule(key, new.rule, {}, now)
+        self._keep_starts(
+            key, kept, settings.starts_after_edit(old, new, kept, fresh, now)
+        )
+
+    @callback
+    def _carry(
+        self, before: dict[str, Device], after: dict[str, Device], now: datetime
+    ) -> None:
+        """A changed setting keeps a running problem and its start (#60).
+
+        A new level, waiting time or `urgent` keeps them; a new limit or
+        number is judged afresh, without the hold of the old one, and a
+        problem that holds with it too goes on with its old start. `offline`
+        and `fault` keep their start anyway: they have no limit.
+        """
+        records = self._records
+        rules = {v.registry_id: v.rule for d in before.values() for v in d.values}
+        for device in after.values():
+            for sensor in device.values:
+                was = rules.get(sensor.registry_id)
+                kept = records.values.get(sensor.registry_id, {})
+                if was is None or was == sensor.rule or not kept:
+                    continue
+                state = self.hass.states.get(sensor.entity_id)
+                _, fresh = value.evaluate(
+                    sensor.rule,
+                    state=None if state is None else state.state,
+                    changed=None if state is None else state.last_changed,
+                    now=now,
+                    since={},
+                )
+                self._keep_starts(
+                    sensor.registry_id,
+                    kept,
+                    value.starts_after_change(was, sensor.rule, kept, fresh, now),
+                )
+            old = before.get(device.id)
+            if old is None:
+                continue
+            last = records.battery.get(device.id)
+            if (
+                last is not None
+                and old.battery
+                and device.battery
+                and old.battery_rule != device.battery_rule
+            ):
+                records.battery[device.id] = battery.after_change(
+                    last, old.battery_rule, device.battery_rule
+                )
+                self._store.async_delay_save(records)
+            since = records.dropouts_since.get(device.id)
+            if (
+                since is not None
+                and old.dropouts_rule is not None
+                and device.dropouts_rule is not None
+                and old.dropouts_rule.limit != device.dropouts_rule.limit
+                and dropouts.since_after_change(
+                    records.dropouts.get(device.id, ()),
+                    since,
+                    now,
+                    device.dropouts_rule.limit,
+                )
+                is None
+            ):
+                del records.dropouts_since[device.id]
+                self._store.async_delay_save(records)
 
     @callback
     def _move(self, old: str, new: str) -> None:
@@ -587,6 +725,13 @@ class DeviceWatcher:
         } | self.settings.own.keys()
         for ref in records.values.keys() - with_values:
             del records.values[ref]
+        silent = {
+            key
+            for key, check in self.settings.own.items()
+            if check.rule.condition == value.NOT_REPORTED
+        }
+        for key in records.reports.keys() - silent:
+            del records.reports[key]
         for device_id in network - self._last_network.keys():
             state = self.hass.states.get(self.devices[device_id].followed[0])
             if state is not None and _known(state.state):
