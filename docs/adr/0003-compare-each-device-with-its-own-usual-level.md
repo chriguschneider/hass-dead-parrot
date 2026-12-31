@@ -85,3 +85,17 @@ Measured on the daily means of 138 Wi-Fi sensors, 2026-10-16 to 12-29: 3
 device-days in 75 days (2 devices, 10 to 11 dB). A floor of -65 dBm for the
 usual level would have hidden all three.
 Decided by: owner.
+
+## Amendment 2026-12-31: Z-Wave and Zigbee
+
+- **Z-Wave** nodes report dBm and get the rule above unchanged. It has not
+  been measured on Z-Wave history; `signal` is `info`, so it never sends a
+  message. The background noise of the controller is not a device's signal.
+- **Zigbee** link quality (`lqi`, 0 to 255) is collected and shown as usual
+  level and spread, but is **never a problem** for now: the check answers
+  `unknown`. History exists since 2026-12-30 only; the rule and its numbers
+  come with a further amendment, measured on real history.
+- Both sensors are disabled by default in Home Assistant. Dead Parrot uses
+  them where the user enabled them and enables nothing itself (ADR-0002).
+
+Decided by: owner.
