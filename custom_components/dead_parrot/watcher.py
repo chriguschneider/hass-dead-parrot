@@ -1,8 +1,10 @@
 """`offline`, `dropouts`, `battery`, `fault` and `value` of every device and
 the own checks, between the runs of the coordinator (#44, #46, #48, #54), and
-what each device hangs on.
+what each device hangs on. The open updates of the house are counted here
+too, as information only (#100).
 
-Only the entities behind a check are followed, by state change events, plus
+Only the entities behind a check and the `update` entities are followed, by
+state change events, plus
 one timer a minute for the running waiting times, `older_than` and
 `not_reported`, which reads `last_reported` instead of following its sensors
 (ADR-0008 section 9). There is no loop over all states and no template. The
@@ -28,6 +30,7 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    Platform,
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -192,6 +195,11 @@ class DeviceWatcher:
         self._own: dict[str, tuple[str, tuple[str | None, ...]]] = {}
         # Where an own check showed while its sensor existed.
         self._own_home: dict[str, str] = {}
+        # The enabled `update` entities not of a device left out, with their
+        # integration, and those that are `on`: information only, no check
+        # (#100).
+        self._update_of: dict[str, str] = {}
+        self._open_updates: set[str] = set()
         self._run = _run_of(hass)
         self._unsub_states: CALLBACK_TYPE | None = None
         self._listening = False
@@ -351,7 +359,7 @@ class DeviceWatcher:
     def followed(self) -> set[str]:
         """The entity ids whose state changes are followed."""
         own = self.settings.own
-        return self._by_entity.keys() | {
+        return self._by_entity.keys() | self._update_of.keys() | {
             entity_id
             for key, (_, entity_ids) in self._own.items()
             if key in own and own[key].rule.condition != value.NOT_REPORTED
@@ -416,6 +424,9 @@ class DeviceWatcher:
                 e: d.id for d in devices.values() if d.checked for e in d.watched
             }
         self._update_own()
+        updates = self.updates
+        self._update_updates()
+        changed |= updates != self.updates
         if self.followed != followed:
             self._follow()
         self._update_records()
@@ -463,6 +474,44 @@ class DeviceWatcher:
         self._own = found
         for key in self._own_home.keys() - found.keys():
             del self._own_home[key]
+
+    @property
+    def updates(self) -> list[tuple[str, int]]:
+        """Integration and number of its open updates, highest first (#100)."""
+        counts = Counter(self._update_of[e] for e in self._open_updates)
+        return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+
+    @callback
+    def _update_updates(self) -> None:
+        """The `update` entities to count, from the registry, and which are on.
+
+        A skipped version is `off` (docs/upstream.md, "Apps and updates").
+        """
+        left_out = self.left_out
+        self._update_of = {
+            entry.entity_id: entry.platform
+            for entry in er.async_get(self.hass).entities.values()
+            if entry.domain == Platform.UPDATE
+            and entry.disabled_by is None
+            and entry.device_id not in left_out
+        }
+        self._open_updates = {
+            entity_id
+            for entity_id in self._update_of
+            if (state := self.hass.states.get(entity_id)) is not None
+            and state.state == STATE_ON
+        }
+
+    @callback
+    def _update_changed(self, entity_id: str, new_state: State | None) -> None:
+        was = entity_id in self._open_updates
+        if new_state is not None and new_state.state == STATE_ON:
+            self._open_updates.add(entity_id)
+        else:
+            self._open_updates.discard(entity_id)
+        if was != (entity_id in self._open_updates):
+            # No device changed: only the house sensor writes, once per burst.
+            self._on_change(set())
 
     def own_entities(self, key: str) -> tuple[str | None, ...]:
         """The entity ids of an own check's sensors; None for a deleted one."""
@@ -930,6 +979,9 @@ class DeviceWatcher:
     @callback
     def _async_state_changed(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
+        if entity_id in self._update_of:
+            # Also the entity of a check, e.g. behind `offline`.
+            self._update_changed(entity_id, event.data["new_state"])
         own = {
             key
             for key, (_, entity_ids) in self._own.items()
