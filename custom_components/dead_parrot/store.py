@@ -1,8 +1,8 @@
 """Open incidents and accepted moments in `.storage/dead_parrot`, the start of
 outages and the new devices in `.storage/dead_parrot.devices`, changed checks
 and mutes in `.storage/dead_parrot.settings`, what was sent to the phone in
-`.storage/dead_parrot.messages`, battery type and changes in
-`.storage/dead_parrot.batteries`.
+`.storage/dead_parrot.messages`, battery type, changes and open questions
+about a change in `.storage/dead_parrot.batteries`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
 Incidents are keyed by entity registry id, devices by device registry id, so a
