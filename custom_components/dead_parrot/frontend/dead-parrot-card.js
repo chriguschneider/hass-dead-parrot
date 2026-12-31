@@ -22,8 +22,8 @@ const GROUP_ORDER = ['gone', 'weaker', 'better', 'ongoing'];
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 const RADIO = {
-  en: { wifi: 'Wi-Fi', bluetooth: 'Bluetooth' },
-  de: { wifi: 'WLAN', bluetooth: 'Bluetooth' },
+  en: { wifi: 'Wi-Fi', bluetooth: 'Bluetooth', zwave: 'Z-Wave' },
+  de: { wifi: 'WLAN', bluetooth: 'Bluetooth', zwave: 'Z-Wave' },
 };
 
 export const TEXTS = {

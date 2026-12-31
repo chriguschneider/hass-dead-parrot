@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Z-Wave signal.** A Z-Wave node whose *Signal strength* sensor you enabled is compared with its own usual level, like a Wi-Fi device; the controller's background noise is left out. Z-Wave is on by itself and can be switched off under *radios* in the options. Requires restart.
+
 ### Changed
 
 - **Battery type is chosen from a list, and the quantity has a box of its own.** In place of one text such as `2× AAA`, the device page has *Battery type* with the usual types (AAA, AA, CR2032, …), *Rechargeable*, every type already used in your house and *Not entered*, and *Battery quantity* from 1 to 100. What you entered stays as it was; a type that is not in the list is kept and offered. Automations that set `text.…_battery_type` now use `select.…_battery_type` and `number.…_battery_quantity`; the old text entity is removed. *Requires restart.*

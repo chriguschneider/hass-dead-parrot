@@ -47,9 +47,14 @@ normal.
 ## Which devices
 
 The signal is compared for every device that has a signal sensor in dBm, on
-Wi-Fi (the device has a MAC connection) or Bluetooth. The option `radios`
-applies to this comparison and to incidents only. Incidents, events and the
-card come from these wireless devices alone.
+Wi-Fi (the device has a MAC connection), Bluetooth or Z-Wave. The option
+`radios` applies to this comparison and to incidents only. Incidents, events
+and the card come from these wireless devices alone.
+
+A **Z-Wave** node counts with its RSSI sensor (Z-Wave JS calls it *Signal
+strength*), with the same rule and from its own history, as for Wi-Fi. The
+background noise sensors of the controller are not a device's signal and are
+left out. Z-Wave JS ships the node sensor disabled.
 
 Many integrations ship their signal sensor **disabled**. To watch such a
 device, open its page in Home Assistant, choose the disabled signal entity,

@@ -29,6 +29,7 @@ from custom_components.dead_parrot.const import (
     GONE_AFTER,
     RADIO_BLUETOOTH,
     RADIO_WIFI,
+    RADIO_ZWAVE,
     SIGNAL_STEP,
 )
 
@@ -139,12 +140,40 @@ async def test_radios_can_be_chosen(
     result = await _configure(hass, config_entry, {CONF_RADIOS: [RADIO_WIFI]})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     # What is off is stored, not what is on (#62).
-    assert config_entry.options[CONF_RADIOS_OFF] == [RADIO_BLUETOOTH]
+    assert config_entry.options[CONF_RADIOS_OFF] == [RADIO_BLUETOOTH, RADIO_ZWAVE]
     assert CONF_RADIOS not in config_entry.options
 
     # The form shows the radios that are on.
     form = await hass.config_entries.options.async_init(config_entry.entry_id)
     assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI]
+
+
+async def test_zwave_can_be_switched_off(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await _configure(
+        hass, config_entry, {CONF_RADIOS: [RADIO_WIFI, RADIO_BLUETOOTH]}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_RADIOS_OFF] == [RADIO_ZWAVE]
+
+    coordinator = await _setup(hass, config_entry)
+    assert coordinator._radios == {RADIO_WIFI, RADIO_BLUETOOTH}
+
+
+async def test_beta_2_options_get_zwave(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """An entry saved by 0.1.0-beta.2 knew only Wi-Fi and Bluetooth; Z-Wave is
+    on without a change by the user (#86)."""
+    hass.config_entries.async_update_entry(
+        config_entry, options={**ALL, CONF_RADIOS_OFF: [RADIO_BLUETOOTH]}
+    )
+    form = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI, RADIO_ZWAVE]
+
+    coordinator = await _setup(hass, config_entry)
+    assert coordinator._radios == {RADIO_WIFI, RADIO_ZWAVE}
 
 
 def _suggested(form: dict[str, Any]) -> dict[str, Any]:

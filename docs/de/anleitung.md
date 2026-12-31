@@ -545,9 +545,15 @@ data:
 ### Signal
 
 Das Signal wird für jedes Gerät mit einem Signalsensor in dBm verglichen, über
-WLAN (das Gerät hat eine MAC-Verbindung) oder Bluetooth. Die Option `radios`
-gilt nur für diesen Vergleich und für Vorfälle. Vorfälle, Ereignisse und die
-Karte kommen weiterhin nur von diesen Funkgeräten.
+WLAN (das Gerät hat eine MAC-Verbindung), Bluetooth oder Z-Wave. Die Option
+`radios` gilt nur für diesen Vergleich und für Vorfälle. Vorfälle, Ereignisse
+und die Karte kommen weiterhin nur von diesen Funkgeräten.
+
+Ein **Z-Wave**-Knoten zählt mit seinem RSSI-Sensor (bei Z-Wave JS englisch
+*Signal strength*), mit derselben Regel und aus seinem eigenen
+Verlauf wie bei WLAN. Die Sensoren für das Grundrauschen des Controllers sind
+nicht das Signal eines Geräts und werden ausgelassen. Z-Wave JS liefert den
+Sensor des Knotens deaktiviert aus.
 
 Viele Integrationen liefern ihren Signalsensor **deaktiviert** aus. Um ein
 solches Gerät zu überwachen, öffnen Sie dessen Seite in Home Assistant, wählen
@@ -673,7 +679,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 
 | Option | Bedeutung | Standard |
 |---|---|---|
-| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth. Mindestens eine. Ein Gerät einer ausgeschalteten Funkart behält Zustand, `offline`, `battery` und Meldungen; nur sein Signal wird nicht verglichen. Gespeichert wird `radios_off`, die ausgeschalteten Funkarten, damit eine Funkart, die eine spätere Version dazubringt, eingeschaltet ist. | beide |
+| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth, Z-Wave. Mindestens eine. Ein Gerät einer ausgeschalteten Funkart behält Zustand, `offline`, `battery` und Meldungen; nur sein Signal wird nicht verglichen. Gespeichert wird `radios_off`, die ausgeschalteten Funkarten, damit eine Funkart, die eine spätere Version dazubringt, eingeschaltet ist. | alle |
 | `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. Jeder Registry-Eintrag eines Geräts lässt das ganze Gerät aus. | keine |
 | `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät in einem Vorfall als weg gilt (1 bis 1440). Sein Zustand wartet die Wartezeit seiner Art ab, ausser der Vorfall ist gemeinsam. | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
@@ -803,7 +809,7 @@ Geräten, dem üblichen und dem aktuellen Wert auflistet.
 - Aussetzer werden nur bei Netzwerkgeräten von UniFi gezählt. Eine Ursache
   wird eine Stufe weiter oben gesucht: eine Bridge oder der Access Point eines
   UniFi-Clients.
-- Das Signal nur von WLAN- und Bluetooth-Geräten. Zigbee-, Z-Wave- und
+- Das Signal nur von WLAN-, Bluetooth- und Z-Wave-Geräten. Zigbee- und
   Thread-Geräte werden auf offline geprüft, nicht auf ihr Signal.
 - Ein Gerät braucht 7 Tage Verlauf, bevor sein Signal beurteilt wird.
   Bluetooth-Geräte und neu aktivierte Signalsensoren lernen immer zuerst 7

@@ -31,6 +31,17 @@ states and long-term statistics.
 - **State class:** all device sensors above are `measurement`, so they have
   long-term statistics once enabled. The four "current" Z-Wave controller
   channels have none.
+- **Z-Wave node or controller** (#86): read 2026-12-31 in
+  `homeassistant/components/zwave_js/sensor.py`, source of the Home Assistant
+  version in `requirements_test.txt`. The RSSI of a node is a statistics
+  sensor with translation key `signal_strength` (key `rssi`,
+  `ENTITY_DESCRIPTION_NODE_STATISTICS_LIST`); the controller's own node gets
+  the controller list instead, whose noise sensors have translation keys
+  `signal_noise` (current, no state class) and `avg_signal_noise`
+  (`measurement`). All are `signal_strength` in dBm and disabled by default
+  (`ZWaveJSStatisticsSensorEntityDescription.entity_registry_enabled_default
+  = False`). A Z-Wave device has no connection, so the radio is told by the
+  platform `zwave_js` and the translation key.
 - **Not a device's link quality:** Bermuda (distance tracking), `mobile_app`
   (a phone moves) and the Z-Wave controller's background noise. Leave them out.
 - **Entity ids do not tell the radio:** both `_rssi` and `_signal_strength`
