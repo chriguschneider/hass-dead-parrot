@@ -156,7 +156,10 @@ def bluetooth_address(hass: HomeAssistant, sensor: er.RegistryEntry) -> str:
 
 
 def import_means(
-    hass: HomeAssistant, entity_id: str, rows: list[tuple[datetime, float]]
+    hass: HomeAssistant,
+    entity_id: str,
+    rows: list[tuple[datetime, float]],
+    unit: str = "dBm",
 ) -> None:
     """Hourly means as the recorder keeps them for a `measurement` sensor."""
     async_import_statistics(
@@ -168,7 +171,7 @@ def import_means(
             "source": "recorder",
             "statistic_id": entity_id,
             "unit_class": None,
-            "unit_of_measurement": "dBm",
+            "unit_of_measurement": unit,
         },
         [{"start": start, "mean": v, "min": v, "max": v} for start, v in rows],
     )

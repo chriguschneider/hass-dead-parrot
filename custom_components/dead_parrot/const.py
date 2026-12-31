@@ -34,7 +34,23 @@ def signal_device_health(device_id: str) -> str:
 RADIO_WIFI = "wifi"
 RADIO_BLUETOOTH = "bluetooth"
 RADIO_ZWAVE = "zwave"
-RADIOS = (RADIO_WIFI, RADIO_BLUETOOTH, RADIO_ZWAVE)
+RADIO_ZIGBEE = "zigbee"
+RADIOS = (RADIO_WIFI, RADIO_BLUETOOTH, RADIO_ZWAVE, RADIO_ZIGBEE)
+
+# ADR-0003, amendment 2026-12-31: Zigbee link quality is learned and shown,
+# but has no rule yet; its `signal` answers `unknown`.
+RULE_LEARNING_RADIOS = frozenset({RADIO_ZIGBEE})
+
+UNIT_DBM = "dBm"
+# docs/upstream.md, "Signal sensors in the registries": the link quality of
+# Zigbee2MQTT devices is an `mqtt` sensor in `lqi`, without a device class.
+UNIT_LQI = "lqi"
+ZIGBEE2MQTT_PLATFORM = "mqtt"
+
+
+def unit_of(radio: str) -> str:
+    """The unit of a radio's signal, as its sensor reports it."""
+    return UNIT_LQI if radio == RADIO_ZIGBEE else UNIT_DBM
 
 # docs/upstream.md, "Signal sensors in the registries": the RSSI sensor of a
 # Z-Wave node. The controller's background noise has other translation keys

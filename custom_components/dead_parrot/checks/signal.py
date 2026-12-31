@@ -14,6 +14,9 @@ WEAK_DBM = -75.0
 
 WEAKER = "weaker"
 WEAK = "weak"
+# The usual level is learned, but the rule for this radio is not there yet
+# (ADR-0003, amendment 2026-12-31: Zigbee link quality).
+LEARNING_RULE = "learning_rule"
 
 
 def check(
@@ -23,12 +26,17 @@ def check(
     mean_24h: float | None,
     weaker_since: datetime | None,
     shared: bool,
+    rule_learning: bool = False,
 ) -> CheckResult:
     """The `signal` result of one signal sensor.
 
     `weaker_since` is the start of the open `weaker` problem in an incident,
     None without one; `shared` tells whether that incident is shared.
+    `rule_learning` is a radio without a rule yet: `unknown`, whatever the
+    value.
     """
+    if rule_learning:
+        return CheckResult(Answer.UNKNOWN, reason=LEARNING_RULE, value=current)
     if weaker_since is not None:
         return CheckResult(
             Answer.PROBLEM,

@@ -36,7 +36,10 @@ from .const import (
     EXCLUDED_PLATFORMS,
     RADIO_BLUETOOTH,
     RADIO_WIFI,
+    RADIO_ZIGBEE,
     RADIO_ZWAVE,
+    UNIT_LQI,
+    ZIGBEE2MQTT_PLATFORM,
     ZWAVE_NODE_SIGNAL_KEY,
     ZWAVE_PLATFORM,
 )
@@ -49,7 +52,7 @@ class SignalSensor:
     """The one signal sensor chosen for a device.
 
     ``statistic_id`` is where its history is read: the sensor's own statistics
-    for Wi-Fi and Z-Wave, the one this integration writes for Bluetooth
+    for Wi-Fi, Z-Wave and Zigbee, the one this integration writes for Bluetooth
     (ADR-0006). ``address`` is the device's Bluetooth address, else None.
     """
 
@@ -88,6 +91,10 @@ def _radio_of_sensor(entry: er.RegistryEntry, device: dr.DeviceEntry) -> str | N
     # translation key of its RSSI sensor, never by the entity id.
     if entry.platform == ZWAVE_PLATFORM:
         return RADIO_ZWAVE if entry.translation_key == ZWAVE_NODE_SIGNAL_KEY else None
+    # A Zigbee2MQTT device has no connection either; its link quality is the
+    # only `mqtt` sensor in `lqi` (docs/upstream.md).
+    if _is_link_quality(entry):
+        return RADIO_ZIGBEE
     return radio_of(device.connections)
 
 
@@ -97,15 +104,28 @@ def _bluetooth_address(connections: Iterable[tuple[str, str]]) -> str | None:
     return next((v for k, v in connections if k == dr.CONNECTION_BLUETOOTH), None)
 
 
+def _is_link_quality(entry: er.RegistryEntry) -> bool:
+    return (
+        entry.platform == ZIGBEE2MQTT_PLATFORM
+        and entry.unit_of_measurement == UNIT_LQI
+        and (entry.device_class or entry.original_device_class) is None
+    )
+
+
 def _is_signal_sensor(entry: er.RegistryEntry) -> bool:
     return (
         entry.domain == SENSOR_DOMAIN
         and entry.disabled_by is None
         and entry.device_id is not None
         and entry.platform not in EXCLUDED_PLATFORMS
-        and (entry.device_class or entry.original_device_class)
-        == SensorDeviceClass.SIGNAL_STRENGTH
-        and entry.unit_of_measurement == SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+        and (
+            (
+                (entry.device_class or entry.original_device_class)
+                == SensorDeviceClass.SIGNAL_STRENGTH
+                and entry.unit_of_measurement == SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+            )
+            or _is_link_quality(entry)
+        )
         and (entry.capabilities or {}).get("state_class")
         == SensorStateClass.MEASUREMENT
     )

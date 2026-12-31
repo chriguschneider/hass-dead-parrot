@@ -39,7 +39,7 @@ from .checks import (
 )
 from .checks.value import NUMBERS
 from .checks.value import Rule as ValueRule
-from .const import DOMAIN
+from .const import DOMAIN, unit_of
 from .coordinator import IntegrationCoordinator, IntegrationData
 from .defaults import OTHER, VALUE_RULES
 from .devices import Device, FaultSensor, ValueSensor
@@ -373,6 +373,7 @@ def _signals(
                 None if check.result.spread is None else round(check.result.spread, 1)
             ),
             "current": attributes["current"],
+            "unit": unit_of(check.radio),
             "status": signal_status(registry_id, check, state),
         }
         rank = (state.open_problem(registry_id) is None, check.entity_id)
