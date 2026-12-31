@@ -22,8 +22,9 @@ How to change any of the numbers below: [settings.md](settings.md).
 exceptions:
 
 - disabled devices, and services (such as the sun); a service appears when a
-  row of the fault table with a level or of the value table below covers one of
-  its sensors, and then only with those sensors,
+  row of the [fault table](#faults) with a level or of the
+  [value table](#the-system-and-other-values) covers one of its sensors, and
+  then only with those sensors (a backup, for example, with `value:backup`),
 - phones (`mobile_app`) and Bermuda, as they move or measure distance,
 - devices without an enabled entity of their own integration (a device that
   only has entities of helpers such as Battery Notes),
@@ -36,10 +37,10 @@ MAC address. Dead Parrot treats them as **one** device; its Health sensor is
 on the device that is not the network client. UniFi network equipment
 (routers, switches, access points) is watched.
 
-Devices below another device ("child devices" in Home Assistant, such as the
-sensors of a hub that are shown as devices of their own) are not looked at
-for their own fault and battery sensors yet: such a sensor there gives no
-warning.
+Devices below another device ("child devices" in Home Assistant, a logical
+part of a parent device) are not looked at yet: a fault or battery sensor
+there gives no warning. A device that is only connected through another one (a
+bridge) is a device of its own and is watched.
 
 ## Offline
 
@@ -118,7 +119,8 @@ have no battery to change and are not checked.
 ## Faults
 
 Every fault sensor of a device gets a check of its own, named
-`fault:<translation key or device class>` (for example `fault:smoke`), with
+`fault:<translation key, device class or domain>` (for example `fault:smoke`
+or, for a lock, `fault:lock`), with
 the sensor's entity id as `entity`. When a device has two sensors with the
 same name, the first one keeps the plain name and the later ones get their
 registry id appended; a name once given does not change. Fault sensors are
@@ -136,7 +138,7 @@ first matching row counts:
 | any | a lock in state `jammed` | `critical` | 1 minute |
 | `synology_dsm` | `disk_exceed_bad_sector_thr`, `disk_below_remain_life_thr` | `critical` | 5 minutes |
 | `synology_dsm` | `status` (advice on settings, not a defect) | `info` | 1 hour |
-| `brother` | all | `info` | 1 hour |
+| `brother` | every binary sensor of a fault class above | `info` | 1 hour |
 | `miele` | `notification_active` | not watched, it also says that a programme has finished | |
 | `miele`, `vzug`, `bright_side`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | class `problem` | `daily` | 5 minutes |
 | `dreame_vacuum`, `husqvarna_automower` | sensor `error`, anything but `no_error` (and `wait_updating` for the mower) | `daily` | 5 minutes |

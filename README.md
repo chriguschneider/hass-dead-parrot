@@ -88,9 +88,9 @@ until tomorrow?*
 
 | State | Meaning |
 |---|---|
-| `critical` | Act now: network equipment or a lock is offline, network equipment keeps dropping out, a fault sensor reports smoke, gas, carbon monoxide, heat, overheating, overpowering or a failing disk, a lock is jammed, a system value or a backup is past its second limit, or an own check says so. |
-| `daily` | Broken, but it can wait until tomorrow: offline for longer than its kind allows, battery below 10 %, a fault, a system value or a backup past its first limit, an own check that says so, or gone or weaker together with many other devices. |
-| `info` | Good to know: battery below 30 %, the signal weaker than usual or weak, or the problem is explained by what the device hangs on (a bridge, an access point). |
+| `critical` | Act now: network equipment or a lock is offline, network equipment keeps dropping out, a fault sensor reports smoke, gas, carbon monoxide, heat, overheating, overpowering, overcurrent, overvoltage or a failing disk, a lock is jammed, a system value or the backup is past its second limit, or an own or changed check says so. |
+| `daily` | Broken, but it can wait until tomorrow: offline for longer than its kind allows, battery below 10 %, a fault, a system value or the backup past its first limit, a worn vacuum part, an own or changed check that says so, or gone or weaker together with many other devices. |
+| `info` | Good to know: battery below 30 %, the signal weaker than usual or weak, advice such as "restart required", or the problem is explained by what the device hangs on (a bridge, an access point). |
 | `ok` | No check found a problem, and at least one could tell. |
 | unknown | Nothing could be measured yet. Unknown is never OK. |
 
@@ -120,7 +120,7 @@ Nothing is sent until you choose a target. Then:
 - **At once** for a `critical` problem, replaced by *OK again* when it is
   over. Smoke, gas, carbon monoxide, overheating and overpowering break
   through a silent phone.
-- **Once a day** at 08:00 a summary of the `daily` and `critical` problems
+- **Once a day** (08:00 by default) a summary of the `daily` and `critical` problems
   that are new since the last one.
 - **Never** for `info`, muted problems and devices explained by a cause.
 

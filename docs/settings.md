@@ -13,8 +13,8 @@ fields are listed in [reference.md](reference.md#actions).
 
 ## Changing a check
 
-Every check can be changed for one fault sensor, one device or all devices,
-with `dead_parrot.set_check`. The most specific setting counts, field by
+Every built-in check can be changed for one fault or value sensor, one device
+or all devices, with `dead_parrot.set_check`. The most specific setting counts, field by
 field: sensor, then device, then all, then the built-in default. A device that
 only changes its waiting time keeps the level set for all devices.
 
@@ -22,16 +22,18 @@ only changes its waiting time keeps the level set for all devices.
 |---|---|---|
 | `level` | every check | `critical`, `daily`, `info`, or `off`: the check is not there. `signal` takes only `off`. |
 | `after` | `offline`, `fault:…` | Minutes until it is a problem (0 to 20160, 14 days). |
-| `limits` | `battery`, `value:…` | `battery`: percent per level, replaces the [battery table](checks.md#battery). `value:…`: the limit per level in the unit of the sensor (hours for `value:backup`), each step waiting as long as the built-in step of its level. A level that is missing is not used. Not together with `level`, except `off`; `level` alone gives every step that level. |
+| `limits` | `battery`, `value:…` | `battery`: percent per level, replaces the [battery table](checks.md#battery). `value:…`: the limit per level in the unit of the sensor (hours for `value:backup`), each step waiting as long as the built-in step of its level, or as the first built-in step for a level that has none. A level that is missing is not used. Not together with `level`, except `off`. `level` alone gives every battery step that level; a value check keeps one step, the one that holds first, with that level. |
 | `count` | `dropouts` | Dropouts within one hour (2 to 100). |
 | `urgent` | all but `signal` | A critical problem breaks through a silent phone (see [messages.md](messages.md#a-silent-phone)). |
 
 - `check` is `offline`, `dropouts`, `battery`, `signal`, `fault:<key>` or
   `value:<key>` as the Health sensor lists it, without an appended registry
   id. `entity_id` is for a fault or value sensor only, `device_id` may be any
-  device of a group; without both the setting is for all devices.
+  device of a group; without both the setting is for all devices. Own checks
+  are changed with `dead_parrot.set_own_check`, see below.
 - A fault sensor without a default becomes a normal check once it has a
-  level, waiting 5 minutes unless `after` is set. `offline` of a device not
+  level, waiting 5 minutes unless `after` is set. This does not reach a
+  service: one whose fault sensors all lack a default does not appear at all. `offline` of a device not
   checked by default needs a level, and then waits 12 hours unless `after` is
   set.
 - `signal: off` leaves the signal out of the Health; the usual level is still
@@ -47,13 +49,14 @@ only changes its waiting time keeps the level set for all devices.
   check.
 - `dead_parrot.reset_check` removes the setting of one scope: what is below it
   applies again.
-- `dead_parrot.get_settings` returns every setting and mute with registry ids,
-  names and entity ids, each with the built-in default it replaces. Under
-  `defaults` it lists the built-in defaults for all devices of `offline`,
+- `dead_parrot.get_settings` returns every setting with its registry id,
+  name and entity id and the built-in default it replaces, and every mute
+  with its device id, name, check and end. Under `defaults` it lists the
+  built-in defaults for all devices of `offline` (the row "everything else"),
   `dropouts`, `battery` and `signal`, and the waiting time of a fault sensor
-  without a default; the defaults of the value table are not in that list,
-  they are in [checks.md](checks.md#the-system-and-other-values) (a setting
-  of a value check shows the one it replaces).
+  without a default. The fault and value tables and the other rows of the
+  offline table are not in that list; they are in [checks.md](checks.md), and
+  a setting of such a check shows the default it replaces.
 - Settings are kept in `.storage/dead_parrot.settings`, by registry id: a
   rename keeps them, a deleted device or sensor takes them along (a disabled
   one does not). Removing the integration deletes the file.
