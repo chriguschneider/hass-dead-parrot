@@ -188,12 +188,11 @@ class Settings:
         """True when any setting applies."""
         return any(k in self.checks for k in self._keys(check, device_id, sensor_id))
 
-    def set(self, key: Key, setting: Setting) -> Setting:
-        """Replace the fields given; returns the setting as it is now."""
+    def with_fields(self, key: Key, setting: Setting) -> Settings:
+        """A copy with the fields given replaced; raises `Invalid`."""
         merged = setting.over(self.checks.get(key, Setting()))
         validate(key.check, key.scope, merged)
-        self.checks[key] = merged
-        return merged
+        return Settings(self.checks | {key: merged}, dict(self.mutes))
 
     def reset(self, key: Key) -> bool:
         """Remove a setting; True if there was one."""
@@ -211,7 +210,9 @@ class Settings:
         ]
         return max(ends, default=None)
 
-    def mute(self, device_id: str, name: str | None, until: datetime, now: datetime):
+    def mute(
+        self, device_id: str, name: str | None, until: datetime, now: datetime
+    ) -> None:
         """Mute a device or one of its results until a moment in the future."""
         if until <= now:
             raise Invalid("in_the_past", until=until.isoformat())

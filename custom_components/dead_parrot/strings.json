@@ -89,6 +89,51 @@
     },
     "no_open_incident": {
       "message": "The device {device_id} is not part of an open incident."
+    },
+    "unknown_check": {
+      "message": "There is no check {check}. Checks are offline, dropouts, battery, signal and fault:<key> of a fault sensor that exists."
+    },
+    "check_not_on_device": {
+      "message": "The device {device_id} has no check {check}."
+    },
+    "field_not_for_check": {
+      "message": "{field} cannot be set for {check}."
+    },
+    "signal_only_off": {
+      "message": "signal can only be switched off (level: off): its usual level is learned."
+    },
+    "unknown_level": {
+      "message": "There is no level {level}. Levels are critical, daily, info and off."
+    },
+    "after_out_of_range": {
+      "message": "after must be between 0 and 20160 minutes (14 days)."
+    },
+    "count_out_of_range": {
+      "message": "count must be between 2 and 100."
+    },
+    "limits_out_of_range": {
+      "message": "limits needs at least one level with a percentage above 0 and up to 100."
+    },
+    "limits_and_level": {
+      "message": "limits already carry their levels: give level only as off, or reset it first."
+    },
+    "no_field": {
+      "message": "Give at least one of level, after, limits, count or urgent."
+    },
+    "sensor_only_for_fault": {
+      "message": "A sensor can be given only for a fault check, not for {check}."
+    },
+    "unknown_sensor": {
+      "message": "{entity_id} is not a fault sensor watched by Dead Parrot."
+    },
+    "sensor_of_other_check": {
+      "message": "{entity_id} belongs to {other}, not to {check}."
+    },
+    "needs_level": {
+      "message": "{check} is not checked here by default: give it a level."
+    },
+    "in_the_past": {
+      "message": "{until} is not in the future."
     }
   },
   "services": {
@@ -119,6 +164,98 @@
     "get_devices": {
       "name": "Get devices",
       "description": "Returns every watched device with its radio, usual level, spread, current value and status."
+    },
+    "set_check": {
+      "name": "Set check",
+      "description": "Changes a check for one sensor, one device or all devices. Only the fields given are replaced. For administrators.",
+      "fields": {
+        "check": {
+          "name": "Check",
+          "description": "offline, dropouts, battery, signal, or fault:<key> as listed on the Health sensor."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "One device. Leave device and sensor empty for all devices."
+        },
+        "entity_id": {
+          "name": "Sensor",
+          "description": "One fault sensor, for a fault check only."
+        },
+        "level": {
+          "name": "Level",
+          "description": "critical, daily, info, or off: the check is not there. signal can only be off."
+        },
+        "after": {
+          "name": "Waiting time",
+          "description": "Minutes until offline or a fault is a problem (0 to 20160)."
+        },
+        "limits": {
+          "name": "Battery limits",
+          "description": "Percent per level, for example daily: 20 and info: 40. Replaces the table; a level that is missing is not used."
+        },
+        "count": {
+          "name": "Dropouts",
+          "description": "Dropouts within one hour that are a problem (2 to 100)."
+        },
+        "urgent": {
+          "name": "Urgent",
+          "description": "A critical problem should break through a silent phone. Used by the messages of a later version."
+        }
+      }
+    },
+    "reset_check": {
+      "name": "Reset check",
+      "description": "Removes the setting of a check for one sensor, one device or all devices: what is below it applies again. For administrators.",
+      "fields": {
+        "check": {
+          "name": "Check",
+          "description": "The check of the setting."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "One device. Leave device and sensor empty for the setting of all devices."
+        },
+        "entity_id": {
+          "name": "Sensor",
+          "description": "One fault sensor."
+        }
+      }
+    },
+    "mute": {
+      "name": "Mute",
+      "description": "A known problem: the device or one of its checks no longer counts in the house until then. Its Health stays as it is. For administrators.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The device."
+        },
+        "check": {
+          "name": "Check",
+          "description": "One check as listed on the Health sensor. Leave empty for the whole device."
+        },
+        "until": {
+          "name": "Until",
+          "description": "A date (the start of that day) or a date and time, in the future."
+        }
+      }
+    },
+    "unmute": {
+      "name": "Unmute",
+      "description": "Ends a mute before its time. For administrators.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "The device."
+        },
+        "check": {
+          "name": "Check",
+          "description": "One check. Leave empty to end every mute of the device."
+        }
+      }
+    },
+    "get_settings": {
+      "name": "Get settings",
+      "description": "Returns every setting and mute with registry ids, names and entity ids, and the built-in defaults. For administrators."
     }
   }
 }

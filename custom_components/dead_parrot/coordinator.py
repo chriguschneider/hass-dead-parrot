@@ -63,6 +63,7 @@ from .const import (
     signal_device_health,
 )
 from .levels import Answer, CheckResult, worse
+from .settings import OFF
 from .store import IncidentStore
 from .watcher import DeviceWatcher
 
@@ -158,7 +159,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # The last problem of every device others may hang on (#46).
         self._spans: dict[str, causes.Span] = {}
         self.devices = DeviceWatcher(
-            hass, self._excluded, self.count_from, self._async_devices_changed
+            hass,
+            self._excluded,
+            self.count_from,
+            lambda: self._count_from,
+            self._async_devices_changed,
         )
         # Sensors seen with a state other than `unavailable` since setup; one
         # that never was is not reported as gone.
@@ -293,9 +298,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         `offline` is the watcher's: its waiting time and level decide alone.
         The signal sensor adds only a `gone` problem of a shared incident
         (#46). A device whose `offline` is not checked has none at all.
+        `signal` that is off leaves the health; its incidents stay (#50).
         """
         results = dict(self._signal_health.get(device_id, {}))
         from_signal = results.pop(OFFLINE, None)
+        if self.devices.settings.resolve(SIGNAL, device_id).level == OFF:
+            results.pop(SIGNAL, None)
         device = self.devices.devices.get(device_id)
         own = self.devices.results.get(device_id, {})
         results |= own
@@ -307,22 +315,66 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         return results
 
     def _health(self) -> dict[str, dict[str, CheckResult]]:
-        """The checks of every device, those explained by a cause at `info`."""
+        """The checks of every device, those explained by a cause at `info`,
+        each marked when adjusted, urgent or muted (#50)."""
         ids = self._signal_health.keys() | self.devices.results.keys()
-        merged = {device_id: self._merged(device_id) for device_id in sorted(ids)}
+        merged = {
+            device_id: results
+            for device_id in sorted(ids)
+            if (results := self._merged(device_id))
+        }
         now = dt_util.utcnow()
         self._spans = causes.track(
             self._spans,
             {device_id: causes.problem_start(r) for device_id, r in merged.items()},
             now,
         )
+        if self.devices.settings.expire(now):
+            self.devices.async_save_settings()
         parents = self.devices.parents
         return {
-            device_id: causes.explain(
-                device_id, results, parents.get(device_id, ()), self._spans, now
+            device_id: self._marked(
+                device_id,
+                causes.explain(
+                    device_id, results, parents.get(device_id, ()), self._spans, now
+                ),
+                now,
             )
             for device_id, results in merged.items()
         }
+
+    def _marked(
+        self, device_id: str, results: dict[str, CheckResult], now: datetime
+    ) -> dict[str, CheckResult]:
+        found = self.devices.settings
+        device = self.devices.devices.get(device_id)
+        marked = {}
+        for name, result in results.items():
+            if name == SIGNAL:
+                adjusted = found.adjusted(SIGNAL, device_id)
+            else:
+                adjusted = device is not None and name in device.adjusted
+            marked[name] = replace(
+                result,
+                adjusted=adjusted,
+                urgent=device is not None and name in device.urgent,
+                muted_until=found.muted_until(device_id, name, now),
+            )
+        return marked
+
+    @property
+    def signal_devices(self) -> set[str]:
+        """Main ids of the devices with a signal sensor, `signal` off or not."""
+        return set(self._signal_health)
+
+    def muted_until(self, device_id: str) -> datetime | None:
+        """The end of the mute of a whole device; None when not muted."""
+        return self.devices.settings.muted_until(device_id, None, dt_util.utcnow())
+
+    @callback
+    def async_settings_changed(self) -> None:
+        """A setting or mute changed: every device is judged again at once."""
+        self.devices.async_settings_changed()
 
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]

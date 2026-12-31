@@ -12,7 +12,9 @@ battery result, the start of a fault and the new devices are kept in
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -28,12 +30,14 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
+from . import settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
 from .checks import BATTERY, DROPOUTS, OFFLINE, battery, dropouts, fault, offline
 from .const import DOMAIN
 from .devices import Device, async_discover
 from .levels import Answer, CheckResult
-from .store import DeviceRecords, DeviceStore
+from .settings import Setting, Settings
+from .store import DeviceRecords, DeviceStore, SettingsStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,14 +75,24 @@ class DeviceWatcher:
         hass: HomeAssistant,
         excluded: frozenset[str],
         count_from: Callable[[str], datetime | None],
+        grace_end: Callable[[], datetime],
         on_change: Callable[[set[str] | None], None],
     ) -> None:
         self.hass = hass
         self._excluded = excluded
         self._count_from = count_from
+        self._grace_end = grace_end
         self._on_change = on_change
         self._store = DeviceStore(hass)
         self._records = DeviceRecords()
+        self._settings_store = SettingsStore(hass)
+        self.settings = Settings()
+        # The devices as found, with their built-in defaults.
+        self.raw: dict[str, Device] = {}
+        # Devices of `raw` per config entry: an entry with one device is that
+        # device (#50).
+        self._per_entry: Counter[str] = Counter()
+        # The devices after the settings.
         self.devices: dict[str, Device] = {}
         # The watcher's checks of every checked device, by main registry id.
         self.results: dict[str, dict[str, CheckResult]] = {}
@@ -105,24 +119,55 @@ class DeviceWatcher:
         """The main registry id of the device's group."""
         return self._main_of.get(device_id, device_id)
 
+    def _alone(self, device: Device) -> bool:
+        """The only device of its config entry (#50)."""
+        return self._per_entry[device.config_entry_id] == 1
+
     @property
     def integrations(self) -> list[tuple[str, datetime]]:
-        """Domain and since of the integrations not loaded for 15 minutes."""
+        """Domain and since of the integrations not loaded for 15 minutes.
+
+        Only entries with several devices, of which at least one has a
+        checked `offline`: an entry with one device is that device (#50).
+        """
         now = dt_util.utcnow()
+        listed = {
+            d.config_entry_id
+            for d in self.devices.values()
+            if d.default is not None and not self._alone(d)
+        }
         found = []
         for entry_id, since in self._not_loaded.items():
             entry = self.hass.config_entries.async_get_entry(entry_id)
-            if entry is not None and now - since >= INTEGRATION_AFTER:
+            if (
+                entry is not None
+                and entry_id in listed
+                and now - since >= INTEGRATION_AFTER
+            ):
                 found.append((entry.domain, since))
         return sorted(found)
 
     async def async_load(self) -> None:
-        """Read the stored records; never fails the setup."""
+        """Read the stored records and settings; never fails the setup."""
         self._records = await self._store.async_load()
+        self.settings = await self._settings_store.async_load()
 
     async def async_save_now(self) -> None:
         """Write the records at once, e.g. before the entry unloads."""
         await self._store.async_save(self._records)
+        await self._settings_store.async_save(self.settings)
+
+    @callback
+    def async_settings_changed(self) -> None:
+        """A setting or mute changed: judge every device again at once."""
+        self._settings_store.async_delay_save(self.settings)
+        self.async_update_devices()
+        self._on_change(None)
+
+    @callback
+    def async_save_settings(self) -> None:
+        """Save the settings a little later, e.g. after mutes ended."""
+        self._settings_store.async_delay_save(self.settings)
 
     @callback
     def async_start(self, entry: ConfigEntry) -> None:
@@ -179,7 +224,10 @@ class DeviceWatcher:
     @callback
     def async_update_devices(self) -> bool:
         """Read the registries again and judge every device; True if changed."""
-        devices = async_discover(self.hass, self._excluded)
+        self._forget_deleted()
+        self.raw = async_discover(self.hass, self._excluded)
+        self._per_entry = Counter(d.config_entry_id for d in self.raw.values())
+        devices = {device_id: self._applied(d) for device_id, d in self.raw.items()}
         changed = devices != self.devices
         if changed:
             self.devices = devices
@@ -202,6 +250,72 @@ class DeviceWatcher:
         return changed
 
     @callback
+    def _forget_deleted(self) -> None:
+        """Settings and mutes leave with a deleted device or sensor, not with
+        a disabled one (#50)."""
+        dev_reg = dr.async_get(self.hass)
+        entities = er.async_get(self.hass).entities
+        if self.settings.forget(
+            lambda device_id: dev_reg.async_get(device_id) is not None,
+            lambda registry_id: entities.get_entry(registry_id) is not None,
+        ):
+            self._settings_store.async_delay_save(self.settings)
+
+    def _applied(self, device: Device) -> Device:
+        """The device after the settings (#50)."""
+        found = self.settings
+        device_id = device.id
+        adjusted: set[str] = set()
+        urgent: set[str] = set()
+
+        def resolve(name: str, check: str, sensor_id: str | None = None) -> Setting:
+            if found.adjusted(check, device_id, sensor_id):
+                adjusted.add(name)
+            return found.resolve(check, device_id, sensor_id)
+
+        setting = resolve(OFFLINE, OFFLINE)
+        default = settings.offline_rule(device.default, setting)
+        if default is not None and setting.urgent:
+            urgent.add(OFFLINE)
+        dropouts_rule = None
+        if device.network_state is not None:
+            setting = resolve(DROPOUTS, DROPOUTS)
+            dropouts_rule = settings.dropouts_rule(setting)
+            if dropouts_rule is not None and setting.urgent:
+                urgent.add(DROPOUTS)
+        battery_ids, battery_rule = device.battery, device.battery_rule
+        if device.battery:
+            setting = resolve(BATTERY, BATTERY)
+            rule = settings.battery_rule(setting)
+            if rule is None:
+                battery_ids = ()
+            else:
+                battery_rule = rule
+                if setting.urgent:
+                    urgent.add(BATTERY)
+        faults = []
+        for sensor in device.faults:
+            rule = settings.fault_rule(
+                sensor.fault, resolve(sensor.name, sensor.key, sensor.registry_id)
+            )
+            if rule is None:
+                continue
+            faults.append(replace(sensor, fault=rule))
+            if rule.urgent and rule.level is not None:
+                urgent.add(sensor.name)
+        return replace(
+            device,
+            default=default,
+            dropouts_rule=dropouts_rule,
+            battery=battery_ids,
+            battery_binary=device.battery_binary and bool(battery_ids),
+            battery_rule=battery_rule,
+            faults=tuple(faults),
+            adjusted=frozenset(adjusted),
+            urgent=frozenset(urgent),
+        )
+
+    @callback
     def _update_records(self) -> None:
         records = self._records
         before = records.to_json()
@@ -221,11 +335,7 @@ class DeviceWatcher:
         checked = {d.id for d in self.devices.values() if d.default is not None}
         for device_id in records.offline_since.keys() - checked:
             del records.offline_since[device_id]
-        network = {
-            d.id
-            for d in self.devices.values()
-            if d.default is not None and d.network_state is not None
-        }
+        network = {d.id for d in self.devices.values() if d.has_dropouts}
         for kept in (records.dropouts, records.dropouts_since, self._last_network):
             for device_id in kept.keys() - network:
                 del kept[device_id]
@@ -401,19 +511,20 @@ class DeviceWatcher:
         if device.default is not None:
             results[OFFLINE] = self._offline(device, now)
             since = self._not_loaded.get(device.config_entry_id)
-            entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
             if (
                 since is not None
                 and now - since >= INTEGRATION_AFTER
                 # Between two ticks the entry may have loaded again.
-                and entry is not None
-                and entry.state in NOT_LOADED
+                and self._entry_not_loaded(device)
+                # An entry with one device is that device: `offline` judges
+                # it as usual (#50).
+                and not self._alone(device)
             ):
                 # Its devices say nothing now; no device is named after it
                 # (#46).
                 results[OFFLINE] = CheckResult(Answer.UNKNOWN, reason=INTEGRATION)
-            if device.network_state is not None:
-                results[DROPOUTS] = self._dropouts(device, now)
+        if device.has_dropouts:
+            results[DROPOUTS] = self._dropouts(device, now)
         if device.battery:
             results[BATTERY] = self._battery(device)
         results |= self._faults(device, now)
@@ -440,6 +551,7 @@ class DeviceWatcher:
             low=low,
             last=last,
             offline=self._is_offline(device) is True,
+            rule=device.battery_rule,
         )
         if (value is not None or low is not None) and result != last:
             records.battery[device.id] = result
@@ -490,11 +602,13 @@ class DeviceWatcher:
     @callback
     def _dropouts(self, device: Device, now: datetime) -> CheckResult:
         """`dropouts` of network equipment; starts and ends its problem."""
+        rule = device.dropouts_rule
+        assert rule is not None
         records = self._records
         kept = records.dropouts.get(device.id, [])
         moments = dropouts.recent(kept, now)
         old_since = records.dropouts_since.get(device.id)
-        since = dropouts.problem_since(moments, old_since, now)
+        since = dropouts.problem_since(moments, old_since, now, rule.limit)
         if moments != kept or since != old_since:
             if moments:
                 records.dropouts[device.id] = moments
@@ -511,11 +625,24 @@ class DeviceWatcher:
             since=since,
             now=now,
             available=state is not None and state.state != STATE_UNAVAILABLE,
+            level=rule.level,
         )
 
     @callback
+    def _entry_not_loaded(self, device: Device) -> bool:
+        entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
+        return entry is not None and entry.state in NOT_LOADED
+
+    @callback
     def _is_offline(self, device: Device) -> bool | None:
-        """Whether the device is offline now; None when nothing tells."""
+        """Whether the device is offline now; None when nothing tells.
+
+        The only device of an entry that is not loaded is offline: a relay
+        without power while Home Assistant starts leaves its entry waiting
+        for a retry (#50).
+        """
+        if self._alone(device) and self._entry_not_loaded(device):
+            return True
         if device.never_unavailable:
             return None
         states = [self.hass.states.get(e) for e in device.followed]
@@ -546,6 +673,21 @@ class DeviceWatcher:
             elif is_offline is False and since is not None:
                 since = None
                 del records.offline_since[device.id]
+                self._store.async_delay_save(records)
+        elif (
+            since is None
+            and self._alone(device)
+            and self._entry_not_loaded(device)
+        ):
+            # The only device of an entry that is not loaded: its outage
+            # starts when the entry was first seen not loaded, after the
+            # startup grace (#50).
+            start = max(
+                self._not_loaded.setdefault(device.config_entry_id, now),
+                self._grace_end(),
+            )
+            if now >= start:
+                since = records.offline_since[device.id] = start
                 self._store.async_delay_save(records)
         if is_offline is True and since is None:
             self._pending.add(device.id)

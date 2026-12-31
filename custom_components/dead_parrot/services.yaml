@@ -13,3 +13,82 @@ confirm:
       selector:
         device:
 get_devices:
+set_check:
+  fields:
+    check:
+      required: true
+      example: "offline"
+      selector:
+        text:
+    device_id:
+      selector:
+        device:
+    entity_id:
+      selector:
+        entity:
+    level:
+      selector:
+        select:
+          options:
+            - critical
+            - daily
+            - info
+            - "off"
+    after:
+      example: 2880
+      selector:
+        number:
+          min: 0
+          max: 20160
+          unit_of_measurement: min
+    limits:
+      example: '{"daily": 20, "info": 40}'
+      selector:
+        object:
+    count:
+      selector:
+        number:
+          min: 2
+          max: 100
+    urgent:
+      selector:
+        boolean:
+reset_check:
+  fields:
+    check:
+      required: true
+      example: "offline"
+      selector:
+        text:
+    device_id:
+      selector:
+        device:
+    entity_id:
+      selector:
+        entity:
+mute:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+    check:
+      example: "battery"
+      selector:
+        text:
+    until:
+      required: true
+      example: "2027-03-21"
+      selector:
+        text:
+unmute:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+    check:
+      example: "battery"
+      selector:
+        text:
+get_settings:
