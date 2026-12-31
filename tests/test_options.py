@@ -119,7 +119,15 @@ async def test_flow_offers_the_defaults(
     # Submitting the form as it is shown stores the defaults.
     result = await hass.config_entries.options.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {**ALL, CONF_EXCLUDED_DEVICES: []}
+    assert result["data"] == {
+        **ALL,
+        CONF_EXCLUDED_DEVICES: [],
+        # The messages (#52): no target, so nothing is sent.
+        "targets": [],
+        "summary_time": "08:00:00",
+        "urgent_breaks_through": True,
+        "say_when_over": True,
+    }
     assert GONE_AFTER == timedelta(minutes=ALL[CONF_GONE_AFTER])
 
 

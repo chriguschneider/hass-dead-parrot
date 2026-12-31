@@ -1,0 +1,406 @@
+"""Sending the messages to the chosen targets (ADR-0008 section 7, #52).
+
+The only file that calls an action of another integration (ADR-0002,
+amendment): `notify.<name>` actions and `notify.send_message` for notify
+entities. Without a target nothing is decided, remembered or sent.
+
+What is sent comes from `messages.py`, the words from `texts.py`. A target
+that fails does not stop the others: a critical message is tried again every
+minute for 30 minutes, a summary for one hour, then a warning in the log,
+once. A chosen target that does not exist is a repair issue.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_time_interval,
+)
+from homeassistant.util import dt as dt_util
+
+from . import messages, texts
+from .const import (
+    CONF_SAY_WHEN_OVER,
+    CONF_SUMMARY_TIME,
+    CONF_TARGETS,
+    CONF_URGENT_BREAKS_THROUGH,
+    DOMAIN,
+    SIGNAL_HEALTH,
+)
+from .messages import CLEAR, CRITICAL, OVER, SUMMARY, Message
+from .store import MessagesStore
+
+if TYPE_CHECKING:
+    from .coordinator import IntegrationCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+NOTIFY = "notify"
+SEND_MESSAGE = "send_message"
+# The notify actions of the companion app are named after the phone (#52).
+MOBILE_APP = "mobile_app_"
+TICK = timedelta(minutes=1)
+# Set by the owner in #52.
+RETRY_CRITICAL_FOR = timedelta(minutes=30)
+RETRY_SUMMARY_FOR = timedelta(hours=1)
+
+ISSUE_MISSING = "missing_target"
+
+# Data of the companion app; the source is in docs/upstream.md, "Messages to
+# the companion app". `alarm_stream` is the Android channel that sounds on a
+# silent phone; the other two are this integration's own channels, so that
+# both can be changed on the phone.
+GROUP = "dead_parrot"
+CHANNEL_CRITICAL = "dead_parrot_critical"
+CHANNEL_SUMMARY = "dead_parrot_summary"
+CHANNEL_URGENT = "alarm_stream"
+SUMMARY_TAG = "dead_parrot_summary"
+TEST_TAG = "dead_parrot_test"
+CLEAR_NOTIFICATION = "clear_notification"
+
+
+def options_of(entry: ConfigEntry) -> tuple[tuple[str, ...], messages.Options]:
+    """The targets and options of the messages; stored options without them
+    stay valid."""
+    options = entry.options
+    summary_time = messages.SUMMARY_TIME
+    if (value := options.get(CONF_SUMMARY_TIME)) is not None:
+        try:
+            summary_time = time.fromisoformat(value)
+        except (TypeError, ValueError):
+            _LOGGER.warning("Unreadable time of the summary, using 08:00")
+    return tuple(options.get(CONF_TARGETS, ())), messages.Options(
+        summary_time=summary_time,
+        urgent=bool(options.get(CONF_URGENT_BREAKS_THROUGH, True)),
+        over=bool(options.get(CONF_SAY_WHEN_OVER, True)),
+    )
+
+
+def companion_data(
+    kind: str, *, tag: str | None, urgent: bool, device_id: str | None
+) -> dict[str, Any]:
+    """The `data` of a message to the companion app.
+
+    Android and iOS read their own keys and ignore the others, so one set
+    serves both.
+    """
+    data: dict[str, Any] = {"group": GROUP}
+    if tag is not None:
+        data["tag"] = tag
+    if device_id is not None:
+        page = f"/config/devices/device/{device_id}"
+        data |= {"clickAction": page, "url": page}
+    if kind == CRITICAL:
+        data |= {"ttl": 0, "priority": "high", "channel": CHANNEL_CRITICAL}
+        if urgent:
+            data["channel"] = CHANNEL_URGENT
+            data["push"] = {"sound": {"name": "default", "critical": 1, "volume": 1.0}}
+    elif kind == OVER:
+        data["channel"] = CHANNEL_CRITICAL
+    elif kind == SUMMARY:
+        data["channel"] = CHANNEL_SUMMARY
+    return data
+
+
+@dataclass
+class _Outgoing:
+    """One message to one target, until it is sent or given up."""
+
+    target: str
+    kind: str
+    title: str
+    text: str
+    data: dict[str, Any]
+    first: datetime
+
+
+class Notifier:
+    """Decides on every change of the health and sends to every target."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        coordinator: IntegrationCoordinator,
+    ) -> None:
+        self.hass = hass
+        self._entry = entry
+        self._coordinator = coordinator
+        self.targets, self.options = options_of(entry)
+        self._store = MessagesStore(hass)
+        self.state = messages.State()
+        self._retry: list[_Outgoing] = []
+        self._unsub_wake: CALLBACK_TYPE | None = None
+
+    async def async_load(self) -> None:
+        """Read what was sent before; never fails the setup."""
+        self.state = await self._store.async_load()
+
+    async def async_save_now(self) -> None:
+        await self._store.async_save(self.state)
+
+    @callback
+    def async_start(self) -> None:
+        """Follow the health of the devices until the entry unloads."""
+        entry = self._entry
+        self._remove_issues(keep=set(self.targets))
+        if not self.targets:
+            return
+        entry.async_on_unload(
+            self._coordinator.async_add_listener(self._async_evaluate)
+        )
+        entry.async_on_unload(
+            async_dispatcher_connect(self.hass, SIGNAL_HEALTH, self._async_evaluate)
+        )
+        entry.async_on_unload(
+            async_track_time_interval(self.hass, self._async_tick, TICK)
+        )
+        entry.async_on_unload(self._async_stop)
+
+    @callback
+    def _async_stop(self) -> None:
+        if self._unsub_wake is not None:
+            self._unsub_wake()
+            self._unsub_wake = None
+
+    @callback
+    def _async_tick(self, now: datetime) -> None:
+        self._async_retry()
+        self._async_evaluate()
+
+    @callback
+    def _async_evaluate(self, *_: Any) -> None:
+        if not self.targets or self._coordinator.data is None:
+            return
+        now = dt_util.utcnow()
+        # Nothing is sent during the startup grace (#52).
+        if now < self._coordinator.grace_end:
+            return
+        self._update_issues()
+        before = messages.to_json(self.state)
+        decision = messages.decide(
+            self.state,
+            self._coordinator.health,
+            self._coordinator.devices.integrations,
+            now,
+            dt_util.get_default_time_zone(),
+            self.options,
+        )
+        if messages.to_json(self.state) != before:
+            self._store.async_delay_save(self.state)
+        self._wake_at(decision.wake_at)
+        for message in decision.messages:
+            self._async_send_message(message, now)
+
+    @callback
+    def _wake_at(self, moment: datetime | None) -> None:
+        if self._unsub_wake is not None:
+            self._unsub_wake()
+            self._unsub_wake = None
+        if moment is None:
+            return
+
+        @callback
+        def _wake(now: datetime) -> None:
+            self._unsub_wake = None
+            self._async_evaluate()
+
+        self._unsub_wake = async_track_point_in_utc_time(self.hass, _wake, moment)
+
+    def _names(self, message: Message) -> texts.Names:
+        dev_reg = dr.async_get(self.hass)
+        area_reg = ar.async_get(self.hass)
+        problems = [*message.problems, *(e.problem for e in message.ended)]
+        devices: dict[str, tuple[str, str]] = {}
+        for device_id in {p.device_id for p in problems}:
+            device = dev_reg.async_get(device_id)
+            if device is None:
+                continue
+            area = None if device.area_id is None else area_reg.async_get_area(
+                device.area_id
+            )
+            entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
+            devices[device_id] = (
+                texts.display_name(
+                    device.name_by_user or device.name or device_id,
+                    None if area is None else area.name,
+                ),
+                "" if entry is None else entry.domain,
+            )
+        entities = {}
+        for problem in problems:
+            if problem.entity is not None:
+                state = self.hass.states.get(problem.entity)
+                entities[problem.entity] = (
+                    problem.entity if state is None else state.name
+                )
+        return texts.Names(devices, entities)
+
+    @callback
+    def _async_send_message(self, message: Message, now: datetime) -> None:
+        lang = texts.language(self.hass.config.language)
+        title, text = texts.render(message, lang, now, self._names(message))
+        device_ids = {p.device_id for p in message.problems} | {
+            e.problem.device_id for e in message.ended
+        }
+        device_id = next(iter(device_ids)) if len(device_ids) == 1 else None
+        tag = SUMMARY_TAG if message.kind == SUMMARY else message.tag
+        data = companion_data(
+            message.kind, tag=tag, urgent=message.urgent, device_id=device_id
+        )
+        for target in self.targets:
+            if message.kind == CLEAR and not self._is_companion(target):
+                # Only the companion app can take a message back.
+                continue
+            outgoing = _Outgoing(target, message.kind, title, text, data, now)
+            self.hass.async_create_task(
+                self._async_try(outgoing), f"{DOMAIN} message", eager_start=True
+            )
+
+    @callback
+    def _async_retry(self) -> None:
+        now = dt_util.utcnow()
+        retry, self._retry = self._retry, []
+        for outgoing in retry:
+            limit = RETRY_SUMMARY_FOR if outgoing.kind == SUMMARY else (
+                RETRY_CRITICAL_FOR
+            )
+            if now - outgoing.first > limit:
+                _LOGGER.warning(
+                    "A message could not be sent to %s; giving up", outgoing.target
+                )
+                continue
+            self.hass.async_create_task(
+                self._async_try(outgoing), f"{DOMAIN} message", eager_start=True
+            )
+
+    async def _async_try(self, outgoing: _Outgoing) -> None:
+        if not await self._async_call(outgoing):
+            self._retry.append(outgoing)
+
+    def _is_companion(self, target: str) -> bool:
+        domain, _, name = target.partition(".")
+        return (
+            domain == NOTIFY
+            and name.startswith(MOBILE_APP)
+            and self._kind(target) == "action"
+        )
+
+    def _kind(self, target: str) -> str | None:
+        """`entity`, `action`, or None when the target does not exist."""
+        domain, _, name = target.partition(".")
+        if domain != NOTIFY or not name:
+            return None
+        if er.async_get(self.hass).async_get(target) is not None or (
+            self.hass.states.get(target) is not None
+        ):
+            return "entity"
+        if self.hass.services.has_service(NOTIFY, name):
+            return "action"
+        return None
+
+    async def _async_call(self, outgoing: _Outgoing) -> bool:
+        """Send one message to one target; False when it failed."""
+        target = outgoing.target
+        kind = self._kind(target)
+        name = target.partition(".")[2]
+        try:
+            if kind == "entity":
+                await self.hass.services.async_call(
+                    NOTIFY,
+                    SEND_MESSAGE,
+                    {
+                        "entity_id": target,
+                        "title": outgoing.title,
+                        "message": outgoing.text,
+                    },
+                    blocking=True,
+                )
+            elif kind == "action":
+                payload: dict[str, Any]
+                if outgoing.kind == CLEAR:
+                    payload = {
+                        "message": CLEAR_NOTIFICATION,
+                        "data": {"tag": outgoing.data.get("tag")},
+                    }
+                else:
+                    payload = {"title": outgoing.title, "message": outgoing.text}
+                    if name.startswith(MOBILE_APP):
+                        payload["data"] = outgoing.data
+                await self.hass.services.async_call(
+                    NOTIFY, name, payload, blocking=True
+                )
+            else:
+                return False
+        except (HomeAssistantError, ValueError) as err:
+            _LOGGER.debug("Sending to %s failed: %s", target, err)
+            return False
+        return True
+
+    async def async_test_message(self, urgent: bool) -> list[str]:
+        """Send the test message to every target now; the targets that failed."""
+        lang = texts.language(self.hass.config.language)
+        title, text = texts.for_test_message(lang, urgent=urgent)
+        urgent = urgent and self.options.urgent
+        data = companion_data(CRITICAL, tag=TEST_TAG, urgent=urgent, device_id=None)
+        failed = []
+        now = dt_util.utcnow()
+        for target in self.targets:
+            outgoing = _Outgoing(target, CRITICAL, title, text, data, now)
+            if not await self._async_call(outgoing):
+                failed.append(target)
+        return failed
+
+    @callback
+    def _update_issues(self) -> None:
+        for target in self.targets:
+            issue_id = f"{ISSUE_MISSING}_{target}"
+            if self._kind(target) is None:
+                ir.async_create_issue(
+                    self.hass,
+                    DOMAIN,
+                    issue_id,
+                    is_fixable=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key=ISSUE_MISSING,
+                    translation_placeholders={"target": target},
+                )
+            else:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    @callback
+    def _remove_issues(self, keep: set[str]) -> None:
+        remove_issues(self.hass, keep)
+
+
+@callback
+def remove_issues(hass: HomeAssistant, keep: set[str] | None = None) -> None:
+    """Remove the repair issues of targets that are no longer chosen."""
+    keep = keep or set()
+    prefix = f"{ISSUE_MISSING}_"
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if (
+            domain == DOMAIN
+            and issue_id.startswith(prefix)
+            and issue_id.removeprefix(prefix) not in keep
+        ):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+def targets_in(options: Mapping[str, Any]) -> int:
+    """How many targets are chosen, for the diagnostics."""
+    return len(options.get(CONF_TARGETS, ()))

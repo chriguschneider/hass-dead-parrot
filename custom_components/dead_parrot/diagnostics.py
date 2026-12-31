@@ -22,7 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 
-from .const import VERSION
+from .const import CONF_TARGETS, VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .levels import count_unset, house_counts, house_entry, is_affected, is_muted
 from .settings import kind, setting_to_json
@@ -38,6 +38,8 @@ TO_REDACT = {
     "serial",
     "serial_number",
     "unique_id",
+    # A notify action is named after a phone, and so after its owner (#52).
+    CONF_TARGETS,
 }
 
 
@@ -104,6 +106,7 @@ async def async_get_config_entry_diagnostics(
             "integrations_not_loaded": len(coordinator.devices.integrations),
             "new": sum(d in coordinator.devices.new for d in coordinator.health),
             "unset": count_unset(coordinator.health.values()),
+            "messages": _messages(entry),
         },
         TO_REDACT,
     )
@@ -143,6 +146,21 @@ def _settings(coordinator: IntegrationCoordinator) -> dict[str, Any]:
             "device": sum(name is None for _, name in found.mutes),
             "check": sum(name is not None for _, name in found.mutes),
         },
+    }
+
+
+def _messages(entry: IntegrationConfigEntry) -> dict[str, Any]:
+    """Counts of what was sent; no target, device or tag (#52)."""
+    notifier = entry.runtime_data.notifier
+    state = notifier.state
+    return {
+        # Not `targets`: that key is redacted wherever it is.
+        "target_count": len(notifier.targets),
+        "on_phone": len(state.sent),
+        "summarized": len(state.summarized),
+        "summary_day": (
+            None if state.summary_day is None else state.summary_day.isoformat()
+        ),
     }
 
 

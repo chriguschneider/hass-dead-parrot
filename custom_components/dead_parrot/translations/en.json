@@ -26,6 +26,24 @@
           "excluded_devices": "Left-out devices are not watched. An open problem of such a device ends without a closed event of its own.",
           "gone_after": "How long a signal sensor has to stay unavailable (1 to 1440).",
           "shared_min_devices": "Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50)."
+        },
+        "sections": {
+          "messages": {
+            "name": "Messages",
+            "description": "Critical problems are sent at once, the others at most once a day. Nothing is sent without a target.",
+            "data": {
+              "targets": "Targets",
+              "summary_time": "Time of the daily summary",
+              "urgent_breaks_through": "Urgent checks break through a silent phone",
+              "say_when_over": "Say when it is over"
+            },
+            "data_description": {
+              "targets": "notify actions (such as the companion app's) and notify entities. Leave empty for no messages.",
+              "summary_time": "A summary missed because Home Assistant was not running is sent until 4 hours after this time.",
+              "urgent_breaks_through": "Only checks marked urgent: smoke, gas, carbon monoxide, overheating and overpowering by default. Companion app only.",
+              "say_when_over": "Replaces a critical message by one that says how long it lasted. Off: the message is only removed."
+            }
+          }
         }
       }
     },
@@ -134,6 +152,15 @@
     },
     "in_the_past": {
       "message": "{until} is not in the future."
+    },
+    "no_target": {
+      "message": "No message target is chosen in the options of Dead Parrot."
+    }
+  },
+  "issues": {
+    "missing_target": {
+      "title": "Message target {target} does not exist",
+      "description": "Dead Parrot should send messages to {target}, but there is no such notify action or entity. Choose another target in the options of Dead Parrot, or set up the one that is missing. This issue goes away by itself."
     }
   },
   "services": {
@@ -199,7 +226,7 @@
         },
         "urgent": {
           "name": "Urgent",
-          "description": "A critical problem should break through a silent phone. Used by the messages of a later version."
+          "description": "A critical problem breaks through a silent phone (companion app), when the option of the messages allows it."
         }
       }
     },
@@ -256,6 +283,16 @@
     "get_settings": {
       "name": "Get settings",
       "description": "Returns every setting and mute with registry ids, names and entity ids, and the built-in defaults. For administrators."
+    },
+    "test_message": {
+      "name": "Test message",
+      "description": "Sends one test message, clearly marked as such, to every target of the messages. The answer lists the targets that failed. For administrators.",
+      "fields": {
+        "urgent": {
+          "name": "Urgent",
+          "description": "Send it as an urgent message that breaks through a silent phone (companion app)."
+        }
+      }
     }
   }
 }

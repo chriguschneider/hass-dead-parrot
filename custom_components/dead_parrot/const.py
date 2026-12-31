@@ -42,7 +42,16 @@ CONF_EXCLUDED_DEVICES = "excluded_devices"
 CONF_GONE_AFTER = "gone_after"
 CONF_SHARED_MIN_DEVICES = "shared_min_devices"
 
-DEFAULT_GONE_AFTER_MINUTES = int(GONE_AFTER.total_seconds() // 60)
+# Messages (ADR-0008 section 7, #52): kept flat in the options, shown in a
+# section of their own.
+SECTION_MESSAGES = "messages"
+CONF_TARGETS = "targets"
+CONF_SUMMARY_TIME = "summary_time"
+CONF_URGENT_BREAKS_THROUGH = "urgent_breaks_through"
+CONF_SAY_WHEN_OVER = "say_when_over"
+DEFAULT_SUMMARY_TIME = "08:00:00"
+
+DEFAULT_GONE_AFTER_MINUTES =int(GONE_AFTER.total_seconds() // 60)
 GONE_AFTER_RANGE = (1, 1440)
 # Same number as incidents.SHARED_MIN_DEVICES (ADR-0004); a test keeps them equal.
 DEFAULT_SHARED_MIN_DEVICES = 5

@@ -48,4 +48,6 @@ async def test_no_update_interval_option(hass: HomeAssistant) -> None:
         "excluded_devices",
         "gone_after",
         "shared_min_devices",
+        # The section of the messages (#52), see tests/test_notify.py.
+        "messages",
     }

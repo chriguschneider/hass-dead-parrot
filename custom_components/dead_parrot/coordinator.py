@@ -17,6 +17,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import (
     SIGNAL_CONFIG_ENTRY_CHANGED,
@@ -36,6 +37,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import causes, incidents, sources
+
+if TYPE_CHECKING:
+    from .notify import Notifier
 from .baseline import (
     LEARNING,
     WINDOW_DAYS,
@@ -81,6 +85,7 @@ class IntegrationData:
     """Everything a loaded entry needs, stored on ``entry.runtime_data``."""
 
     coordinator: IntegrationCoordinator
+    notifier: Notifier
 
 
 type IntegrationConfigEntry = ConfigEntry[IntegrationData]
@@ -237,6 +242,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if self._count_from is _NOT_YET:
             entry.async_on_unload(async_at_started(self.hass, self._async_started))
         self.devices.async_start(entry)
+
+    @property
+    def grace_end(self) -> datetime:
+        """The end of the startup grace; far in the future until HA started."""
+        return self._count_from
 
     @callback
     def _async_started(self, hass: HomeAssistant) -> None:

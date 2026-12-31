@@ -12,7 +12,9 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     DeviceSelector,
     DeviceSelectorConfig,
     NumberSelector,
@@ -21,20 +23,30 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TimeSelector,
 )
 
 from .const import (
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
     CONF_RADIOS,
+    CONF_SAY_WHEN_OVER,
     CONF_SHARED_MIN_DEVICES,
+    CONF_SUMMARY_TIME,
+    CONF_TARGETS,
+    CONF_URGENT_BREAKS_THROUGH,
     DEFAULT_GONE_AFTER_MINUTES,
     DEFAULT_SHARED_MIN_DEVICES,
+    DEFAULT_SUMMARY_TIME,
     DOMAIN,
     GONE_AFTER_RANGE,
     RADIOS,
+    SECTION_MESSAGES,
     SHARED_MIN_DEVICES_RANGE,
 )
+
+NOTIFY = "notify"
+SEND_MESSAGE = "send_message"
 
 
 def _whole_number(low: int, high: int) -> NumberSelector:
@@ -72,6 +84,19 @@ class IntegrationOptionsFlow(OptionsFlow):
     The "weaker than usual" rule has no option on purpose (ADR-0003).
     """
 
+    def _targets(self) -> list[str]:
+        """The notify actions and entities there are, plus those chosen."""
+        hass = self.hass
+        actions = {
+            f"{NOTIFY}.{name}"
+            for name in hass.services.async_services_for_domain(NOTIFY)
+            # These need an entity or are no phone: not a target of their own.
+            if name not in (SEND_MESSAGE, "persistent_notification")
+        }
+        entities = set(hass.states.async_entity_ids(NOTIFY))
+        chosen = set(self.config_entry.options.get(CONF_TARGETS, ()))
+        return sorted(actions | entities | chosen)
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -80,6 +105,7 @@ class IntegrationOptionsFlow(OptionsFlow):
             if not user_input[CONF_RADIOS]:
                 errors[CONF_RADIOS] = "no_radio"
             else:
+                given = user_input[SECTION_MESSAGES]
                 return self.async_create_entry(
                     data={
                         CONF_RADIOS: user_input[CONF_RADIOS],
@@ -91,6 +117,11 @@ class IntegrationOptionsFlow(OptionsFlow):
                         CONF_SHARED_MIN_DEVICES: int(
                             user_input[CONF_SHARED_MIN_DEVICES]
                         ),
+                        # Kept flat: stored options without them stay valid.
+                        CONF_TARGETS: list(given.get(CONF_TARGETS, [])),
+                        CONF_SUMMARY_TIME: given[CONF_SUMMARY_TIME],
+                        CONF_URGENT_BREAKS_THROUGH: given[CONF_URGENT_BREAKS_THROUGH],
+                        CONF_SAY_WHEN_OVER: given[CONF_SAY_WHEN_OVER],
                     }
                 )
 
@@ -115,9 +146,50 @@ class IntegrationOptionsFlow(OptionsFlow):
                 vol.Required(
                     CONF_SHARED_MIN_DEVICES, default=DEFAULT_SHARED_MIN_DEVICES
                 ): _whole_number(*SHARED_MIN_DEVICES_RANGE),
+                vol.Required(SECTION_MESSAGES, default={}): section(
+                    vol.Schema(
+                        {
+                            # Optional and without a default: empty is no
+                            # messages at all (ADR-0008 section 7).
+                            vol.Optional(CONF_TARGETS): SelectSelector(
+                                SelectSelectorConfig(
+                                    options=self._targets(),
+                                    multiple=True,
+                                    custom_value=True,
+                                    mode=SelectSelectorMode.DROPDOWN,
+                                )
+                            ),
+                            vol.Required(
+                                CONF_SUMMARY_TIME, default=DEFAULT_SUMMARY_TIME
+                            ): TimeSelector(),
+                            vol.Required(
+                                CONF_URGENT_BREAKS_THROUGH, default=True
+                            ): BooleanSelector(),
+                            vol.Required(CONF_SAY_WHEN_OVER, default=True): (
+                                BooleanSelector()
+                            ),
+                        }
+                    ),
+                    {"collapsed": False},
+                ),
             }
         )
-        suggested = user_input if user_input is not None else self.config_entry.options
+        if user_input is not None:
+            suggested = user_input
+        else:
+            options = self.config_entry.options
+            suggested = dict(options) | {
+                SECTION_MESSAGES: {
+                    key: options[key]
+                    for key in (
+                        CONF_TARGETS,
+                        CONF_SUMMARY_TIME,
+                        CONF_URGENT_BREAKS_THROUGH,
+                        CONF_SAY_WHEN_OVER,
+                    )
+                    if key in options
+                }
+            }
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(schema, suggested),

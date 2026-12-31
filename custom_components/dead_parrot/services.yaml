@@ -92,3 +92,9 @@ unmute:
       selector:
         text:
 get_settings:
+test_message:
+  fields:
+    urgent:
+      default: false
+      selector:
+        boolean:
