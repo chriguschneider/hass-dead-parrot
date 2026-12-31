@@ -89,6 +89,26 @@
         }
       }
     },
+    "select": {
+      "when_offline": {
+        "name": "Wenn offline",
+        "state": {
+          "default_critical": "Vorgabe: kritisch",
+          "default_daily": "Vorgabe: morgen",
+          "default_info": "Vorgabe: Info",
+          "default_off": "Vorgabe: aus",
+          "critical": "Kritisch",
+          "daily": "Morgen",
+          "info": "Info",
+          "off": "Aus"
+        },
+        "state_attributes": {
+          "after": {
+            "name": "Wartezeit"
+          }
+        }
+      }
+    },
     "sensor": {
       "health": {
         "name": "Zustand",
@@ -101,6 +121,16 @@
       },
       "incidents": {
         "name": "Vorfälle"
+      }
+    },
+    "switch": {
+      "muted": {
+        "name": "Stummgeschaltet",
+        "state_attributes": {
+          "until": {
+            "name": "Bis"
+          }
+        }
       }
     }
   },
@@ -331,7 +361,7 @@
         },
         "until": {
           "name": "Bis",
-          "description": "Ein Datum (der Beginn dieses Tages) oder Datum und Uhrzeit, in der Zukunft."
+          "description": "Ein Datum (der Beginn dieses Tages) oder Datum und Uhrzeit, in der Zukunft. Leer lassen, um bis zum Beenden stummzuschalten."
         }
       }
     },

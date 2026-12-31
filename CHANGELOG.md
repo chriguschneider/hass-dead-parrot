@@ -9,8 +9,14 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings on the device page.** Every device with a Health sensor gets two controls under *Configuration*, for administrators: *When offline* shows which level applies (the default says what it is) and changes it, and *Muted* mutes the device until you switch it off. Both show changes made with the actions at once, and the other way round. Requires restart.
+- `dead_parrot.mute` without `until` mutes until unmuted; such a mute shows `muted_until: null`, and `dead_parrot.get_devices` has a new field `muted`. Requires restart.
+
 ### Fixed
 
+- A message that failed is tried again a minute later, not sometimes in the same moment. Requires restart.
 - Home Assistant 2026.12 no longer logs a warning at every start about Dead Parrot reading the connections of a child device. A signal sensor on a child device is skipped, as before. Requires restart.
 
 ## [v0.1.0-beta.1] — 2026-12-31

@@ -76,7 +76,6 @@ mute:
       selector:
         text:
     until:
-      required: true
       example: "2027-03-21"
       selector:
         text:

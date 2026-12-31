@@ -27,6 +27,7 @@ from .const import SIGNAL_HEALTH, signal_device_health
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
     DeadParrotEntity,
+    async_follow_devices,
     better_attributes,
     check_attributes,
     group,
@@ -46,6 +47,7 @@ from .levels import (
     is_affected,
     is_muted,
 )
+from .settings import until_to_json
 
 PARALLEL_UPDATES = 0
 
@@ -68,44 +70,16 @@ async def async_setup_entry(
     """
     coordinator = entry.runtime_data.coordinator
     async_add_entities([IncidentsSensor(entry), HouseHealthSensor(entry)])
-    house_unique_id = f"{entry.entry_id}{_HEALTH_SUFFIX}"
-    added: set[str] = set()
-
-    @callback
-    def _sync() -> None:
-        watched = coordinator.health.keys()
-        ent_reg = er.async_get(hass)
-        dev_reg = dr.async_get(hass)
-        for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-            device_id = entity.unique_id.removesuffix(_HEALTH_SUFFIX)
-            if (
-                entity.domain == "sensor"
-                and entity.unique_id.endswith(_HEALTH_SUFFIX)
-                and entity.unique_id != house_unique_id
-                and device_id not in watched
-                # Home Assistant disables the entities of a disabled device and
-                # enables them with it; one removed now would come back
-                # disabled.
-                and not _is_disabled(dev_reg, device_id)
-            ):
-                ent_reg.async_remove(entity.entity_id)
-        added.intersection_update(watched)
-
-        new = []
-        for device_id in sorted(watched - added):
-            if (device := dev_reg.async_get(device_id)) is not None:
-                new.append(HealthSensor(coordinator, device))
-                added.add(device_id)
-        if new:
-            async_add_entities(new)
-
-    _sync()
-    entry.async_on_unload(coordinator.async_add_listener(_sync))
-
-
-def _is_disabled(dev_reg: dr.DeviceRegistry, device_id: str) -> bool:
-    device = dev_reg.async_get(device_id)
-    return device is not None and device.disabled
+    async_follow_devices(
+        hass,
+        entry,
+        SENSOR_DOMAIN,
+        _HEALTH_SUFFIX,
+        lambda: coordinator.health.keys(),
+        lambda device: HealthSensor(coordinator, device),
+        async_add_entities,
+        keep=frozenset({f"{entry.entry_id}{_HEALTH_SUFFIX}"}),
+    )
 
 
 class IncidentsSensor(
@@ -261,8 +235,9 @@ class HealthSensor(_HealthBase):
             "new": self._device_id in self.coordinator.devices.new,
         }
         # A muted device keeps its Health; only the house leaves it out (#50).
+        # null while muted without an end (#73).
         if (until := self.coordinator.muted_until(self._device_id)) is not None:
-            attributes["muted_until"] = until.isoformat()
+            attributes["muted_until"] = until_to_json(until)
         return attributes
 
 

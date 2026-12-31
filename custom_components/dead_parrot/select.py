@@ -1,0 +1,123 @@
+"""The level of `offline` on the device page (ADR-0009)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.select import DOMAIN as SELECT_DOMAIN
+from homeassistant.components.select import SelectEntity
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .checks import OFFLINE
+from .const import DOMAIN
+from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
+from .entity import DeviceSettingEntity, async_follow_devices, async_require_admin
+from .settings import DEVICE, LEVELS, OFF, Invalid, Key, Setting
+
+PARALLEL_UPDATES = 0
+
+WHEN_OFFLINE = "when_offline"
+_SUFFIX = f"_{WHEN_OFFLINE}"
+# The default is an option of its own per level, so that it says what it
+# means; a device offers only the one that applies to it.
+DEFAULT_PREFIX = "default_"
+# Highest level first, as the issue (#73) lists them.
+CHOICES = (*reversed(LEVELS), OFF)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: IntegrationConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """One select on every device with a Health sensor and the check
+    `offline`, which every device of the registry has, checked or not."""
+    coordinator = entry.runtime_data.coordinator
+    async_follow_devices(
+        hass,
+        entry,
+        SELECT_DOMAIN,
+        _SUFFIX,
+        lambda: coordinator.health.keys() & coordinator.devices.raw.keys(),
+        lambda device: WhenOfflineSelect(coordinator, device),
+        async_add_entities,
+    )
+
+
+class WhenOfflineSelect(DeviceSettingEntity, SelectEntity):
+    """The level of `offline` on one device: its default, or a level of its
+    own as `set_check` with this device sets it.
+
+    `after` is the waiting time that applies now, in minutes; None while the
+    check is off.
+    """
+
+    def __init__(
+        self, coordinator: IntegrationCoordinator, device: dr.DeviceEntry
+    ) -> None:
+        super().__init__(coordinator, device, WHEN_OFFLINE)
+
+    @property
+    def _setting_key(self) -> Key:
+        return Key(OFFLINE, DEVICE, self._device_id)
+
+    def _default(self) -> str:
+        devices = self.coordinator.devices
+        raw = devices.raw.get(self._device_id)
+        level = devices.settings.offline_default(None if raw is None else raw.default)
+        return f"{DEFAULT_PREFIX}{level}"
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._device_id in self.coordinator.devices.raw
+
+    @property
+    def options(self) -> list[str]:
+        return [self._default(), *CHOICES]
+
+    @property
+    def current_option(self) -> str | None:
+        setting = self.coordinator.devices.settings.checks.get(self._setting_key)
+        if setting is None or setting.level is None:
+            return self._default()
+        return setting.level
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        device = self.coordinator.devices.devices.get(self._device_id)
+        rule = None if device is None else device.default
+        return {
+            "after": None if rule is None else int(rule.after.total_seconds() // 60)
+        }
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (
+            self.available,
+            self.options,
+            self.current_option,
+            self.extra_state_attributes,
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        """A level is `set_check` with this device and that level; the
+        default takes back the level only, a waiting time stays."""
+        await async_require_admin(self.hass, self._context)
+        found = self.coordinator.devices.settings
+        key = self._setting_key
+        if option.startswith(DEFAULT_PREFIX):
+            if not found.reset_level(key):
+                return
+        else:
+            try:
+                changed = found.with_fields(key, Setting(level=option))
+            except Invalid as err:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=err.key,
+                    translation_placeholders=err.placeholders or None,
+                ) from err
+            self.coordinator.devices.settings = changed
+        self._async_changed()

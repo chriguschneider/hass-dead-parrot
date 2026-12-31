@@ -6,6 +6,7 @@ is the same as looking once per change. Time is frozen.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
@@ -13,7 +14,7 @@ from typing import Any
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -21,6 +22,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
+import custom_components.dead_parrot as dead_parrot
 from custom_components.dead_parrot.const import DOMAIN
 from custom_components.dead_parrot.coordinator import IntegrationCoordinator
 
@@ -146,6 +148,77 @@ async def test_a_failing_bridge_is_one_recomputation(
             f"Garden bridge: offline for 28 hours, {DEVICES} devices affected",
         ),
     ]
+
+
+# Set in #73: the device page settings must not make a burst of this many
+# devices heavier.
+DEVICE_PAGE_DEVICES = 450
+# Looks at the whole house while 450 devices are set up, measured without the
+# select and switch platforms; they add none.
+SETUP_LOOKS = 1
+
+
+@pytest.mark.parametrize(
+    "device_page", [True, False], ids=["with_device_page", "without_device_page"]
+)
+async def test_the_device_page_adds_no_work_to_a_burst(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    monkeypatch: pytest.MonkeyPatch,
+    device_page: bool,
+) -> None:
+    freezer.move_to(T0)
+    if not device_page:
+        monkeypatch.setattr(
+            dead_parrot,
+            "PLATFORMS",
+            [p for p in dead_parrot.PLATFORMS if p not in ("select", "switch")],
+        )
+    source = MockConfigEntry(domain="zha")
+    source.add_to_hass(hass)
+    source.mock_state(hass, ConfigEntryState.LOADED)
+    dev_reg = dr.async_get(hass)
+    bridge = add_device(hass, "zha", (("sensor", None),), source=source)
+    behind = [
+        dev_reg.async_update_device(
+            add_device(hass, "zha", (("light", None),), source=source).id,
+            via_device_id=bridge.id,
+        )
+        for _ in range(DEVICE_PAGE_DEVICES)
+    ]
+    writes: Counter[str] = Counter()
+
+    @callback
+    def _written(event: Event) -> None:
+        writes[event.data["entity_id"].split(".")[0]] += 1
+
+    hass.bus.async_listen("state_changed", _written)
+    calls = _count_health(monkeypatch)
+    await _setup(hass, config_entry)
+    assert len(calls) == SETUP_LOOKS
+    devices = DEVICE_PAGE_DEVICES + 1
+    # Each written once.
+    assert writes["select"] == (devices if device_page else 0)
+    assert writes["switch"] == (devices if device_page else 0)
+    await _at(hass, freezer, timedelta(minutes=1))
+
+    calls.clear()
+    writes.clear()
+    _set_all(hass, bridge, STATE_UNAVAILABLE)
+    for device in behind:
+        _set_all(hass, device, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    # Nothing they show changed: no state written.
+    assert writes["select"] == 0
+    assert writes["switch"] == 0
+
+    await _at(hass, freezer, timedelta(hours=12, minutes=21))
+    assert writes["select"] == 0
+    assert writes["switch"] == 0
+    for device in behind:
+        assert _offline(hass, device)["cause"] == bridge.id
 
 
 async def test_an_action_applies_what_is_pending_at_once(

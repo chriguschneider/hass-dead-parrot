@@ -529,3 +529,14 @@ Before the first beta; nothing to migrate.
   device, the one with an open problem, otherwise the first by entity id.
 
 Decided by: owner (#62).
+
+## Amendment 2026-12-31: settings on the device page (#73)
+
+Sections 6 and 8 are amended by ADR-0009: every device with a Health sensor
+also gets a `select` for the level of `offline` and a `switch` for a mute
+without an end, of category `config`. They are settings of the device, not
+one entity per check; the checks stay attributes of Health. Settings are
+changed from the card or the device page, by administrators only. A mute may
+have no end.
+
+Decided by: owner (#73, ADR-0009).

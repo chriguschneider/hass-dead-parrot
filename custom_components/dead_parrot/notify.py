@@ -334,6 +334,11 @@ class Notifier:
         now = dt_util.utcnow()
         retry, self._retry = self._retry, []
         for outgoing in retry:
+            if now - outgoing.first < TICK:
+                # The first try failed within this minute: a tick right after
+                # it must not try again at once.
+                self._retry.append(outgoing)
+                continue
             limit = (
                 RETRY_SUMMARY_FOR if outgoing.kind == SUMMARY else (RETRY_CRITICAL_FOR)
             )

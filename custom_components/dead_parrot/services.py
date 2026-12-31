@@ -131,8 +131,9 @@ MUTE_SCHEMA = vol.All(
         {
             vol.Optional(ATTR_DEVICE_ID): cv.string,
             vol.Optional(ATTR_CHECK): cv.string,
-            # A date alone is read as midnight of that day.
-            vol.Required(ATTR_UNTIL): vol.Any(cv.datetime, cv.date),
+            # A date alone is read as midnight of that day; without one the
+            # mute lasts until unmuted (#73).
+            vol.Optional(ATTR_UNTIL): vol.Any(cv.datetime, cv.date),
         }
     ),
     cv.has_at_least_one_key(ATTR_DEVICE_ID, ATTR_CHECK),
@@ -366,7 +367,10 @@ async def _async_get_devices(call: ServiceCall) -> ServiceResponse:
             "area": None if area is None else area.name,
             "health": state_of(device_level(results.values())),
             "new": device_id in coordinator.devices.new,
-            "muted_until": None if muted_until is None else muted_until.isoformat(),
+            # `muted_until` is null both when not muted and when muted without
+            # an end; `muted` tells them apart (#73).
+            "muted": muted_until is not None,
+            "muted_until": settings.until_to_json(muted_until),
             "checks": {
                 name: check_attributes(result)
                 for name, result in sorted(results.items())
@@ -559,8 +563,12 @@ async def _async_mute(call: ServiceCall) -> None:
     coordinator = _coordinator(call.hass)
     try:
         main, check = _muted_device(coordinator, call.data)
+        until = call.data.get(ATTR_UNTIL)
         coordinator.devices.settings.mute(
-            main, check, _moment(call.data[ATTR_UNTIL]), dt_util.utcnow()
+            main,
+            check,
+            settings.FOREVER if until is None else _moment(until),
+            dt_util.utcnow(),
         )
     except Invalid as err:
         raise _refused(err) from err
@@ -726,7 +734,8 @@ async def _async_get_settings(call: ServiceCall) -> ServiceResponse:
             "device_id": device_id,
             "name": device_name(device_id),
             "check": name,
-            "until": until.isoformat(),
+            # null without an end (#73).
+            "until": settings.until_to_json(until),
         }
         for (device_id, name), until in sorted(
             found.mutes.items(), key=lambda m: (m[1], m[0][0], m[0][1] or "")
