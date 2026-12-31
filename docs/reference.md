@@ -1,0 +1,97 @@
+# Reference
+
+Every entity, attribute, action and option. Back to the
+[README](../README.md); a German version is in the
+[Anleitung](de/anleitung.md).
+
+- [Health](#health)
+- [Entities](#entities)
+- [Actions](#actions)
+- [Options](#options)
+
+## Health
+
+Every watched device gets one sensor **Health** on its own device page (for
+example *Garden sensor Health*); Dead Parrot adds no device of its own
+for it. Its state answers *what happens if I ignore it until tomorrow?*
+
+| State | Meaning |
+|---|---|
+| `critical` | Act now: network equipment or a lock is offline, network equipment keeps dropping out, a fault sensor reports smoke, gas, carbon monoxide, heat, overheating, overpowering, overcurrent, overvoltage, a jammed lock or a failing disk, a disk, memory, processor, pressure or chip value or a backup is past its second limit, or an own check or a changed check is set to `critical`. |
+| `daily` | Broken, but it can wait until tomorrow: the device is offline for longer than its kind allows, its battery is below 10 %, a fault sensor reports a fault, a disk, memory, processor, pressure or chip value, a backup or a vacuum part is past its first limit, an own check or a changed check is set to `daily`, or it is gone or its signal is weaker than usual together with many other devices. |
+| `info` | Good to know: the battery is below 30 %, the signal is weaker than usual, or it is weak (-75 dBm or less over the last 24 hours, even if that is usual), the problem is explained by what the device hangs on, or a check is set to `info`. |
+| `ok` | No check found a problem, and at least one could tell. |
+| unknown | Nothing could be measured yet: still learning, no value, nothing that tells, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
+
+The state is the highest level of the device's checks. The attribute `checks`
+lists them (`signal`, `offline`, `dropouts`, `battery`, `fault:…`, `value:…`,
+`own:…`), each with `answer` (`problem`, `ok`, `unknown`, or `unset` for a
+fault sensor without a default), `level`, `reason` (`weaker`, `weak`, `gone`,
+`waiting`, `dropouts`, `integration`, `low`, `fault`, `missing`, or the
+condition of a value or own check: `above`, `below`, `on`, `off`, `equal`,
+`not_equal`, `older_than`, `not_reported`), `value` (dBm, dropouts in the last
+hour, battery in percent, the number of a value check, or the age in hours of
+a point in time) and `since`, `cause` when the problem is explained by what
+the device hangs on, and `entity` for a fault, value or own check;
+`adjusted: true` when a setting applies, `urgent: true` when it is urgent, and
+`muted_until` while it is muted. It is not written to the recorder. A new
+`value` alone updates the sensor at most once an hour; any other change at
+once. The attribute `new` is `true` for a new device until it is confirmed,
+`muted_until` is there while the whole device is muted. A device that is no
+longer watched loses the sensor; one you disabled stays disabled.
+
+"Weak" is a fixed limit on purpose: it says that coverage is thin there, not
+that something changed. It is never an incident and sends no event.
+
+## Entities
+
+| Entity | What it is |
+|---|---|
+| `sensor.dead_parrot_health` | The highest health of all watched devices, at least `daily` while an integration is not loaded. The attributes `critical`, `daily`, `info`, `ok`, `unknown` and `affected` (only problems explained by what the device hangs on) count the devices; each device counts once. `muted` counts the devices with a muted problem; one whose problems are all muted counts under no level. `integrations` lists the integrations not loaded for 15 minutes (`domain`, `since`). `new` counts the devices not confirmed yet, `unset` the fault sensors without a default. `own` lists the own checks on sensors without a device, each counted like a device (`check`, `name`, `entity_id`, `area` of the entity or none, and the attributes of the check); it is not written to the recorder. |
+| `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
+| `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
+| `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
+
+An incident that has been open for 14 days stays on the list (`ongoing`) but
+no longer counts.
+
+The entity ids are the English ones above in every language of Home
+Assistant, and a Health sensor's id ends in `_health`; the names shown are
+translated.
+
+## Actions
+
+| Action | What it does |
+|---|---|
+| `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
+| `dead_parrot.confirm` | "I know this device": one new device (`device_id`), or every new device without one. |
+| `dead_parrot.get_devices` | Returns every watched device with `device_id`, `name`, `area`, `health` (the state of its Health sensor, `null` for unknown), `new`, `muted_until` and `checks` as on the Health sensor. A device with a signal sensor also has `signal`: `radio`, `entity`, `usual`, `spread`, `current` and `status` (`normal`, `better`, `weaker`, `gone`, `learning`, as the incidents sensor counts it). |
+| `dead_parrot.set_check` | Administrators: change a check (`check`) for one fault or value sensor (`entity_id`), one device (`device_id`) or all, with `level`, `after`, `limits`, `count`, `urgent`. Replaces only the fields given. |
+| `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault or value sensor, one device or all. |
+| `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment; an own check without a device by its `check` alone. |
+| `dead_parrot.unmute` | Administrators: end a mute earlier; without `check` every mute of the device. |
+| `dead_parrot.get_settings` | Administrators: returns every setting and mute, each with the built-in default it replaces, the own checks (`own`, when there is one) and under `defaults` the built-in defaults of `offline`, `dropouts`, `battery`, `signal` and of a fault sensor without a default. The value table is not in `defaults`; it is in [checks.md](checks.md#the-system-and-other-values). |
+| `dead_parrot.test_message` | Administrators: sends one test message, clearly marked, to every message target; with `urgent: true` as an urgent one. The answer lists the targets that `failed`. |
+| `dead_parrot.set_own_check` | Administrators: make an own check (`name`, `entity_id`, `condition`, `value`, `level`, `after` or `steps`, `urgent`), or change one with `check`. The answer has its `check`. |
+| `dead_parrot.remove_own_check` | Administrators: remove an own check (`check`) and its mutes. |
+
+A wrong combination (an unknown check, `after` for `battery`, a moment in the
+past, a sensor of another check) is refused with a message that says what is
+wrong. How the settings work, with examples: [settings.md](settings.md).
+
+## Options
+
+Settings → Devices & services → Dead Parrot → **Configure**. Saving
+reloads the integration; open incidents stay.
+
+| Option | Meaning | Default |
+|---|---|---|
+| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth. At least one. A device on a radio that is switched off keeps its Health, `offline`, `battery` and messages; only its signal is not compared. What is stored is `radios_off`, the radios switched off, so a radio added in a later version is on. | both |
+| `excluded_devices` | Devices to leave out, from every check. Any registry entry of a device leaves out the whole device. | none |
+| `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone in an incident (1 to 1440). Its health waits for the waiting time of its kind, unless the incident is shared. | 5 |
+| `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |
+| `targets` | Section *Messages*: where messages go, any number of `notify` actions (such as `notify.mobile_app_<phone>`) and notify entities. | none: no messages |
+| `summary_time` | Section *Messages*: time of the daily summary. | 08:00 |
+| `urgent_breaks_through` | Section *Messages*: checks marked `urgent` break through a silent phone. | on |
+| `say_when_over` | Section *Messages*: replace a critical message by one that says it is over and how long it lasted. Off: it is only removed. | on |
+| `language` | Section *Messages*: language of the messages, `auto` (that of Home Assistant), `de` or `en`. | `auto` |
