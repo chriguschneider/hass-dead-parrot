@@ -53,6 +53,10 @@ SHARED_CONNECTIONS = frozenset({dr.CONNECTION_NETWORK_MAC, dr.CONNECTION_BLUETOO
 # from somewhere else.
 SILENT_DOMAINS = frozenset({"button", "event", "scene", "update"})
 
+# docs/upstream.md, "Connection sensors": some integrations keep this binary
+# sensor available while every other entity of the device is gone.
+CONNECTIVITY = "connectivity"
+
 # The battery sources of a device in order (#48): the sensor that Battery
 # Notes, a helper, adds to the device comes before the device's own.
 BATTERY_NOTES = "battery_notes"
@@ -103,7 +107,9 @@ class Device:
 
     `entities` are the entity ids whose states tell whether it is offline;
     `network_state` replaces them for network equipment. `default` is None
-    when `offline` is not checked for this kind of device.
+    when `offline` is not checked for this kind of device. `connections` are
+    those of `entities` that are connection sensors, only when there is
+    another one besides them (#97).
 
     What it hangs on (#46): `via` are the `via_device_id`s of its registry
     entries, `trackers` the `device_tracker` entities of its network clients,
@@ -130,6 +136,7 @@ class Device:
     entities: tuple[str, ...]
     network_state: str | None
     default: Default | None
+    connections: frozenset[str] = frozenset()
     via: frozenset[str] = frozenset()
     trackers: tuple[str, ...] = ()
     macs: frozenset[str] = frozenset()
@@ -367,17 +374,23 @@ def _device(
     if not main.is_service and main.integration not in NO_BATTERY_TO_CHANGE:
         sources = _battery(group)
     device = main.device
+    telling = [e for e in main.own if e.domain not in SILENT_DOMAINS]
+    connections = frozenset(
+        e.entity_id
+        for e in telling
+        if e.domain == BINARY_SENSOR and _device_class(e) == CONNECTIVITY
+    )
     return Device(
         id=main.device.id,
         members=frozenset(c.device.id for c in group),
         integration=main.integration,
         config_entry_id=main.device.config_entry_id,
-        entities=tuple(
-            sorted(e.entity_id for e in main.own if e.domain not in SILENT_DOMAINS)
-        ),
+        entities=tuple(sorted(e.entity_id for e in telling)),
         network_state=network_state,
         # A service has only its fault sensors (#48).
         default=None if main.is_service else offline_default(main.kind),
+        # A connection sensor alone is the device: it stays as before.
+        connections=connections if len(telling) > len(connections) else frozenset(),
         via=frozenset(
             c.device.via_device_id for c in group if c.device.via_device_id is not None
         ),
