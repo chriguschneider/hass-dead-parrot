@@ -164,6 +164,9 @@ class BatteryChanges:
     async def _async_run(self, now: datetime) -> None:
         watcher = self._watcher
         data = watcher.batteries
+        # One try a day: a run that fails is not repeated every minute, and
+        # the next day still sees a change of the last 3 days.
+        data.last_run = now
         sensors = self._sensors()
         end = now.replace(minute=0, second=0, microsecond=0)
         hours: dict[str, list[float | None]] = {}
@@ -180,7 +183,6 @@ class BatteryChanges:
         )
         models = {device_id: d.model for device_id, d in watcher.raw.items()}
         outcome = questions.detect(data, found, models, dt_util.utcnow())
-        data.last_run = now
         watcher.async_batteries_changed()
         if outcome.asked or outcome.entered:
             _LOGGER.debug(
