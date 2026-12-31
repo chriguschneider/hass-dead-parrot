@@ -38,6 +38,8 @@ from .levels import (
     house_counts,
     house_entry,
     house_level,
+    is_affected,
+    is_muted,
 )
 
 PARALLEL_UPDATES = 0
@@ -194,6 +196,13 @@ def _check_attributes(result: CheckResult) -> dict[str, Any]:
     # Only on a check of one sensor, such as `fault:<key>` (#48).
     if result.entity is not None:
         attributes["entity"] = result.entity
+    # Only when a setting applies, it is urgent or muted (#50).
+    if result.adjusted:
+        attributes["adjusted"] = True
+    if result.urgent:
+        attributes["urgent"] = True
+    if result.muted_until is not None:
+        attributes["muted_until"] = result.muted_until.isoformat()
     return attributes
 
 
@@ -226,19 +235,24 @@ class HealthSensor(_HealthBase):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {
+        attributes: dict[str, Any] = {
             "checks": {
                 name: _check_attributes(result)
                 for name, result in sorted(self._results().items())
             },
             "new": self._device_id in self.coordinator.devices.new,
         }
+        # A muted device keeps its Health; only the house leaves it out (#50).
+        if (until := self.coordinator.muted_until(self._device_id)) is not None:
+            attributes["muted_until"] = until.isoformat()
+        return attributes
 
 
 class HouseHealthSensor(DeadParrotEntity, _HealthBase):
     """The highest level of all devices, with the devices per state, those
-    only affected by a cause, the integrations that are not loaded, the
-    number of new devices and of fault sensors without a default."""
+    only affected by a cause, those with a muted problem, the integrations
+    that are not loaded, the number of new devices and of fault sensors
+    without a default."""
 
     _signal = SIGNAL_HEALTH
 
@@ -265,9 +279,11 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         new = self.coordinator.devices.new
+        health = self.coordinator.health.values()
         entries = self._entries()
         return house_counts(e for e in entries if e is not None) | {
-            "affected": entries.count(None),
+            "affected": sum(is_affected(r.values()) for r in health),
+            "muted": sum(is_muted(r.values()) for r in health),
             "integrations": [
                 {"domain": domain, "since": since.isoformat()}
                 for domain, since in self.coordinator.devices.integrations

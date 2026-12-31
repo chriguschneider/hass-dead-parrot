@@ -52,6 +52,24 @@ release notes.
   counted on `sensor.dead_parrot_health` without changing any state. Requires
   restart.
   Requires restart.
+- **Change a check for one sensor, one device or all.** The new action
+  `dead_parrot.set_check` sets the level (or `off`), the waiting time, the
+  battery limits, the number of dropouts or `urgent` of a check, field by
+  field: a device that may be off for two days, a fault sensor without a
+  default that gets a level, other battery limits for every device.
+  `dead_parrot.reset_check` takes a setting back, `dead_parrot.get_settings`
+  lists them with the built-in defaults. A change applies at once, and an
+  adjusted check says `adjusted: true`. Administrators only. Requires restart.
+- **Mute what is known.** `dead_parrot.mute` mutes a device or one of its
+  checks until a date, for example a garden sensor put away until spring; it
+  ends by itself, or earlier with `dead_parrot.unmute`. The device keeps its
+  Health and shows `muted_until`; only `sensor.dead_parrot_health` leaves the
+  muted problem out and counts such devices in `muted`. Administrators only.
+  Requires restart.
+- **One device per integration entry.** A relay, printer or television that
+  has an integration entry of its own and no power while Home Assistant starts
+  is now simply offline, with its usual waiting time and level, instead of an
+  integration that does not load. Requires restart.
 
 - **Health on every device.** Each watched device gets a sensor *Health* on
   its own device page: `ok`, `info`, `daily`, `critical`, or unknown while

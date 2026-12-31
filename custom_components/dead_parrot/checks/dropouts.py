@@ -10,6 +10,7 @@ measurement (ADR-0008, amendment of the third step).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ..levels import Answer, CheckResult, Level
@@ -19,6 +20,14 @@ from .offline import network_offline
 LIMIT = 5
 WINDOW = timedelta(hours=1)
 QUIET = timedelta(hours=3)
+
+
+@dataclass(frozen=True, slots=True)
+class Rule:
+    """Dropouts within one hour that are a problem, and its level (#50)."""
+
+    limit: int = LIMIT
+    level: Level = Level.CRITICAL
 
 
 def is_dropout(last_known: str | None, new: str | None) -> bool:
@@ -36,19 +45,23 @@ def recent(moments: Sequence[datetime], now: datetime) -> list[datetime]:
 
 
 def problem_since(
-    moments: Sequence[datetime], since: datetime | None, now: datetime
+    moments: Sequence[datetime],
+    since: datetime | None,
+    now: datetime,
+    limit: int = LIMIT,
 ) -> datetime | None:
     """The start of the problem after the moments of the last 3 hours.
 
     `since` is the start of a running problem, None without one. It ends when
-    there was no dropout for 3 hours, also when fewer than 5 are left in the
-    hour; a new one starts with the first of 5 dropouts within one hour.
+    there was no dropout for 3 hours, also when fewer than `limit` are left in
+    the hour; a new one starts with the first of `limit` dropouts within one
+    hour.
     """
     moments = recent(moments, now)
     if since is not None:
         return since if moments else None
-    for first, fifth in zip(moments, moments[LIMIT - 1 :], strict=False):
-        if fifth - first <= WINDOW:
+    for first, last in zip(moments, moments[limit - 1 :], strict=False):
+        if last - first <= WINDOW:
             return first
     return None
 
@@ -59,6 +72,7 @@ def check(
     since: datetime | None,
     now: datetime,
     available: bool,
+    level: Level = Level.CRITICAL,
 ) -> CheckResult:
     """The `dropouts` result of one piece of network equipment.
 
@@ -67,7 +81,7 @@ def check(
     """
     if since is not None:
         value = sum(now - m < WINDOW for m in moments)
-        return CheckResult(Answer.PROBLEM, Level.CRITICAL, DROPOUTS, value, since)
+        return CheckResult(Answer.PROBLEM, level, DROPOUTS, value, since)
     if not available:
         return CheckResult(Answer.UNKNOWN)
     return CheckResult(Answer.OK)

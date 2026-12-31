@@ -187,7 +187,16 @@ und seine Stufe sinkt auf `info`. Ein solches Gerät zählt in
 Ist die Integration eines Geräts 15 Minuten lang nicht geladen (die
 Einrichtung schlug fehl oder wartet auf einen neuen Versuch), ist `offline` ihrer
 Geräte unbekannt mit `reason: integration`, und `sensor.dead_parrot_health`
-führt die Integration in `integrations` auf und ist mindestens `daily`.
+führt die Integration in `integrations` auf und ist mindestens `daily`. Das
+gilt für einen Integrationseintrag mit mehreren Geräten, von denen mindestens
+eines `offline` geprüft hat. Viele Integrationen haben einen Eintrag pro Gerät
+(ein Relais, ein Drucker, ein Fernseher): Ist ein solcher Eintrag nicht
+geladen, ist schlicht sein Gerät offline und wird mit seiner Wartezeit und
+Stufe wie oben beurteilt. Ein Relais ohne Strom beim Start von Home Assistant
+ist offline ab dem Beginn, der vor dem Neustart gespeichert wurde, sonst ab
+dem Moment, in dem sein Eintrag nach den ersten zehn Minuten zum ersten Mal
+als nicht geladen gesehen wurde; ein Gerät, dessen `offline` nicht geprüft
+wird, bleibt ungeprüft.
 
 ### Neue Geräte
 
@@ -195,6 +204,92 @@ Alles, was beim ersten Lauf von Dead Parrot vorhanden ist, gilt als bekannt.
 Ein später gesehenes Gerät erhält sofort seine Standardwerte und hat auf
 seinem Sensor Zustand `new: true`, bis Sie es mit `dead_parrot.confirm`
 bestätigen.
+
+### Eine Prüfung ändern
+
+Jede Prüfung lässt sich für einen Störungssensor, ein Gerät oder alle Geräte
+ändern, mit `dead_parrot.set_check` (nur Administratoren). Es zählt die
+genauste Einstellung, Feld für Feld: Sensor, dann Gerät, dann alle, dann der
+eingebaute Standard. Ein Gerät, das nur seine Wartezeit ändert, behält die
+Stufe, die für alle Geräte gesetzt ist.
+
+| Feld | Für | Bedeutung |
+|---|---|---|
+| `level` | jede Prüfung | `critical`, `daily`, `info` oder `off`: Die Prüfung gibt es nicht. `signal` kennt nur `off`. |
+| `after` | `offline`, `fault:…` | Minuten, bis es ein Problem ist (0 bis 20160, 14 Tage). |
+| `limits` | `battery` | Prozent pro Stufe, ersetzt die Tabelle oben; eine fehlende Stufe wird nicht verwendet. Nicht zusammen mit `level`, ausser `off`; `level` allein gibt jeder Stufe diese Stufe. |
+| `count` | `dropouts` | Aussetzer innerhalb einer Stunde (2 bis 100). |
+| `urgent` | alle ausser `signal` | Ein kritisches Problem soll ein stummes Telefon durchbrechen; jetzt gespeichert und angezeigt, später von den Meldungen verwendet. |
+
+- `check` ist `offline`, `dropouts`, `battery`, `signal` oder `fault:<key>`,
+  wie es der Health-Sensor aufführt, ohne angehängte Registry-ID.
+  `entity_id` gibt es nur für einen Störungssensor, `device_id` darf jedes
+  Gerät einer Gruppe sein; ohne beides gilt die Einstellung für alle Geräte.
+- Ein Störungssensor ohne Standard wird zu einer normalen Prüfung, sobald er
+  eine Stufe hat, und wartet 5 Minuten, ausser `after` ist gesetzt. `offline`
+  eines Geräts, das standardmässig nicht geprüft wird, braucht eine Stufe und
+  wartet dann 12 Stunden, ausser `after` ist gesetzt.
+- `signal: off` lässt das Signal aus dem Health weg; der übliche Pegel wird
+  weiter gelernt, und seine Vorfälle bleiben.
+- Eine Änderung gilt sofort. Eine geänderte Wartezeit zählt ab dem
+  gespeicherten Beginn des Ausfalls oder der Störung, nicht ab der Änderung.
+- `dead_parrot.reset_check` entfernt die Einstellung für einen Sensor, ein
+  Gerät oder alle: Was darunter liegt, gilt wieder. `dead_parrot.get_settings` liefert jede Einstellung und
+  Stummschaltung mit Registry-IDs, Namen und Entity-IDs, jede mit dem
+  eingebauten Standard, den sie ersetzt, und die eingebauten Standards für
+  alle Geräte.
+- Einstellungen liegen in `.storage/dead_parrot.settings`, nach Registry-ID:
+  Ein Umbenennen behält sie, ein gelöschtes Gerät oder ein gelöschter Sensor
+  nimmt sie mit (ein deaktiviertes nicht). Wird die Integration entfernt, wird
+  die Datei gelöscht.
+
+Beispiele (erfundene Namen):
+
+```yaml
+# Ein Gerät, das zwei Tage aus sein darf.
+action: dead_parrot.set_check
+data:
+  check: offline
+  device_id: 0123456789abcdef0123456789abcdef  # Ferienlampe
+  after: 2880
+---
+# Ein Störungssensor ohne Standard erhält eine Stufe.
+action: dead_parrot.set_check
+data:
+  check: fault:problem
+  entity_id: binary_sensor.garden_pump_problem
+  level: daily
+---
+# Batteriegrenzen für alle Geräte.
+action: dead_parrot.set_check
+data:
+  check: battery
+  limits:
+    daily: 20
+    info: 40
+```
+
+### Bekanntes stummschalten
+
+`dead_parrot.mute` schaltet ein ganzes Gerät oder eine seiner Prüfungen
+(`check`, wie es der Health-Sensor aufführt) stumm, bis zu einem Datum (der
+Beginn dieses Tages, Ortszeit) oder einem Datum mit Uhrzeit in der Zukunft.
+**Ein stummes Problem bleibt sichtbar:** Der Zustand des Geräts ändert sich
+nicht, und die Prüfung erhält `muted_until`. Nur `sensor.dead_parrot_health`
+lässt es weg: Ein stummes Problem zählt unter keiner Stufe und bestimmt
+seinen Zustand nicht, und das Attribut `muted` zählt die Geräte mit
+mindestens einem stummen Problem. Eine Stummschaltung endet von selbst zu
+diesem Zeitpunkt, innerhalb einer Minute bemerkt; `dead_parrot.unmute`
+beendet sie früher, ohne `check` jede Stummschaltung des Geräts. Beides nur
+für Administratoren.
+
+```yaml
+# Der Gartensensor ist über den Winter weggeräumt.
+action: dead_parrot.mute
+data:
+  device_id: fedcba9876543210fedcba9876543210  # Garden sensor
+  until: "2027-03-21"
+```
 
 ### Signal
 
@@ -255,8 +350,11 @@ Störungssensor ohne Standard), `level`, `reason` (`weaker`, `weak`, `gone`,
 `waiting`, `dropouts`, `integration`, `low`, `fault`), `value` (dBm, Aussetzer
 der letzten Stunde oder Batterie in Prozent) und `since`, dazu `cause`, wenn
 das Problem durch das erklärt ist, woran das Gerät hängt, und `entity` bei
-einem Störungssensor; es wird nicht in der Datenbank gespeichert. Das
-Attribut `new` ist bei einem neuen Gerät `true`, bis es bestätigt ist. Ein
+einem Störungssensor; `adjusted: true`, wenn eine Einstellung gilt,
+`urgent: true`, wenn es dringend ist, und `muted_until`, solange es stumm ist.
+Es wird nicht in der Datenbank gespeichert. Das Attribut `new` ist bei einem
+neuen Gerät `true`, bis es bestätigt ist, `muted_until` ist da, solange das
+ganze Gerät stumm ist. Ein
 Gerät, das nicht
 mehr überwacht wird, verliert den Sensor; ein Sensor, den Sie deaktiviert
 haben, bleibt deaktiviert.
@@ -269,7 +367,7 @@ und es löst kein Ereignis aus.
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. |
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm sind, zählt unter keiner Stufe. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. |
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet sie auf (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `watched` zählt Geräte: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
@@ -284,6 +382,15 @@ nicht mehr.
 | `dead_parrot.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
 | `dead_parrot.confirm` | «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. |
 | `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, Funkart, üblichem Wert, Streuung, aktuellem Wert und Status (`normal`, `better`, `weaker`, `gone`, `learning`). |
+| `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungssensor (`entity_id`), ein Gerät (`device_id`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`. Ersetzt nur die angegebenen Felder. |
+| `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungssensor, ein Gerät oder alle entfernen. |
+| `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt. |
+| `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden; ohne `check` jede des Geräts. |
+| `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung und Stummschaltung zurück, dazu die eingebauten Standards. |
+
+Eine falsche Kombination (eine unbekannte Prüfung, `after` für `battery`, ein
+Zeitpunkt in der Vergangenheit, ein Sensor einer anderen Prüfung) wird mit
+einer Meldung abgelehnt, die sagt, was falsch ist.
 
 ## Optionen
 

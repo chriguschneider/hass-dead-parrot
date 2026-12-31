@@ -11,8 +11,8 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -240,12 +240,18 @@ async def test_a_device_behind_a_bridge_and_the_15_minutes_after(
 async def test_an_integration_that_does_not_load(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:
+    """A hub with three devices (#46); one device per entry is #50."""
     freezer.move_to(T0)
-    lamp = _loaded(hass, add_device(hass, "hue", (("light", None),)))
+    hub = MockConfigEntry(domain="hue")
+    hub.add_to_hass(hass)
+    hub.mock_state(hass, ConfigEntryState.LOADED)
+    lamps = [add_device(hass, "hue", (("light", None),), source=hub) for _ in "abc"]
+    lamp = lamps[0]
     await _setup(hass, config_entry)
 
-    _loaded(hass, lamp, ConfigEntryState.SETUP_RETRY)
-    _set_all(hass, lamp, STATE_UNAVAILABLE)
+    hub.mock_state(hass, ConfigEntryState.SETUP_RETRY)
+    for each in lamps:
+        _set_all(hass, each, STATE_UNAVAILABLE)
     await _at(hass, freezer, timedelta(minutes=1))
     assert _offline(hass, lamp)["answer"] == "unknown"
     assert _offline(hass, lamp)["reason"] is None
@@ -262,13 +268,107 @@ async def test_an_integration_that_does_not_load(
     # No device is named after it.
     assert house.attributes["daily"] == 0
 
-    _loaded(hass, lamp)
-    _set_all(hass, lamp, "on")
+    hub.mock_state(hass, ConfigEntryState.LOADED)
+    for each in lamps:
+        _set_all(hass, each, "on")
     await _at(hass, freezer, timedelta(minutes=17))
     assert _offline(hass, lamp)["answer"] == "ok"
     house = hass.states.get(HOUSE)
     assert house.state == "ok"
     assert house.attributes["integrations"] == []
+
+
+async def test_a_relay_without_power_over_a_restart(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+) -> None:
+    """An entry with one device is that device (#50)."""
+    freezer.move_to(T0)
+    relay = _loaded(hass, add_device(hass, "shelly", (("switch", None),)))
+    await _setup(hass, config_entry)
+    _set_all(hass, relay, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    assert _offline(hass, relay)["reason"] == "waiting"
+
+    # Home Assistant restarts while the relay has no power: its entry waits
+    # for a retry.
+    await _restart(
+        hass,
+        config_entry,
+        freezer,
+        timedelta(hours=6),
+        lambda: _loaded(hass, relay, ConfigEntryState.SETUP_RETRY),
+    )
+    for minutes in (1, 11, 16, 60):
+        await _at(hass, freezer, timedelta(hours=6, minutes=minutes))
+        offline = _offline(hass, relay)
+        assert offline["reason"] == "waiting"
+        assert datetime.fromisoformat(offline["since"]) == T0
+        assert hass.states.get(HOUSE).attributes["integrations"] == []
+    await _at(hass, freezer, timedelta(hours=11, minutes=59))
+    assert _health(hass, relay).state == "ok"
+    await _at(hass, freezer, timedelta(hours=12))
+    assert _health(hass, relay).state == "daily"
+    house = hass.states.get(HOUSE)
+    assert house.state == "daily"
+    assert house.attributes["integrations"] == []
+    assert house.attributes["daily"] == 1
+
+    # Power is back: the entry loads.
+    _loaded(hass, relay)
+    _set_all(hass, relay, "on")
+    await _at(hass, freezer, timedelta(hours=12, minutes=1))
+    assert _health(hass, relay).state == "ok"
+
+
+async def test_a_relay_first_seen_not_loaded(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """Without a stored start the outage starts when the entry was first
+    seen not loaded, after the startup grace (#50)."""
+    freezer.move_to(T0)
+    relay = add_device(hass, "shelly", (("switch", None),), state=None)
+    _loaded(hass, relay, ConfigEntryState.SETUP_RETRY)
+    hass.set_state(CoreState.starting)
+    await _setup(hass, config_entry)
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+    assert _offline(hass, relay)["answer"] == "unknown"
+
+    await _at(hass, freezer, timedelta(minutes=10))
+    offline = _offline(hass, relay)
+    assert offline["reason"] == "waiting"
+    assert datetime.fromisoformat(offline["since"]) == T0 + timedelta(minutes=10)
+    await _at(hass, freezer, timedelta(hours=12, minutes=10))
+    assert _health(hass, relay).state == "daily"
+    assert hass.states.get(HOUSE).attributes["integrations"] == []
+
+
+async def test_a_printer_that_is_off_gives_nothing(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """`offline` not checked by default stays so for an entry with one
+    device; several such devices do not list their integration (#50)."""
+    freezer.move_to(T0)
+    printer = add_device(hass, "prusalink", (("sensor", None),))
+    tvs = MockConfigEntry(domain="cast")
+    tvs.add_to_hass(hass)
+    for _ in range(2):
+        add_device(hass, "cast", (("media_player", None),), source=tvs)
+    lamp = _loaded(hass, add_device(hass, "hue", (("light", None),)))
+    await _setup(hass, config_entry)
+
+    _loaded(hass, printer, ConfigEntryState.SETUP_RETRY)
+    tvs.mock_state(hass, ConfigEntryState.SETUP_RETRY)
+    _set_all(hass, printer, STATE_UNAVAILABLE)
+    await _at(hass, freezer, timedelta(hours=13))
+    house = hass.states.get(HOUSE)
+    assert house.state == "ok"
+    assert house.attributes["integrations"] == []
+    assert _health(hass, lamp).state == "ok"
 
 
 async def test_diagnostics_count_affected_without_names(

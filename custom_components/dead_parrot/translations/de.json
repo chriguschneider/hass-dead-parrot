@@ -89,6 +89,51 @@
     },
     "no_open_incident": {
       "message": "Das Gerät {device_id} gehört zu keinem offenen Vorfall."
+    },
+    "unknown_check": {
+      "message": "Es gibt keine Prüfung {check}. Prüfungen sind offline, dropouts, battery, signal sowie fault: mit dem Schlüssel eines vorhandenen Störungssensors, etwa fault:smoke."
+    },
+    "check_not_on_device": {
+      "message": "Das Gerät {device_id} hat keine Prüfung {check}."
+    },
+    "field_not_for_check": {
+      "message": "{field} lässt sich für {check} nicht setzen."
+    },
+    "signal_only_off": {
+      "message": "signal lässt sich nur ausschalten (level: off): sein üblicher Pegel wird gelernt."
+    },
+    "unknown_level": {
+      "message": "Es gibt keine Stufe {level}. Stufen sind critical, daily, info und off."
+    },
+    "after_out_of_range": {
+      "message": "after muss zwischen 0 und 20160 Minuten (14 Tage) liegen."
+    },
+    "count_out_of_range": {
+      "message": "count muss zwischen 2 und 100 liegen."
+    },
+    "limits_out_of_range": {
+      "message": "limits braucht mindestens eine Stufe mit einem Prozentwert über 0 und bis 100."
+    },
+    "limits_and_level": {
+      "message": "limits bringen ihre Stufen schon mit: level nur als off angeben oder zuerst zurücksetzen."
+    },
+    "no_field": {
+      "message": "Mindestens eines von level, after, limits, count oder urgent angeben."
+    },
+    "sensor_only_for_fault": {
+      "message": "Ein Sensor lässt sich nur für eine Störungsprüfung angeben, nicht für {check}."
+    },
+    "unknown_sensor": {
+      "message": "{entity_id} ist kein Störungssensor, den Dead Parrot beobachtet."
+    },
+    "sensor_of_other_check": {
+      "message": "{entity_id} gehört zu {other}, nicht zu {check}."
+    },
+    "needs_level": {
+      "message": "{check} wird hier standardmässig nicht geprüft: eine Stufe angeben."
+    },
+    "in_the_past": {
+      "message": "{until} liegt nicht in der Zukunft."
     }
   },
   "services": {
@@ -119,6 +164,98 @@
     "get_devices": {
       "name": "Geräte abrufen",
       "description": "Liefert jedes beobachtete Gerät mit Funk, üblichem Pegel, Streuung, aktuellem Wert und Status."
+    },
+    "set_check": {
+      "name": "Prüfung einstellen",
+      "description": "Ändert eine Prüfung für einen Sensor, ein Gerät oder alle Geräte. Nur die angegebenen Felder werden ersetzt. Nur für Administratoren.",
+      "fields": {
+        "check": {
+          "name": "Prüfung",
+          "description": "offline, dropouts, battery, signal oder eine Störungsprüfung wie fault:smoke, wie im Health-Sensor aufgeführt."
+        },
+        "device_id": {
+          "name": "Gerät",
+          "description": "Ein Gerät. Gerät und Sensor leer lassen für alle Geräte."
+        },
+        "entity_id": {
+          "name": "Sensor",
+          "description": "Ein Störungssensor, nur für eine Störungsprüfung."
+        },
+        "level": {
+          "name": "Stufe",
+          "description": "critical, daily, info oder off: die Prüfung gibt es nicht. signal kann nur off sein."
+        },
+        "after": {
+          "name": "Wartezeit",
+          "description": "Minuten, bis offline oder eine Störung ein Problem ist (0 bis 20160)."
+        },
+        "limits": {
+          "name": "Batteriegrenzen",
+          "description": "Prozent pro Stufe, zum Beispiel daily: 20 und info: 40. Ersetzt die Tabelle; eine fehlende Stufe wird nicht verwendet."
+        },
+        "count": {
+          "name": "Aussetzer",
+          "description": "Aussetzer innerhalb einer Stunde, die ein Problem sind (2 bis 100)."
+        },
+        "urgent": {
+          "name": "Dringend",
+          "description": "Ein kritisches Problem soll ein stummes Telefon durchbrechen. Wird von den Meldungen einer späteren Version verwendet."
+        }
+      }
+    },
+    "reset_check": {
+      "name": "Prüfung zurücksetzen",
+      "description": "Entfernt die Einstellung einer Prüfung für einen Sensor, ein Gerät oder alle Geräte: was darunter liegt, gilt wieder. Nur für Administratoren.",
+      "fields": {
+        "check": {
+          "name": "Prüfung",
+          "description": "Die Prüfung der Einstellung."
+        },
+        "device_id": {
+          "name": "Gerät",
+          "description": "Ein Gerät. Gerät und Sensor leer lassen für die Einstellung aller Geräte."
+        },
+        "entity_id": {
+          "name": "Sensor",
+          "description": "Ein Störungssensor."
+        }
+      }
+    },
+    "mute": {
+      "name": "Stummschalten",
+      "description": "Ein bekanntes Problem: das Gerät oder eine seiner Prüfungen zählt bis dann nicht im Haus. Sein Health bleibt, wie es ist. Nur für Administratoren.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Gerät."
+        },
+        "check": {
+          "name": "Prüfung",
+          "description": "Eine Prüfung, wie im Health-Sensor aufgeführt. Leer lassen für das ganze Gerät."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Ein Datum (der Beginn dieses Tages) oder Datum und Uhrzeit, in der Zukunft."
+        }
+      }
+    },
+    "unmute": {
+      "name": "Stummschaltung beenden",
+      "description": "Beendet eine Stummschaltung vor ihrer Zeit. Nur für Administratoren.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Das Gerät."
+        },
+        "check": {
+          "name": "Prüfung",
+          "description": "Eine Prüfung. Leer lassen, um jede Stummschaltung des Geräts zu beenden."
+        }
+      }
+    },
+    "get_settings": {
+      "name": "Einstellungen abrufen",
+      "description": "Liefert jede Einstellung und Stummschaltung mit Registry-IDs, Namen und Entity-IDs sowie die eingebauten Vorgaben. Nur für Administratoren."
     }
   }
 }

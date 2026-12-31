@@ -273,3 +273,49 @@ Decided by: owner (#46).
 - Incidents and messages do not change.
 
 Decided by: owner (#48).
+
+## Amendment 2026-12-31: fifth step (#50)
+
+- **Correction to #46: a config entry with exactly one device is that
+  device.** Many integrations have one entry per device; one without power
+  while Home Assistant starts leaves its entry in `setup_retry`. Measured in
+  one house: 138 relays, 17 microcontrollers, two printers and a television
+  are set up this way. Such an entry (devices of one group count once) is never
+  listed in `integrations`; while it is not loaded its device counts as
+  offline and `offline` judges it with its waiting time and level. A stored
+  start of the outage is kept; without one it starts when the entry was first
+  seen not loaded, after the startup grace. A device whose `offline` is not
+  checked stays unchecked. An entry with several devices is listed as in #46,
+  only when at least one of them has a checked `offline`.
+- **One place for all changes (replaces the first sentence of section 8).**
+  Defaults and waiting times are not options of the integration: a setting
+  belongs to a check name and one scope, one sensor (`fault` only, by entity
+  registry id), one device (main device registry id) or all devices, and is
+  changed with the admin actions `set_check` and `reset_check`. Message targets
+  stay for the options of the messages step.
+- **The order of section 2 is resolved per field:** sensor, device, all, then
+  the built-in default, each field on its own, so a device that only changes
+  the waiting time keeps the level set for all. Fields: `level` (or `off`: the
+  check is not there), `after` (`offline`, `fault`; 0 to 14 days), `limits`
+  (`battery`, replaces the table, not with a `level` other than `off`; a
+  `level` alone gives every step that level), `count` (`dropouts`, 2 to 100)
+  and `urgent` (stored and shown, for the messages). `signal` takes only
+  `off`: its usual level stays learned (ADR-0003) and its incidents stay; only
+  the health leaves it out. A fault sensor that is `unset` becomes a normal
+  check with a level, waiting 5 minutes unless set; `offline` of a device not
+  checked by default needs a level and then waits 12 hours unless set. A
+  change applies at once; a changed waiting time counts from the stored start.
+- **A muted device keeps its Health** (refines section 6). `mute` a device or
+  one of its checks until a moment; the problem stays visible with
+  `muted_until`, and only the house leaves it out: a muted problem counts in
+  no level and does not decide its state, and the house counts in `muted` the
+  devices with at least one muted problem. A mute ends by itself, noticed
+  within a minute, or with `unmute`.
+- Settings and mutes are kept in `.storage/dead_parrot.settings`, keyed by
+  registry ids; deleted devices and sensors leave it at the next registry
+  change, disabled ones do not. Unreadable parts are dropped one by one. The
+  file is removed with the integration. Diagnostics count settings and mutes
+  without names, ids or fault keys.
+- Incidents and messages do not change.
+
+Decided by: owner (#50).

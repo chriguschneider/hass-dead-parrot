@@ -1,5 +1,6 @@
 """Open incidents and accepted moments in `.storage/dead_parrot`, the start of
-outages and the new devices in `.storage/dead_parrot.devices`.
+outages and the new devices in `.storage/dead_parrot.devices`, changed checks
+and mutes in `.storage/dead_parrot.settings`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
 Incidents are keyed by entity registry id, devices by device registry id, so a
@@ -17,7 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
-from . import incidents
+from . import incidents, settings
 from .checks import battery
 from .const import DOMAIN
 from .levels import Answer, CheckResult, Level
@@ -196,6 +197,48 @@ class DeviceStore:
     async def async_save(self, records: DeviceRecords) -> None:
         """Save now, replacing a pending delayed save."""
         await self._store.async_save(records.to_json())
+
+    async def async_remove(self) -> None:
+        """Delete the stored file."""
+        await self._store.async_remove()
+
+
+SETTINGS_KEY = f"{DOMAIN}.settings"
+SETTINGS_VERSION = 1
+
+
+class SettingsStore:
+    """Load and save `.storage/dead_parrot.settings` (#50)."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(
+            hass, SETTINGS_VERSION, SETTINGS_KEY
+        )
+
+    async def async_load(self) -> settings.Settings:
+        """The stored settings; unreadable parts are dropped one by one."""
+        try:
+            data = await self._store.async_load()
+        except (
+            HomeAssistantError,
+            NotImplementedError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as err:
+            _LOGGER.warning("Stored settings are unreadable, starting empty: %s", err)
+            data = None
+        return settings.from_json(data)
+
+    @callback
+    def async_delay_save(self, value: settings.Settings) -> None:
+        """Save a little later; Store also writes a pending save at stop."""
+        data = value.to_json()
+        self._store.async_delay_save(lambda: data, SAVE_DELAY)
+
+    async def async_save(self, value: settings.Settings) -> None:
+        """Save now, replacing a pending delayed save."""
+        await self._store.async_save(value.to_json())
 
     async def async_remove(self) -> None:
         """Delete the stored file."""

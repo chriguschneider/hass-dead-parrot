@@ -24,7 +24,8 @@ from homeassistant.core import HomeAssistant
 
 from .const import VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
-from .levels import count_unset, house_counts, house_entry
+from .levels import count_unset, house_counts, house_entry, is_affected, is_muted
+from .settings import kind, setting_to_json
 
 TO_REDACT = {
     CONF_API_KEY,
@@ -56,7 +57,8 @@ async def async_get_config_entry_diagnostics(
         radio: sum(c.radio == radio and c.better_since is not None for c in checks)
         for radio in sorted({c.radio for c in checks})
     }
-    entries = [house_entry(r.values()) for r in coordinator.health.values()]
+    health = list(coordinator.health.values())
+    entries = [house_entry(r.values()) for r in health]
     devices = sorted(
         (
             {
@@ -96,7 +98,9 @@ async def async_get_config_entry_diagnostics(
             "devices": devices,
             "devices_by_integration": _by_integration(coordinator),
             "health": house_counts(e for e in entries if e is not None),
-            "affected": entries.count(None),
+            "affected": sum(is_affected(r.values()) for r in health),
+            "muted": sum(is_muted(r.values()) for r in health),
+            "settings": _settings(coordinator),
             "integrations_not_loaded": len(coordinator.devices.integrations),
             "new": sum(d in coordinator.devices.new for d in coordinator.health),
             "unset": count_unset(coordinator.health.values()),
@@ -115,6 +119,31 @@ def _by_integration(coordinator: IntegrationCoordinator) -> dict[str, dict[str, 
     for (integration, level), count in sorted(counts.items()):
         by_integration.setdefault(integration, {})[level] = count
     return by_integration
+
+
+def _settings(coordinator: IntegrationCoordinator) -> dict[str, Any]:
+    """Settings by kind of check and scope, with their fields, and mutes.
+
+    No device, sensor or check key: a fault key can name a device (#50).
+    """
+    found = coordinator.devices.settings
+    checks = sorted(
+        (
+            (kind(key.check), key.scope, setting_to_json(setting))
+            for key, setting in found.checks.items()
+        ),
+        key=lambda item: (item[0], item[1], sorted(item[2])),
+    )
+    return {
+        "checks": [
+            {"check": check, "scope": scope} | fields
+            for check, scope, fields in checks
+        ],
+        "mutes": {
+            "device": sum(name is None for _, name in found.mutes),
+            "check": sum(name is not None for _, name in found.mutes),
+        },
+    }
 
 
 def _round(value: float | None) -> float | None:

@@ -1,0 +1,435 @@
+"""Changed checks and mutes (ADR-0008 sections 2 and 8, #50).
+
+Pure Python on purpose: nothing here imports Home Assistant. A setting belongs
+to a check name and one scope: one sensor (`fault` only, by entity registry
+id), one device (main device registry id) or all devices. Each field is
+resolved on its own, sensor before device before all before the built-in
+default, so a device that only changes the waiting time keeps the level set
+for all.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, fields, replace
+from datetime import datetime, timedelta
+from typing import Any
+
+from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, SIGNAL, battery, dropouts
+from .defaults import OTHER, Default, Fault
+from .levels import Level
+
+_LOGGER = logging.getLogger(__name__)
+
+OFF = "off"
+LEVELS = tuple(level.value for level in Level)
+
+SENSOR = "sensor"
+DEVICE = "device"
+ALL = "all"
+
+# Set by the owner in #50.
+MAX_AFTER = timedelta(days=14)
+COUNT_RANGE = (2, 100)
+# A fault sensor without a default that gets a level waits this long, unless
+# `after` is set too (#50); the most common holding time of the fault table.
+FAULT_AFTER = timedelta(minutes=5)
+
+LEVEL = "level"
+AFTER = "after"
+LIMITS = "limits"
+COUNT = "count"
+URGENT = "urgent"
+FIELDS = (LEVEL, AFTER, LIMITS, COUNT, URGENT)
+
+# The fields each check takes; `signal` only `level: off` (ADR-0003).
+CHECK_FIELDS: Mapping[str, frozenset[str]] = {
+    OFFLINE: frozenset({LEVEL, AFTER, URGENT}),
+    FAULT: frozenset({LEVEL, AFTER, URGENT}),
+    BATTERY: frozenset({LEVEL, LIMITS, URGENT}),
+    DROPOUTS: frozenset({LEVEL, COUNT, URGENT}),
+    SIGNAL: frozenset({LEVEL}),
+}
+
+# Translation keys and device classes: lower case, digits and underscores.
+_FAULT_NAME = re.compile(rf"^{FAULT}:[a-z0-9_]+$")
+
+
+class Invalid(ValueError):
+    """A setting or mute that is refused; `key` is a translation key."""
+
+    def __init__(self, key: str, **placeholders: str) -> None:
+        super().__init__(key)
+        self.key = key
+        self.placeholders = placeholders
+
+
+def kind(check: str) -> str:
+    """`offline`, `dropouts`, `battery`, `signal` or `fault`.
+
+    Raises `Invalid` for anything else; `fault:<key>` takes no registry id.
+    """
+    if check in CHECK_FIELDS and check != FAULT:
+        return check
+    if _FAULT_NAME.match(check):
+        return FAULT
+    raise Invalid("unknown_check", check=check)
+
+
+@dataclass(frozen=True, slots=True)
+class Setting:
+    """The fields of one setting; None is not set.
+
+    `level` is a level or `off`; `limits` are the battery steps, highest level
+    first, as `(percent, level)`.
+    """
+
+    level: str | None = None
+    after: timedelta | None = None
+    limits: tuple[tuple[float, Level], ...] | None = None
+    count: int | None = None
+    urgent: bool | None = None
+
+    def given(self) -> set[str]:
+        """The names of the fields that are set."""
+        return {f.name for f in fields(self) if getattr(self, f.name) is not None}
+
+    def over(self, below: Setting) -> Setting:
+        """This setting, with the fields it does not set taken from `below`."""
+        return Setting(
+            **{
+                f.name: (
+                    getattr(below, f.name)
+                    if getattr(self, f.name) is None
+                    else getattr(self, f.name)
+                )
+                for f in fields(self)
+            }
+        )
+
+
+def limits_from(value: Mapping[str, float]) -> tuple[tuple[float, Level], ...]:
+    """Battery limits from `{level: percent}`, highest level first."""
+    return tuple(
+        sorted(
+            ((float(percent), Level(level)) for level, percent in value.items()),
+            key=lambda step: step[1],
+            reverse=True,
+        )
+    )
+
+
+def validate(check: str, scope: str, setting: Setting) -> None:
+    """Refuse a setting that cannot be: wrong field, scope or value."""
+    check_kind = kind(check)
+    if scope == SENSOR and check_kind != FAULT:
+        raise Invalid("sensor_only_for_fault", check=check)
+    if extra := sorted(setting.given() - CHECK_FIELDS[check_kind]):
+        raise Invalid("field_not_for_check", field=extra[0], check=check)
+    if setting.level is not None:
+        if check_kind == SIGNAL and setting.level != OFF:
+            raise Invalid("signal_only_off")
+        if setting.level not in (*LEVELS, OFF):
+            raise Invalid("unknown_level", level=str(setting.level))
+    if setting.after is not None and not timedelta(0) <= setting.after <= MAX_AFTER:
+        raise Invalid("after_out_of_range")
+    if setting.count is not None and not (
+        COUNT_RANGE[0] <= setting.count <= COUNT_RANGE[1]
+    ):
+        raise Invalid("count_out_of_range")
+    if setting.limits is not None:
+        if not setting.limits or any(
+            not 0 < percent <= 100 for percent, _ in setting.limits
+        ):
+            raise Invalid("limits_out_of_range")
+        if setting.level not in (None, OFF):
+            raise Invalid("limits_and_level")
+
+
+@dataclass(frozen=True, slots=True)
+class Key:
+    """Where a setting belongs: `id` is None for all devices."""
+
+    check: str
+    scope: str
+    id: str | None = None
+
+
+@dataclass
+class Settings:
+    """Every setting and mute.
+
+    Mutes are keyed by main device registry id and the name of a result as
+    the Health sensor lists it, None for the whole device.
+    """
+
+    checks: dict[Key, Setting] = field(default_factory=dict)
+    mutes: dict[tuple[str, str | None], datetime] = field(default_factory=dict)
+
+    def _keys(self, check: str, device_id: str, sensor_id: str | None) -> list[Key]:
+        keys = [] if sensor_id is None else [Key(check, SENSOR, sensor_id)]
+        return [*keys, Key(check, DEVICE, device_id), Key(check, ALL)]
+
+    def resolve(
+        self, check: str, device_id: str, sensor_id: str | None = None
+    ) -> Setting:
+        """Each field from the first scope that sets it; unset fields None."""
+        resolved = Setting()
+        for key in reversed(self._keys(check, device_id, sensor_id)):
+            if (setting := self.checks.get(key)) is not None:
+                resolved = setting.over(resolved)
+        return resolved
+
+    def adjusted(
+        self, check: str, device_id: str, sensor_id: str | None = None
+    ) -> bool:
+        """True when any setting applies."""
+        return any(k in self.checks for k in self._keys(check, device_id, sensor_id))
+
+    def with_fields(self, key: Key, setting: Setting) -> Settings:
+        """A copy with the fields given replaced; raises `Invalid`."""
+        merged = setting.over(self.checks.get(key, Setting()))
+        validate(key.check, key.scope, merged)
+        return Settings(self.checks | {key: merged}, dict(self.mutes))
+
+    def reset(self, key: Key) -> bool:
+        """Remove a setting; True if there was one."""
+        return self.checks.pop(key, None) is not None
+
+    def muted_until(
+        self, device_id: str, name: str | None, now: datetime
+    ) -> datetime | None:
+        """The end of the mute of a device (`name` None) or of one of its
+        results, the later one when both are; None when not muted."""
+        ends = [
+            until
+            for key in {(device_id, None), (device_id, name)}
+            if (until := self.mutes.get(key)) is not None and until > now
+        ]
+        return max(ends, default=None)
+
+    def mute(
+        self, device_id: str, name: str | None, until: datetime, now: datetime
+    ) -> None:
+        """Mute a device or one of its results until a moment in the future."""
+        if until <= now:
+            raise Invalid("in_the_past", until=until.isoformat())
+        self.mutes[(device_id, name)] = until
+
+    def unmute(self, device_id: str, name: str | None) -> bool:
+        """End one mute, or every mute of the device without `name`."""
+        keys = [
+            key
+            for key in self.mutes
+            if key[0] == device_id and (name is None or key[1] == name)
+        ]
+        for key in keys:
+            del self.mutes[key]
+        return bool(keys)
+
+    def expire(self, now: datetime) -> set[str]:
+        """Drop the mutes that are over; the devices they belonged to."""
+        over = [key for key, until in self.mutes.items() if until <= now]
+        for key in over:
+            del self.mutes[key]
+        return {device_id for device_id, _ in over}
+
+    def forget(
+        self, device_exists: Callable[[str], bool], sensor_exists: Callable[[str], bool]
+    ) -> bool:
+        """Drop what belongs to deleted devices and sensors; True if any."""
+        exists = {DEVICE: device_exists, SENSOR: sensor_exists}
+        gone = [
+            key
+            for key in self.checks
+            if key.id is not None and not exists[key.scope](key.id)
+        ]
+        for key in gone:
+            del self.checks[key]
+        muted = [key for key in self.mutes if not device_exists(key[0])]
+        for key in muted:
+            del self.mutes[key]
+        return bool(gone or muted)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "checks": [
+                {"check": key.check, "scope": key.scope, "id": key.id}
+                | setting_to_json(setting)
+                for key, setting in sorted(
+                    self.checks.items(),
+                    key=lambda item: (item[0].check, item[0].scope, item[0].id or ""),
+                )
+            ],
+            "mutes": [
+                {"device": device_id, "check": name, "until": until.isoformat()}
+                for (device_id, name), until in sorted(
+                    self.mutes.items(), key=lambda item: (item[0][0], item[0][1] or "")
+                )
+            ],
+        }
+
+
+def setting_to_json(setting: Setting) -> dict[str, Any]:
+    """The fields that are set; `after` in minutes, `limits` by level."""
+    data: dict[str, Any] = {}
+    if setting.level is not None:
+        data[LEVEL] = setting.level
+    if setting.after is not None:
+        data[AFTER] = int(setting.after.total_seconds() // 60)
+    if setting.limits is not None:
+        data[LIMITS] = {level.value: percent for percent, level in setting.limits}
+    if setting.count is not None:
+        data[COUNT] = setting.count
+    if setting.urgent is not None:
+        data[URGENT] = setting.urgent
+    return data
+
+
+def setting_from_json(data: Mapping[str, Any]) -> Setting:
+    """A setting as stored or given to an action; raises `Invalid`."""
+    try:
+        after = data.get(AFTER)
+        limits = data.get(LIMITS)
+        count = data.get(COUNT)
+        urgent = data.get(URGENT)
+        level = data.get(LEVEL)
+        if (
+            (level is not None and not isinstance(level, str))
+            or (after is not None and not _is_int(after))
+            or (count is not None and not _is_int(count))
+            or (urgent is not None and not isinstance(urgent, bool))
+            or (limits is not None and not isinstance(limits, Mapping))
+        ):
+            raise Invalid("unreadable")
+        return Setting(
+            level=level,
+            after=None if after is None else timedelta(minutes=after),
+            limits=None if limits is None else limits_from(limits),
+            count=count,
+            urgent=urgent,
+        )
+    except (TypeError, ValueError) as err:
+        if isinstance(err, Invalid):
+            raise
+        raise Invalid("unreadable") from err
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def from_json(data: Any) -> Settings:
+    """The stored settings; unreadable parts are dropped one by one."""
+    settings = Settings()
+    if not isinstance(data, Mapping):
+        return settings
+    for item in _items(data.get("checks")):
+        try:
+            check, scope, key_id = item["check"], item["scope"], item.get("id")
+            if scope not in (SENSOR, DEVICE, ALL) or not isinstance(check, str):
+                raise Invalid("unreadable")
+            if (scope == ALL) != (key_id is None) or not (
+                key_id is None or isinstance(key_id, str)
+            ):
+                raise Invalid("unreadable")
+            setting = setting_from_json(item)
+            validate(check, scope, setting)
+            if not setting.given():
+                raise Invalid("unreadable")
+        except (Invalid, KeyError) as err:
+            _LOGGER.warning("Dropping an unreadable setting: %s", err)
+            continue
+        settings.checks[Key(check, scope, key_id)] = setting
+    for item in _items(data.get("mutes")):
+        device_id, name = item.get("device"), item.get("check")
+        until = _moment(item.get("until"))
+        if (
+            not isinstance(device_id, str)
+            or not (name is None or isinstance(name, str))
+            or until is None
+        ):
+            _LOGGER.warning("Dropping an unreadable mute")
+            continue
+        settings.mutes[(device_id, name)] = until
+    return settings
+
+
+def _items(value: Any) -> Iterable[Mapping[str, Any]]:
+    if not isinstance(value, list):
+        return []
+    items = [item for item in value if isinstance(item, Mapping)]
+    if len(items) < len(value):
+        _LOGGER.warning("Dropping an unreadable part of the settings")
+    return items
+
+
+def _moment(value: Any) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return moment if moment.tzinfo is not None else None
+
+
+# What a setting makes of the built-in default of each check.
+
+
+def offline_rule(default: Default | None, setting: Setting) -> Default | None:
+    """Waiting time and level of `offline`; None when it is not there.
+
+    A device that is not checked by default needs a level, and then waits 12
+    hours unless `after` is set (#50).
+    """
+    if setting.level == OFF:
+        return None
+    if default is None:
+        if setting.level is None:
+            return None
+        default = OTHER
+    return Default(
+        default.after if setting.after is None else setting.after,
+        default.level if setting.level is None else Level(setting.level),
+    )
+
+
+def fault_rule(default: Fault, setting: Setting) -> Fault | None:
+    """The fault of a sensor after its setting; None when it is `off`.
+
+    A sensor without a default becomes a normal check once it has a level,
+    waiting 5 minutes unless `after` is set (#50).
+    """
+    if setting.level == OFF:
+        return None
+    level = default.level if setting.level is None else Level(setting.level)
+    if level is None:
+        return default
+    after = setting.after
+    if after is None:
+        after = default.after if default.level is not None else FAULT_AFTER
+    urgent = default.urgent if setting.urgent is None else setting.urgent
+    return replace(default, level=level, after=after, urgent=urgent)
+
+
+def battery_rule(setting: Setting) -> battery.Rule | None:
+    """The limits of `battery`; `level` sets the level of every step."""
+    if setting.level == OFF:
+        return None
+    steps = battery.STEPS if setting.limits is None else setting.limits
+    if setting.level is None:
+        return battery.Rule(steps)
+    level = Level(setting.level)
+    return battery.Rule(tuple((limit, level) for limit, _ in steps), low=level)
+
+
+def dropouts_rule(setting: Setting) -> dropouts.Rule | None:
+    """Dropouts within one hour and the level of `dropouts`."""
+    if setting.level == OFF:
+        return None
+    rule = dropouts.Rule()
+    return dropouts.Rule(
+        rule.limit if setting.count is None else setting.count,
+        rule.level if setting.level is None else Level(setting.level),
+    )
