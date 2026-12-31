@@ -31,7 +31,7 @@ from .checks import (
     dropouts,
     value,
 )
-from .defaults import OTHER, VALUE_CONDITIONS, Default, Fault
+from .defaults import CRITICAL_AFTER, OTHER, VALUE_CONDITIONS, Default, Fault
 from .levels import Level
 
 _LOGGER = logging.getLogger(__name__)
@@ -415,6 +415,20 @@ class Settings:
                 resolved = setting.over(resolved)
         return resolved
 
+    def quick(self, check: str, device_id: str, sensor_id: str | None = None) -> bool:
+        """True when the scope that gives the level sets `critical` and
+        neither it nor a scope before it sets `after` (ADR-0010 section 4):
+        then at most `CRITICAL_AFTER` applies."""
+        for key in self._keys(check, device_id, sensor_id):
+            setting = self.checks.get(key)
+            if setting is None:
+                continue
+            if setting.after is not None:
+                return False
+            if setting.level is not None:
+                return setting.level == Level.CRITICAL.value
+        return False
+
     def adjusted(
         self, check: str, device_id: str, sensor_id: str | None = None
     ) -> bool:
@@ -439,13 +453,13 @@ class Settings:
         """Remove a setting; True if there was one."""
         return self.checks.pop(key, None) is not None
 
-    def reset_level(self, key: Key) -> bool:
-        """Take back the level of a setting only, keeping its other fields
-        (#73); True if there was one."""
+    def reset_fields(self, key: Key, *names: str) -> bool:
+        """Take back some fields of a setting only, keeping the others (#73,
+        ADR-0010 section 4); True if any was set."""
         setting = self.checks.get(key)
-        if setting is None or setting.level is None:
+        if setting is None or not setting.given() & set(names):
             return False
-        rest = replace(setting, level=None)
+        rest = replace(setting, **dict.fromkeys(names))
         if rest.given():
             self.checks[key] = rest
         else:
@@ -688,11 +702,14 @@ def _moment(value: Any) -> datetime | None:
 # What a setting makes of the built-in default of each check.
 
 
-def offline_rule(default: Default | None, setting: Setting) -> Default | None:
+def offline_rule(
+    default: Default | None, setting: Setting, *, quick: bool = False
+) -> Default | None:
     """Waiting time and level of `offline`; None when it is not there.
 
     A device that is not checked by default needs a level, and then waits 12
-    hours unless `after` is set (#50).
+    hours unless `after` is set (#50). `quick` (`Settings.quick`) caps the
+    waiting time at `CRITICAL_AFTER` (ADR-0010 section 4).
     """
     if setting.level == OFF:
         return None
@@ -700,8 +717,11 @@ def offline_rule(default: Default | None, setting: Setting) -> Default | None:
         if setting.level is None:
             return None
         default = OTHER
+    after = default.after if setting.after is None else setting.after
+    if quick:
+        after = min(after, CRITICAL_AFTER)
     return Default(
-        default.after if setting.after is None else setting.after,
+        after,
         default.level if setting.level is None else Level(setting.level),
     )
 

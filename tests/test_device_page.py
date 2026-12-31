@@ -189,16 +189,20 @@ async def test_a_level_set_and_taken_back_during_an_outage(
         }
     ]
 
-    # The default takes back the level only: the waiting time stays.
+    # The default takes back level and waiting time (ADR-0010 section 4);
+    # `urgent` stays. Two hours are within the 12 of the default.
+    await _call(hass, "set_check", check="offline", device_id=lamp.id, urgent=True)
     await _choose(hass, lamp, "default_daily")
     assert _select(hass, lamp).state == "default_daily"
-    assert _health(hass, lamp).state == "daily"
-    assert _since(hass, lamp) == T0
-    assert _select(hass, lamp).attributes["after"] == 60
+    assert _health(hass, lamp).state == "ok"
+    assert _select(hass, lamp).attributes["after"] == 720
     settings = await _call(hass, "get_settings")
-    assert [(c["check"], c.get("level"), c["after"]) for c in settings["checks"]] == [
-        ("offline", None, 60)
-    ]
+    assert [
+        (c["check"], c.get("level"), c.get("after"), c.get("urgent"))
+        for c in settings["checks"]
+    ] == [("offline", None, None, True)]
+    await _call(hass, "reset_check", check="offline", device_id=lamp.id)
+    await _call(hass, "set_check", check="offline", device_id=lamp.id, after=60)
 
     # Off is the check switched off; a level given alone leaves nothing else.
     await _choose(hass, lamp, "off")

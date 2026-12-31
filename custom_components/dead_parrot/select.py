@@ -23,7 +23,7 @@ from .entity import (
     async_follow_devices,
     async_require_admin,
 )
-from .settings import DEVICE, LEVELS, OFF, Invalid, Key, Setting
+from .settings import AFTER, DEVICE, LEVEL, LEVELS, OFF, Invalid, Key, Setting
 
 PARALLEL_UPDATES = 0
 
@@ -126,13 +126,14 @@ class WhenOfflineSelect(DeviceSettingEntity, SelectEntity):
         )
 
     async def async_select_option(self, option: str) -> None:
-        """A level is `set_check` with this device and that level; the
-        default takes back the level only, a waiting time stays."""
+        """A level is `set_check` with this device and that level, a waiting
+        time stays; the default takes back level and waiting time (ADR-0010
+        section 4)."""
         await async_require_admin(self.hass, self._context)
         found = self.coordinator.devices.settings
         key = self._setting_key
         if option.startswith(DEFAULT_PREFIX):
-            if not found.reset_level(key):
+            if not found.reset_fields(key, LEVEL, AFTER):
                 return
         else:
             try:

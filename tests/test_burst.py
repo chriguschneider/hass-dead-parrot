@@ -212,11 +212,11 @@ async def test_the_device_page_adds_no_work_to_a_burst(
     assert len(calls) == SETUP_LOOKS
     devices = DEVICE_PAGE_DEVICES + 1
     # Each written once; the buttons with the one to accept all, the selects
-    # with the battery type.
+    # with the battery type, the numbers with the battery quantity.
     assert writes["select"] == (devices + BATTERY_DEVICES if device_page else 0)
+    assert writes["number"] == (devices + BATTERY_DEVICES if device_page else 0)
     assert writes["switch"] == (devices if device_page else 0)
-    for domain in ("number", "date"):
-        assert writes[domain] == (BATTERY_DEVICES if device_page else 0)
+    assert writes["date"] == (BATTERY_DEVICES if device_page else 0)
     assert writes["button"] == (BATTERY_DEVICES + 1 if device_page else 0)
     await _at(hass, freezer, timedelta(minutes=1))
 

@@ -697,7 +697,9 @@ class DeviceWatcher:
             return found.resolve(check, device_id, sensor_id)
 
         setting = resolve(OFFLINE, OFFLINE)
-        default = settings.offline_rule(device.default, setting)
+        default = settings.offline_rule(
+            device.default, setting, quick=found.quick(OFFLINE, device_id)
+        )
         if default is not None and setting.urgent:
             urgent.add(OFFLINE)
         dropouts_rule = None
