@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 
 from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, OWN, SIGNAL, VALUE
 from .checks.battery import LOW
+from .checks.fault import LOST
 from .checks.offline import GONE
 from .checks.signal import WEAK, WEAKER
 from .messages import CRITICAL, OVER, SUMMARY, Ended, Message, Problem
@@ -160,6 +161,8 @@ LABELS: Mapping[tuple[str, str], tuple[str, str]] = {
     (SIGNAL, WEAK): ("Signal schwach", "signal weak"),
 }
 _UNKNOWN = ("Problem", "problem")
+# Whatever the key of a connection sensor (#98).
+_LOST = ("Verbindung verloren", "connection lost")
 
 # The checks of the value table in `defaults.py` (#54): what is wrong, and the
 # same with its value and unit in `{v}`, as (German, English). The backup is
@@ -252,6 +255,8 @@ def label(problem: Problem, lang: str, names: Names) -> str:
         if key in VALUES:
             return _pick(VALUES[key][0], lang)
         return names.entities.get(problem.entity or "", key)
+    if problem.reason == LOST:
+        return _pick(_LOST, lang)
     if (key := fault_key(problem.check)) is not None:
         if key in FAULTS:
             return _pick(FAULTS[key], lang)
@@ -373,6 +378,8 @@ def phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
     d = duration(now - problem.since, lang, since=True)
     if what == (OFFLINE, GONE):
         return f"seit {d} nicht erreichbar" if de else f"offline for {d}"
+    if problem.reason == LOST:
+        return f"seit {d} keine Verbindung" if de else f"connection lost for {d}"
     return f"{text}, seit {d}" if de else f"{text}, for {d}"
 
 
@@ -426,6 +433,8 @@ def over_text(ended: Ended, lang: str, names: Names) -> str:
     d = duration(ended.end - problem.since, lang)
     if what == (OFFLINE, GONE):
         return f"war {d} nicht erreichbar" if de else f"was offline for {d}"
+    if problem.reason == LOST:
+        return f"hatte {d} keine Verbindung" if de else f"had no connection for {d}"
     return f"{text}, {d} lang" if de else f"{text} for {d}"
 
 

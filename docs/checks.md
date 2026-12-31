@@ -172,6 +172,8 @@ first matching row counts:
 | `huawei_solar` | sensors `alarm`, `alarms`, anything but `None` | `daily` | 5 minutes |
 | any | class `moisture` | no default: a leak, or just rain | |
 | any other | class `problem`, `safety` | no default | |
+| `aiper`; any with the key `cloud`, `internet` or `vpn` | class `connectivity` | not watched | |
+| any other | class `connectivity`, `off` is the problem ([connection lost](#connection-lost)) | `daily`, `critical` for a bridge | 15 minutes |
 
 The sensor must be in its problem state (`on`, `jammed`, an error) for the
 whole time in the last column; until then the check answers `ok` with
@@ -184,6 +186,36 @@ sensor is unknown.
 A fault sensor without a default answers `unset`: it is listed, has no level
 and never changes the state of the device. `sensor.dead_parrot_health`
 counts such sensors in `unset`.
+
+### Connection lost
+
+A device that is there but has lost its connection is a problem: the bridge of
+Zigbee2MQTT, for example, whose *Connection state* is `off` while Home
+Assistant and MQTT run. Every binary sensor of class `connectivity` of the
+device's own integration is a fault sensor whose problem state is `off`, named
+like the others (`fault:connectivity`, `fault:ethernet`). No setup is needed.
+
+- It is `daily` after 15 minutes, and `critical` after 15 minutes when another
+  watched device hangs on the device (a bridge), with `reason:
+  connection_lost`. The messages say that the connection is lost.
+- **Only what is normally `on`:** the check is there once the sensor has been
+  `on` for 7 days. An `off` shorter than its waiting time does not break the 7
+  days, `unavailable` and `unknown` do not either; a longer one starts them
+  again. An unused network port is never `on`, so it never reports. A level set
+  for that one sensor with `dead_parrot.set_check` (`entity_id`) starts the
+  check at once.
+- Not watched: `aiper` (a pool robot is out of reach under water), the keys
+  `cloud`, `internet` and `vpn` of any integration (a service or a choice, not
+  the device), phones, sensors of helpers, sensors without a device and the
+  connections of services.
+- **Not twice:** while the device is offline (waiting or a problem), the check
+  answers `unknown` with `reason: offline`. A sensor used by an own check has
+  no such check; removing the own check brings it back.
+- A lost connection explains the `offline` of what hangs on the device, as
+  [below](#what-a-device-hangs-on).
+
+The 7 days, the 15 minutes, the levels and what is not watched are
+assumptions, not measured (ADR-0008, amendment 2026-12-31).
 
 ## The system and other values
 
@@ -221,8 +253,9 @@ the value must hold for the whole waiting time.
 A device hangs on its bridge (the device it is connected through in Home
 Assistant) and, for a Wi-Fi device that UniFi also sees as a client, on the
 access point the client was last connected to. When the device's `offline` or
-`weaker` problem began at most 30 minutes before the problem (`offline` or
-`dropouts`) of what it hangs on, or during it, the problem is explained: it gets
+`weaker` problem began at most 30 minutes before the problem (`offline`,
+`dropouts` or a [lost connection](#connection-lost)) of what it hangs on, or
+during it, the problem is explained: it gets
 `cause` with the device id of the bridge or access point, and its level drops to
 `info`. Such a device counts as `affected` in `sensor.dead_parrot_health`, not
 under a level; its other checks count as usual. When the cause is over, its
