@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from homeassistant.auth.models import User
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE
 from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
@@ -551,6 +552,65 @@ async def test_the_battery_source_changes_without_a_message(
     assert all(s == ("critical", "problem") for s in seen)
     # No message, no all-clear, no new start.
     assert len(phone) == 1
+
+
+async def test_a_running_problem_survives_every_way_battery_notes_leaves(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """Unavailable, removed from the registry, its config entry disabled, and
+    back: the problem stays open and nothing is sent: no message, no all-clear."""
+    freezer.move_to(T0)
+    phone = async_mock_service(hass, "notify", PHONE.removeprefix("notify."))
+    sensor = _with_battery(hass, "8")
+    noted = _battery_notes(hass, sensor, "7")
+    helper = next(e for e in hass.config_entries.async_entries("battery_notes"))
+    hass.config_entries.async_update_entry(config_entry, options=_options(PHONE))
+    await _setup(hass, config_entry)
+    await _call(
+        hass, "set_check", check="battery", device_id=sensor.id, level="critical"
+    )
+    await _at(hass, freezer, timedelta(minutes=11))
+    await _at(hass, freezer, timedelta(minutes=12))
+    assert _health(hass, sensor).state == "critical"
+    assert _checks(hass, sensor)["battery"]["value"] == 7.0
+    assert len(phone) == 1
+
+    minutes = 12
+
+    async def _settled(answer: str, value: float | None) -> None:
+        nonlocal minutes
+        # The registry is looked at after a pause, the house on the next minute.
+        await _at(hass, freezer, timedelta(minutes=minutes + 1))
+        await _at(hass, freezer, timedelta(minutes=minutes + 2))
+        minutes += 20
+        await _at(hass, freezer, timedelta(minutes=minutes))
+        battery = config_entry.runtime_data.coordinator.health[sensor.id]["battery"]
+        assert (battery.answer.value, battery.value) == (answer, value)
+        # No message, no all-clear.
+        assert len(phone) == 1
+
+    # The helper is unloaded: its sensor is unavailable, then gone.
+    hass.states.async_set(noted, STATE_UNAVAILABLE)
+    await _settled("unknown", None)
+    registry = er.async_get(hass)
+    registry.async_remove(noted)
+    hass.states.async_remove(noted)
+    await _settled("problem", 8.0)
+
+    # It comes back, and is then only disabled with its config entry.
+    noted = _battery_notes(hass, sensor, "7")
+    await _settled("problem", 7.0)
+    helper = hass.config_entries.async_entries("battery_notes")[-1]
+    await hass.config_entries.async_set_disabled_by(
+        helper.entry_id, ConfigEntryDisabler.USER
+    )
+    hass.states.async_remove(noted)
+    await _settled("problem", 8.0)
+
+    # Enabled again.
+    await hass.config_entries.async_set_disabled_by(helper.entry_id, None)
+    hass.states.async_set(noted, "7")
+    await _settled("problem", 7.0)
 
 
 async def test_diagnostics_count_but_name_nothing(
