@@ -17,7 +17,6 @@ release notes.
 ### Fixed
 
 - A message that failed is tried again a minute later, not sometimes in the same moment. Requires restart.
-
 - Home Assistant 2026.12 no longer logs a warning at every start about Dead Parrot reading the connections of a child device. A signal sensor on a child device is skipped, as before. Requires restart.
 
 ## [v0.1.0-beta.1] — 2026-12-31
