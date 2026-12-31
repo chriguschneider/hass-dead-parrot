@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -27,8 +28,10 @@ from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
     DeadParrotEntity,
     better_attributes,
+    check_attributes,
     group,
     incident_attributes,
+    state_of,
 )
 from .levels import (
     STATES,
@@ -116,7 +119,7 @@ class IncidentsSensor(
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         CoordinatorEntity.__init__(self, entry.runtime_data.coordinator)
-        DeadParrotEntity.__init__(self, entry, "incidents")
+        DeadParrotEntity.__init__(self, entry, SENSOR_DOMAIN, "incidents")
 
     @property
     def available(self) -> bool:
@@ -203,36 +206,8 @@ class _HealthBase(CoordinatorEntity[IntegrationCoordinator], SensorEntity):
         self.async_write_ha_state()
 
 
-def _state(level: Level | Answer) -> str | None:
-    return None if level is Answer.UNKNOWN else level.value
-
-
 def _without_value(attributes: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in attributes.items() if k != "value"}
-
-
-def _check_attributes(result: CheckResult) -> dict[str, Any]:
-    attributes = {
-        "answer": result.answer.value,
-        "level": None if result.level is None else result.level.value,
-        "reason": result.reason,
-        "value": result.value,
-        "since": None if result.since is None else result.since.isoformat(),
-    }
-    # Only on a problem explained by what the device hangs on (#46).
-    if result.cause is not None:
-        attributes["cause"] = result.cause
-    # Only on a check of one sensor, such as `fault:<key>` (#48).
-    if result.entity is not None:
-        attributes["entity"] = result.entity
-    # Only when a setting applies, it is urgent or muted (#50).
-    if result.adjusted:
-        attributes["adjusted"] = True
-    if result.urgent:
-        attributes["urgent"] = True
-    if result.muted_until is not None:
-        attributes["muted_until"] = result.muted_until.isoformat()
-    return attributes
 
 
 class HealthSensor(_HealthBase):
@@ -255,6 +230,12 @@ class HealthSensor(_HealthBase):
         self._attr_unique_id = f"{device.id}{_HEALTH_SUFFIX}"
         self._signal = signal_device_health(device.id)
 
+    @property
+    def suggested_object_id(self) -> str:
+        """`health` in every language, after the device's name as Home
+        Assistant puts it in front; the shown name stays translated (#62)."""
+        return HEALTH
+
     def _results(self) -> Mapping[str, CheckResult]:
         return self.coordinator.health.get(self._device_id, {})
 
@@ -268,13 +249,13 @@ class HealthSensor(_HealthBase):
 
     @property
     def native_value(self) -> str | None:
-        return _state(device_level(self._results().values()))
+        return state_of(device_level(self._results().values()))
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         attributes: dict[str, Any] = {
             "checks": {
-                name: _check_attributes(result)
+                name: check_attributes(result)
                 for name, result in sorted(self._results().items())
             },
             "new": self._device_id in self.coordinator.devices.new,
@@ -301,7 +282,7 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         _HealthBase.__init__(self, entry.runtime_data.coordinator)
-        DeadParrotEntity.__init__(self, entry, HEALTH)
+        DeadParrotEntity.__init__(self, entry, SENSOR_DOMAIN, HEALTH)
 
     @staticmethod
     def _key(snapshot: tuple[Any, ...]) -> tuple[Any, ...]:
@@ -323,7 +304,7 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
             not isinstance(level, Level) or level < Level.DAILY
         ):
             level = Level.DAILY
-        return _state(level)
+        return state_of(level)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -367,7 +348,7 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
                     "entity_id": entity_id,
                     "area": None if area is None else area.name,
                 }
-                | _check_attributes(results[key])
+                | check_attributes(results[key])
             )
         listed.sort(key=lambda item: (item["name"], item["check"]))
         return listed

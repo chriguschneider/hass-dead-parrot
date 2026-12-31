@@ -547,13 +547,17 @@ that something changed. It is never an incident and sends no event.
 An incident that has been open for 14 days stays on the list (`ongoing`) but
 no longer counts.
 
+The entity ids are the English ones above in every language of Home
+Assistant, and a Health sensor's id ends in `_health`; the names shown are
+translated.
+
 ## Actions
 
 | Action | What it does |
 |---|---|
 | `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
 | `dead_parrot.confirm` | "I know this device": one new device (`device_id`), or every new device without one. |
-| `dead_parrot.get_devices` | Returns every watched device with `device_id`, radio, usual level, spread, current value and status (`normal`, `better`, `weaker`, `gone`, `learning`). |
+| `dead_parrot.get_devices` | Returns every watched device with `device_id`, `name`, `area`, `health` (the state of its Health sensor, `null` for unknown), `new`, `muted_until` and `checks` as on the Health sensor. A device with a signal sensor also has `signal`: `radio`, `entity`, `usual`, `spread`, `current` and `status` (`normal`, `better`, `weaker`, `gone`, `learning`, as the incidents sensor counts it). |
 | `dead_parrot.set_check` | Administrators: change a check (`check`) for one fault or value sensor (`entity_id`), one device (`device_id`) or all, with `level`, `after`, `limits`, `count`, `urgent`. Replaces only the fields given. |
 | `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault or value sensor, one device or all. |
 | `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment; an own check without a device by its `check` alone. |
@@ -574,7 +578,7 @@ reloads the integration; open incidents stay.
 
 | Option | Meaning | Default |
 |---|---|---|
-| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth. At least one. Offline is checked for every device. | both |
+| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth. At least one. A device on a radio that is switched off keeps its Health, `offline`, `battery` and messages; only its signal is not compared. What is stored is `radios_off`, the radios switched off, so a radio added in a later version is on. | both |
 | `excluded_devices` | Devices to leave out, from every check. Any registry entry of a device leaves out the whole device. | none |
 | `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone in an incident (1 to 1440). Its health waits for the waiting time of its kind, unless the incident is shared. | 5 |
 | `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |
@@ -657,7 +661,7 @@ type: custom:dead-parrot-card
 
 | Key | Meaning | Default |
 |---|---|---|
-| `entity` | The incidents sensor. | `sensor.dead_parrot_incidents` |
+| `entity` | The incidents sensor. | the one of Dead Parrot, also when renamed (`sensor.dead_parrot_incidents`) |
 | `expanded` | Start open. | `false` |
 
 Closed, the card is one line: "Wireless as usual" with how many devices are as

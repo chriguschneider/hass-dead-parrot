@@ -527,13 +527,17 @@ und es löst kein Ereignis aus.
 Ein Vorfall, der 14 Tage offen ist, bleibt in der Liste (`ongoing`), zählt aber
 nicht mehr.
 
+Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
+und die ID eines Zustandssensors endet auf `_health`; die angezeigten Namen
+sind übersetzt.
+
 ## Aktionen
 
 | Aktion | Was sie tut |
 |---|---|
 | `dead_parrot.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
 | `dead_parrot.confirm` | «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. |
-| `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, Funkart, üblichem Wert, Streuung, aktuellem Wert und Status (`normal`, `better`, `weaker`, `gone`, `learning`). |
+| `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted_until` und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current` und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
 | `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungs- oder Wertsensor (`entity_id`), ein Gerät (`device_id`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`. Ersetzt nur die angegebenen Felder. |
 | `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät oder alle entfernen. |
 | `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. |
@@ -554,7 +558,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 
 | Option | Bedeutung | Standard |
 |---|---|---|
-| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth. Mindestens eine. Offline wird bei jedem Gerät geprüft. | beide |
+| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth. Mindestens eine. Ein Gerät einer ausgeschalteten Funkart behält Zustand, `offline`, `battery` und Meldungen; nur sein Signal wird nicht verglichen. Gespeichert wird `radios_off`, die ausgeschalteten Funkarten, damit eine Funkart, die eine spätere Version dazubringt, eingeschaltet ist. | beide |
 | `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. Jeder Registry-Eintrag eines Geräts lässt das ganze Gerät aus. | keine |
 | `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät in einem Vorfall als weg gilt (1 bis 1440). Sein Zustand wartet die Wartezeit seiner Art ab, ausser der Vorfall ist gemeinsam. | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
@@ -645,7 +649,7 @@ type: custom:dead-parrot-card
 
 | Schlüssel | Bedeutung | Standard |
 |---|---|---|
-| `entity` | Der Sensor der Vorfälle. | `sensor.dead_parrot_incidents` |
+| `entity` | Der Sensor der Vorfälle. | der von Dead Parrot, auch wenn umbenannt (`sensor.dead_parrot_incidents`) |
 | `expanded` | Geöffnet starten. | `false` |
 
 Geschlossen ist die Karte eine Zeile: «Funk wie üblich» mit der Zahl der

@@ -16,11 +16,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dead_parrot import incidents
+from custom_components.dead_parrot import config_flow, incidents
+from custom_components.dead_parrot import coordinator as coordinator_module
 from custom_components.dead_parrot.const import (
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
     CONF_RADIOS,
+    CONF_RADIOS_OFF,
     CONF_SHARED_MIN_DEVICES,
     DEFAULT_SHARED_MIN_DEVICES,
     DOMAIN,
@@ -35,7 +37,7 @@ from .helpers import BLUETOOTH, add_signal_sensor, mark_loaded
 T0 = datetime(2026, 12, 10, 12, 0, tzinfo=dt_util.get_default_time_zone())
 
 ALL = {
-    CONF_RADIOS: [RADIO_WIFI, RADIO_BLUETOOTH],
+    CONF_RADIOS_OFF: [],
     CONF_GONE_AFTER: 5,
     CONF_SHARED_MIN_DEVICES: 5,
 }
@@ -136,7 +138,44 @@ async def test_radios_can_be_chosen(
 ) -> None:
     result = await _configure(hass, config_entry, {CONF_RADIOS: [RADIO_WIFI]})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options[CONF_RADIOS] == [RADIO_WIFI]
+    # What is off is stored, not what is on (#62).
+    assert config_entry.options[CONF_RADIOS_OFF] == [RADIO_BLUETOOTH]
+    assert CONF_RADIOS not in config_entry.options
+
+    # The form shows the radios that are on.
+    form = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI]
+
+
+def _suggested(form: dict[str, Any]) -> dict[str, Any]:
+    return {
+        str(k): k.description["suggested_value"]
+        for k in form["data_schema"].schema
+        if k.description and "suggested_value" in k.description
+    }
+
+
+async def test_a_later_radio_is_on(
+    hass: HomeAssistant, config_entry: MockConfigEntry, monkeypatch
+) -> None:
+    """Options saved before a radio existed leave it on, in the form and in
+    the check; a stored list of the radios that are on is not read (#62)."""
+    later = (RADIO_WIFI, RADIO_BLUETOOTH, "zigbee")
+    monkeypatch.setattr(config_flow, "RADIOS", later)
+    monkeypatch.setattr(coordinator_module, "RADIOS", later)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **ALL,
+            CONF_RADIOS: [RADIO_WIFI, RADIO_BLUETOOTH],
+            CONF_RADIOS_OFF: [RADIO_BLUETOOTH],
+        },
+    )
+    form = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI, "zigbee"]
+
+    coordinator = await _setup(hass, config_entry)
+    assert coordinator._radios == {RADIO_WIFI, "zigbee"}
 
 
 async def test_at_least_one_radio(
@@ -182,12 +221,7 @@ async def test_excluded_devices_can_be_emptied_again(
 
     # The form suggests the stored value ...
     form = await hass.config_entries.options.async_init(config_entry.entry_id)
-    suggested = {
-        str(k): k.description["suggested_value"]
-        for k in form["data_schema"].schema
-        if k.description and "suggested_value" in k.description
-    }
-    assert suggested[CONF_EXCLUDED_DEVICES] == [sensor.device_id]
+    assert _suggested(form)[CONF_EXCLUDED_DEVICES] == [sensor.device_id]
     # ... and a form with the field cleared stores an empty list.
     result = await hass.config_entries.options.async_configure(form["flow_id"], {})
     assert result["data"][CONF_EXCLUDED_DEVICES] == []
@@ -202,7 +236,7 @@ async def test_radio_left_out_is_not_watched(
     wifi = _sensor(hass, "wifi_drop_1")
     bluetooth = _sensor(hass, "ble_drop_1", BLUETOOTH)
     coordinator = await _setup(
-        hass, config_entry, {**ALL, CONF_RADIOS: [RADIO_BLUETOOTH]}
+        hass, config_entry, {**ALL, CONF_RADIOS_OFF: [RADIO_WIFI]}
     )
     assert set(coordinator.data) == {bluetooth.id}
     assert wifi.id not in coordinator.data

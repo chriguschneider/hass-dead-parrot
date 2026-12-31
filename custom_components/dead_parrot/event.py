@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from homeassistant.components.event import DOMAIN as EVENT_DOMAIN
 from homeassistant.components.event import EventEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -37,7 +38,7 @@ class IncidentEvent(DeadParrotEntity, EventEntity):
     _unrecorded_attributes = frozenset({"devices", "merged"})
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
-        super().__init__(entry, "incident")
+        super().__init__(entry, EVENT_DOMAIN, "incident")
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

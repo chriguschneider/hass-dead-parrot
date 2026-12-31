@@ -17,6 +17,7 @@ from homeassistant.core import (
     callback,
 )
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -24,7 +25,6 @@ from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
 from . import settings
-from .baseline import BETTER
 from .checks import (
     BATTERY,
     DROPOUTS,
@@ -41,7 +41,8 @@ from .const import DOMAIN
 from .coordinator import IntegrationCoordinator, IntegrationData
 from .defaults import OTHER, VALUE_RULES
 from .devices import Device, FaultSensor, ValueSensor
-from .entity import device_attributes
+from .entity import check_attributes, device_attributes, signal_status, state_of
+from .levels import device_level
 from .settings import (
     AFTER,
     ALL,
@@ -314,21 +315,67 @@ async def _async_confirm(call: ServiceCall) -> None:
     coordinator.async_confirm(device_id)
 
 
-async def _async_get_devices(call: ServiceCall) -> ServiceResponse:
-    coordinator = _coordinator(call.hass)
-    devices = []
+def _signals(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator
+) -> dict[str, dict[str, Any]]:
+    """The signal of every device that has a signal sensor, by main id.
+
+    Of several sensors of one device, the one with an open problem, otherwise
+    the first by entity id.
+    """
+    state = coordinator.incidents
+    found: dict[str, tuple[tuple[bool, str], dict[str, Any]]] = {}
     for registry_id, check in (coordinator.data or {}).items():
-        device = device_attributes(call.hass, registry_id, check)
-        device |= {
+        attributes = device_attributes(hass, registry_id, check)
+        signal = {
             "radio": check.radio,
+            "entity": attributes["entity"],
+            "usual": attributes["usual"],
             "spread": (
                 None if check.result.spread is None else round(check.result.spread, 1)
             ),
-            # A better device is `normal` to the incidents (ADR-0003).
-            "status": BETTER if check.better_since is not None else check.status,
+            "current": attributes["current"],
+            "status": signal_status(registry_id, check, state),
         }
-        devices.append(device)
-    devices.sort(key=lambda d: (d["name"] or "", d["entity"] or ""))
+        rank = (state.open_problem(registry_id) is None, check.entity_id)
+        main = coordinator.devices.main_of(check.device_id)
+        if main not in found or rank < found[main][0]:
+            found[main] = (rank, signal)
+    return {main: signal for main, (_, signal) in found.items()}
+
+
+async def _async_get_devices(call: ServiceCall) -> ServiceResponse:
+    """One entry per watched device, as its Health sensor shows it (#62)."""
+    hass = call.hass
+    coordinator = _coordinator(hass)
+    dev_reg = dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+    signals = _signals(hass, coordinator)
+    devices = []
+    for device_id, results in coordinator.health.items():
+        # An own check on a sensor without a device is no device (#54).
+        if (device := dev_reg.async_get(device_id)) is None:
+            continue
+        area = (
+            None if device.area_id is None else area_reg.async_get_area(device.area_id)
+        )
+        muted_until = coordinator.muted_until(device_id)
+        entry: dict[str, Any] = {
+            "device_id": device_id,
+            "name": device.name_by_user or device.name,
+            "area": None if area is None else area.name,
+            "health": state_of(device_level(results.values())),
+            "new": device_id in coordinator.devices.new,
+            "muted_until": None if muted_until is None else muted_until.isoformat(),
+            "checks": {
+                name: check_attributes(result)
+                for name, result in sorted(results.items())
+            },
+        }
+        if (signal := signals.get(device_id)) is not None:
+            entry["signal"] = signal
+        devices.append(entry)
+    devices.sort(key=lambda d: (d["name"] or "", d["device_id"]))
     return {"devices": devices}
 
 

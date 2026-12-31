@@ -31,7 +31,13 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from custom_components.dead_parrot import sources
 from custom_components.dead_parrot.const import DOMAIN
 
-from .helpers import add_signal_sensor, import_means, mark_loaded
+from .helpers import (
+    add_device,
+    add_signal_sensor,
+    device_entities,
+    import_means,
+    mark_loaded,
+)
 
 T0 = datetime(2026, 12, 10, 12, 0, tzinfo=dt_util.get_default_time_zone())
 
@@ -292,25 +298,54 @@ async def test_actions_need_a_loaded_entry(
 async def test_get_devices(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:
+    """Every watched device, with what its Health sensor shows; the signal
+    only for a device that has one (#62)."""
     freezer.move_to(T0)
     sensor = _sensor(hass, "wifi_drop_1")
+    lock = add_device(hass, "zwave_js", (("lock", None),), state="locked")
+    hass.config_entries.async_get_entry(lock.config_entry_id).mock_state(
+        hass, ConfigEntryState.LOADED
+    )
     await _setup(hass, config_entry, [sensor])
     response = await hass.services.async_call(
         DOMAIN, "get_devices", {}, blocking=True, return_response=True
     )
+    ok = {"answer": "ok", "level": None, "reason": None, "since": None}
     assert response == {
         "devices": [
+            {
+                "device_id": lock.id,
+                "name": lock.name,
+                "area": None,
+                "health": "ok",
+                "new": False,
+                "muted_until": None,
+                "checks": {
+                    "fault:lock": ok
+                    | {"value": None, "entity": device_entities(hass, lock)[0]},
+                    "offline": ok | {"value": None},
+                },
+            },
             {
                 "device_id": sensor.device_id,
                 "name": "wifi_drop_1",
                 "area": None,
-                "entity": sensor.entity_id,
-                "radio": "wifi",
-                "usual": -50.0,
-                "spread": 0.0,
-                "current": -50.0,
-                "status": "normal",
-            }
+                "health": "ok",
+                "new": False,
+                "muted_until": None,
+                "checks": {
+                    "offline": ok | {"value": None},
+                    "signal": ok | {"value": -50.0},
+                },
+                "signal": {
+                    "radio": "wifi",
+                    "entity": sensor.entity_id,
+                    "usual": -50.0,
+                    "spread": 0.0,
+                    "current": -50.0,
+                    "status": "normal",
+                },
+            },
         ]
     }
 

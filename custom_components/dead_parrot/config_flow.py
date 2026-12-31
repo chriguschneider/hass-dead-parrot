@@ -31,6 +31,7 @@ from .const import (
     CONF_GONE_AFTER,
     CONF_LANGUAGE,
     CONF_RADIOS,
+    CONF_RADIOS_OFF,
     CONF_SAY_WHEN_OVER,
     CONF_SHARED_MIN_DEVICES,
     CONF_SUMMARY_TIME,
@@ -111,7 +112,10 @@ class IntegrationOptionsFlow(OptionsFlow):
                 given = user_input[SECTION_MESSAGES]
                 return self.async_create_entry(
                     data={
-                        CONF_RADIOS: user_input[CONF_RADIOS],
+                        # What is off: a radio added later is on (#62).
+                        CONF_RADIOS_OFF: [
+                            r for r in RADIOS if r not in user_input[CONF_RADIOS]
+                        ],
                         # An emptied optional field is missing from the input.
                         CONF_EXCLUDED_DEVICES: user_input.get(
                             CONF_EXCLUDED_DEVICES, []
@@ -197,7 +201,9 @@ class IntegrationOptionsFlow(OptionsFlow):
             suggested = user_input
         else:
             options = self.config_entry.options
+            off = options.get(CONF_RADIOS_OFF, ())
             suggested = dict(options) | {
+                CONF_RADIOS: [r for r in RADIOS if r not in off],
                 SECTION_MESSAGES: {
                     key: options[key]
                     for key in (

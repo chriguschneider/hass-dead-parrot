@@ -502,3 +502,30 @@ Refines section 9.
   check that appears or goes) is written at once, with the current values.
 
 Decided by: owner (#61).
+
+## Amendment 2026-12-31: names that stay (#62)
+
+Before the first beta; nothing to migrate.
+
+- **Entity ids do not depend on the language.** The four entities of the
+  integration suggest `sensor.dead_parrot_incidents`,
+  `sensor.dead_parrot_health`, `event.dead_parrot_incident` and
+  `button.dead_parrot_accept_all`, and a Health sensor suggests an id that
+  ends in `_health` after the device's name; the shown names stay translated.
+  The card without `entity` finds the incidents sensor by platform and
+  translation key in the entity registry the frontend has; `entity` wins.
+- **What is stored is the radios that are off** (amends the options of
+  ADR-0005): `radios_off`, default empty, so a radio added later is on. The
+  form still shows the radios that are on; a stored `radios` list is not
+  read. A radio switched off only leaves out the signal comparison and the
+  incidents; Health, `offline`, `battery` and messages stay.
+- **`get_devices` returns every watched device** (refines section 6): one
+  entry per device with a Health sensor: `device_id`, `name`, `area`,
+  `health`, `new`, `muted_until` and `checks` as on the Health sensor. A
+  device with a signal sensor also has `signal` with `radio`, `entity`,
+  `usual`, `spread`, `current` and `status`, the last as the incidents
+  sensor counts the device: `weaker` or `gone` while it has an open problem,
+  otherwise `better`, `learning` or `normal`. Of several signal sensors of one
+  device, the one with an open problem, otherwise the first by entity id.
+
+Decided by: owner (#62).

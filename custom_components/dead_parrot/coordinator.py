@@ -55,7 +55,7 @@ from .const import (
     CHECK_INTERVAL,
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
-    CONF_RADIOS,
+    CONF_RADIOS_OFF,
     CONF_SHARED_MIN_DEVICES,
     DEFAULT_GONE_AFTER_MINUTES,
     DEFAULT_SHARED_MIN_DEVICES,
@@ -156,7 +156,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # Options only change through the options flow, which reloads the
         # entry: they are read once per coordinator.
         options = entry.options
-        self._radios = frozenset(options.get(CONF_RADIOS, RADIOS))
+        self._radios = frozenset(RADIOS) - frozenset(options.get(CONF_RADIOS_OFF, ()))
         self._excluded = frozenset(options.get(CONF_EXCLUDED_DEVICES, ()))
         self._gone_after = timedelta(
             minutes=options.get(CONF_GONE_AFTER, DEFAULT_GONE_AFTER_MINUTES)

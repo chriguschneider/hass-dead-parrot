@@ -37,7 +37,10 @@ RADIOS = (RADIO_WIFI, RADIO_BLUETOOTH)
 
 # Option keys (ADR-0005, amendment). The rule for "weaker than usual" has no
 # option on purpose (ADR-0003).
+# The form shows the radios that are on; what is stored is the radios that are
+# off, so a radio added later is on for everybody (#62).
 CONF_RADIOS = "radios"
+CONF_RADIOS_OFF = "radios_off"
 CONF_EXCLUDED_DEVICES = "excluded_devices"
 CONF_GONE_AFTER = "gone_after"
 CONF_SHARED_MIN_DEVICES = "shared_min_devices"
