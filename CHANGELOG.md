@@ -26,6 +26,10 @@ release notes.
 
 - **Battery type is chosen from a list, and the quantity has a box of its own.** In place of one text such as `2× AAA`, the device page has *Battery type* with the usual types (AAA, AA, CR2032, …), *Rechargeable*, every type already used in your house and *Not entered*, and *Battery quantity* from 1 to 100. What you entered stays as it was; a type that is not in the list is kept and offered. Automations that set `text.…_battery_type` now use `select.…_battery_type` and `number.…_battery_quantity`; the old text entity is removed. *Requires restart.*
 
+### Fixed
+
+- **Devices with a connection sensor can be offline.** An ESPHome device with a status sensor, a Home Connect appliance and others keep that sensor available when the device is gone, so they always looked fine. Now its `off` counts like unavailable when the rest of the device is unavailable too, so such devices that were wrongly `ok` can now be reported as offline. A bridge that other devices hang on is left as before. *Requires restart.*
+
 ## [v0.1.0-beta.2] — 2026-12-31
 
 ![A device page: the battery is at 8 % and the health is daily; under Configuration the date the battery was replaced, a button for replaced now, the battery type 2× AAA, a mute switch and the level when offline.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/device-page.png)

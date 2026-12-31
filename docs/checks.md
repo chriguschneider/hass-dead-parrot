@@ -51,6 +51,16 @@ its state sensor says `disconnected`, `heartbeat_missed`, `isolated` or
 `adoption_failed`; if that sensor is `unavailable`, the controller is missing
 and the answer is unknown.
 
+Some integrations, ESPHome's status sensor and Home Connect's connection
+sensor among them, keep a binary sensor of class `connectivity` available
+while everything else of the device is gone. For `offline`, such a sensor that
+is `off` counts like `unavailable`: the outage starts when the last entity went
+away and ends when the sensor is `on` again or another entity is back. This
+holds only when the device has another entity that counts, and when no other
+watched device hangs on it (`via_device`): a bridge is still there when its own
+connection is lost. A device whose only entity is that sensor is judged as
+before.
+
 How long a device may be offline, and how urgent it is then, depends on its
 group. Every device is in exactly one automatic group, by its kind; the first
 matching row counts:

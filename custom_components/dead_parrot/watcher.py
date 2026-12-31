@@ -173,6 +173,8 @@ class DeviceWatcher:
         self.results: dict[str, dict[str, CheckResult]] = {}
         # What each device hangs on: main ids of its bridges and access point.
         self.parents: dict[str, frozenset[str]] = {}
+        # Main ids of the devices another one hangs on by `via_device`.
+        self._bridges: frozenset[str] = frozenset()
         self._main_of: dict[str, str] = {}
         self._by_entity: dict[str, str] = {}
         # Offline, but not judged yet: startup, or integration not loaded.
@@ -868,12 +870,14 @@ class DeviceWatcher:
             for mac in d.macs
         }
         parents: dict[str, frozenset[str]] = {}
+        bridges: set[str] = set()
         for device in self.devices.values():
             found = {
                 main
                 for via in device.via
                 if (main := self.main_of(via)) in self.devices and main != device.id
             }
+            bridges |= found
             for entity_id in device.trackers:
                 state = self.hass.states.get(entity_id)
                 ap_mac = None if state is None else state.attributes.get(AP_MAC)
@@ -897,6 +901,7 @@ class DeviceWatcher:
             if found:
                 parents[device.id] = frozenset(found)
         self.parents = parents
+        self._bridges = frozenset(bridges)
 
     @callback
     def _follow(self) -> None:
@@ -1183,7 +1188,16 @@ class DeviceWatcher:
             return offline.network_offline(
                 None if states[0] is None else states[0].state
             )
-        return offline.entities_offline(None if s is None else s.state for s in states)
+        # A bridge is still there when its own connection is lost (#97).
+        lost = set() if device.id in self._bridges else device.connections
+        values = {
+            e: None if s is None else s.state
+            for e, s in zip(device.followed, states, strict=True)
+        }
+        return offline.entities_offline(
+            (v for e, v in values.items() if e not in lost),
+            (v for e, v in values.items() if e in lost),
+        )
 
     @callback
     def _offline(self, device: Device, now: datetime) -> CheckResult:

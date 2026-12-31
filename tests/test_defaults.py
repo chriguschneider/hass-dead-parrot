@@ -162,6 +162,12 @@ def test_what_tells() -> None:
     assert offline.entities_offline(["unavailable", None]) is True
     assert offline.entities_offline([None]) is None
     assert offline.entities_offline([]) is None
+    # A connection sensor that is `off` counts like `unavailable` (#97).
+    assert offline.entities_offline(["unavailable"], ["off"]) is True
+    assert offline.entities_offline(["unavailable"], ["on"]) is False
+    assert offline.entities_offline(["unavailable"], [None]) is True
+    assert offline.entities_offline(["on"], ["off"]) is False
+    assert offline.entities_offline([None], [None]) is None
     for state in ("disconnected", "heartbeat_missed", "isolated", "adoption_failed"):
         assert offline.network_offline(state) is True
     assert offline.network_offline("connected") is False
