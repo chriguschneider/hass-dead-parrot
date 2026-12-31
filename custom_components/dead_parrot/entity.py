@@ -85,6 +85,10 @@ class DeviceSettingEntity(CoordinatorEntity[IntegrationCoordinator]):
     def _snapshot(self) -> tuple[Any, ...]:
         raise NotImplementedError
 
+    def _shown(self) -> bool:
+        """True while the device keeps this entity: while it has Health."""
+        return self._device_id in self.coordinator.health
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         # A mute that ends by itself changes the Health of the device.
@@ -103,7 +107,7 @@ class DeviceSettingEntity(CoordinatorEntity[IntegrationCoordinator]):
         # A device no longer watched loses this entity in the same turn; a
         # select that wrote new options now would update a registry entry
         # that is gone by the time Home Assistant handles it.
-        if self._device_id not in self.coordinator.health:
+        if not self._shown():
             return
         snapshot = self._snapshot()
         if snapshot == self._written:
