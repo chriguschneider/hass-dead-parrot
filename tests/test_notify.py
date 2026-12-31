@@ -399,8 +399,8 @@ async def test_options_store_the_messages(
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options | {"radios": None} == {
-        "radios": None,
+    assert config_entry.options == {
+        "radios_off": [],
         "excluded_devices": [],
         "gone_after": 5,
         "shared_min_devices": 5,

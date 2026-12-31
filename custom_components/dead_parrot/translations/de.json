@@ -16,21 +16,21 @@
         "title": "Dead-Parrot-Optionen",
         "description": "Wie «schwächer als üblich» beurteilt wird, lässt sich nicht ändern: Jedes Gerät wird mit seinem eigenen üblichen Pegel verglichen.",
         "data": {
-          "radios": "Zu beobachtende Funkarten",
+          "radios": "Funkarten, deren Signal verglichen wird",
           "excluded_devices": "Auszulassende Geräte",
           "gone_after": "Minuten, bis ein Gerät als weg gilt",
           "shared_min_devices": "Geräte für einen gemeinsamen Vorfall"
         },
         "data_description": {
-          "radios": "Geräte einer nicht gewählten Funkart werden nicht beobachtet.",
+          "radios": "Geräte einer ausgeschalteten Funkart behalten Zustand, Offline, Batterie und Meldungen; nur ihr Signal wird nicht mit dem üblichen Pegel verglichen.",
           "excluded_devices": "Ausgelassene Geräte werden nicht beobachtet. Ein offenes Problem eines solchen Geräts endet ohne eigenes Ereignis «closed».",
-          "gone_after": "Wie lange ein Signalsensor nicht verfügbar sein muss (1 bis 1440).",
+          "gone_after": "Wie lange ein Signalsensor nicht verfügbar sein muss, bis er Teil eines Vorfalls ist (1 bis 1440). Den Zustand eines Geräts ändert das nicht: Offline hat eine eigene Wartezeit.",
           "shared_min_devices": "Geräte einer Funkart, die innert 24 Stunden schlecht werden, sind ab dieser Zahl ein Vorfall (2 bis 50)."
         },
         "sections": {
           "messages": {
             "name": "Meldungen",
-            "description": "Kritische Probleme kommen sofort, die übrigen höchstens einmal am Tag. Ohne Ziel wird nichts gesendet.",
+            "description": "Kritische Probleme kommen sofort. Einmal am Tag nennt eine Zusammenfassung die Probleme der Stufe «daily», die noch nicht genannt wurden. Info wird nie gesendet. Ohne Ziel wird nichts gesendet.",
             "data": {
               "targets": "Ziele",
               "summary_time": "Zeit der täglichen Zusammenfassung",

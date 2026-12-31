@@ -9,6 +9,7 @@ import {
   DeadParrotCard,
   barsInfo,
   canOpen,
+  entityOf,
   formatSince,
   headline,
   languageOf,
@@ -310,11 +311,39 @@ describe('signal bars', () => {
 
 describe('config', () => {
   it('defaults to the incidents sensor and closed', () => {
-    expect(validateConfig({})).toEqual({ entity: DEFAULT_ENTITY, expanded: false });
+    expect(validateConfig({})).toEqual({ entity: null, expanded: false });
+    expect(entityOf(validateConfig({}), {})).toBe(DEFAULT_ENTITY);
     expect(validateConfig({ entity: 'sensor.other', expanded: true })).toEqual({
       entity: 'sensor.other',
       expanded: true,
     });
+  });
+
+  it('finds a renamed incidents sensor by platform and translation key', () => {
+    const hass = {
+      entities: {
+        'sensor.dead_parrot_health': {
+          entity_id: 'sensor.dead_parrot_health',
+          platform: 'dead_parrot',
+          translation_key: 'health',
+        },
+        'sensor.other_incidents': {
+          entity_id: 'sensor.other_incidents',
+          platform: 'other',
+          translation_key: 'incidents',
+        },
+        'sensor.wireless_trouble': {
+          entity_id: 'sensor.wireless_trouble',
+          platform: 'dead_parrot',
+          translation_key: 'incidents',
+        },
+      },
+    };
+    expect(entityOf(validateConfig({}), hass)).toBe('sensor.wireless_trouble');
+    // The configured entity still wins.
+    expect(entityOf(validateConfig({ entity: 'sensor.mine' }), hass)).toBe('sensor.mine');
+    // Without a registry entry, the id the integration suggests.
+    expect(entityOf(validateConfig({}), { entities: {} })).toBe(DEFAULT_ENTITY);
   });
 
   it('throws on an entity that is no string', () => {

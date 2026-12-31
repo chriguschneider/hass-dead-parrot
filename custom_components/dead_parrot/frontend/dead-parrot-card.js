@@ -315,7 +315,26 @@ export function validateConfig(config) {
   if (cfg.entity !== undefined && typeof cfg.entity !== 'string') {
     throw new Error('dead-parrot-card: "entity" must be an entity id');
   }
-  return { ...cfg, entity: cfg.entity || DEFAULT_ENTITY, expanded: cfg.expanded === true };
+  return { ...cfg, entity: cfg.entity || null, expanded: cfg.expanded === true };
+}
+
+// The configured entity wins; otherwise the incidents sensor as the registry
+// knows it, so a renamed one is found too (#62).
+// `hass` is set on every state change; the registry object only changes with
+// the registry, so the search runs once per registry.
+const FOUND = new WeakMap();
+
+export function entityOf(config, hass) {
+  if (config?.entity) return config.entity;
+  const entities = hass?.entities;
+  if (!entities) return DEFAULT_ENTITY;
+  if (!FOUND.has(entities)) {
+    const found = Object.values(entities).find(
+      (e) => e.platform === DOMAIN && e.translation_key === 'incidents',
+    );
+    FOUND.set(entities, found?.entity_id ?? DEFAULT_ENTITY);
+  }
+  return FOUND.get(entities);
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -405,7 +424,7 @@ export class DeadParrotCard extends Base {
     const cfg = validateConfig(config);
     if (!this._config || this._config.expanded !== cfg.expanded) this._expanded = cfg.expanded;
     this._config = cfg;
-    this._stateObj = this._hass?.states?.[cfg.entity];
+    this._stateObj = this._hass?.states?.[entityOf(cfg, this._hass)];
     this._language = languageOf(this._hass);
     this._render();
   }
@@ -414,7 +433,7 @@ export class DeadParrotCard extends Base {
   // incidents sensor or the language changed.
   set hass(hass) {
     this._hass = hass;
-    const stateObj = hass?.states?.[this._config?.entity];
+    const stateObj = hass?.states?.[entityOf(this._config, hass)];
     const language = languageOf(hass);
     if (stateObj === this._stateObj && language === this._language && this._built) return;
     this._stateObj = stateObj;

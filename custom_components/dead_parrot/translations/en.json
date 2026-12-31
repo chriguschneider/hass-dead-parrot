@@ -16,21 +16,21 @@
         "title": "Dead Parrot options",
         "description": "How \"weaker than usual\" is judged cannot be changed: every device is compared with its own usual level.",
         "data": {
-          "radios": "Radios to watch",
+          "radios": "Radios whose signal is compared",
           "excluded_devices": "Devices to leave out",
           "gone_after": "Minutes until a device counts as gone",
           "shared_min_devices": "Devices needed for a shared incident"
         },
         "data_description": {
-          "radios": "Devices on a radio that is not selected are not watched.",
+          "radios": "Devices on a radio that is switched off keep their Health, offline, battery and messages; only their signal is not compared with its usual level.",
           "excluded_devices": "Left-out devices are not watched. An open problem of such a device ends without a closed event of its own.",
-          "gone_after": "How long a signal sensor has to stay unavailable (1 to 1440).",
+          "gone_after": "How long a signal sensor has to stay unavailable before it is part of an incident (1 to 1440). It does not change the Health of a device: offline has its own waiting time.",
           "shared_min_devices": "Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50)."
         },
         "sections": {
           "messages": {
             "name": "Messages",
-            "description": "Critical problems are sent at once, the others at most once a day. Nothing is sent without a target.",
+            "description": "Critical problems are sent at once. Once a day a summary lists the daily problems not named yet. Info is never sent. Nothing is sent without a target.",
             "data": {
               "targets": "Targets",
               "summary_time": "Time of the daily summary",

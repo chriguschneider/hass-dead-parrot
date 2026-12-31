@@ -42,7 +42,8 @@ def _options() -> set[str]:
 def test_code_provides_something_to_document() -> None:
     assert len(_entities()) == 4
     assert len(_actions()) == 11
-    assert len(_options()) == 9
+    # `radios` is the field of the form, `radios_off` what is stored (#62).
+    assert len(_options()) == 10
 
 
 def test_guides_name_every_entity_action_and_option() -> None:
