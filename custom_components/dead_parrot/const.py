@@ -49,6 +49,10 @@ CONF_TARGETS = "targets"
 CONF_SUMMARY_TIME = "summary_time"
 CONF_URGENT_BREAKS_THROUGH = "urgent_breaks_through"
 CONF_SAY_WHEN_OVER = "say_when_over"
+# `auto` is the language of Home Assistant (#56).
+CONF_LANGUAGE = "language"
+LANGUAGE_AUTO = "auto"
+LANGUAGES = (LANGUAGE_AUTO, "de", "en")
 DEFAULT_SUMMARY_TIME = "08:00:00"
 
 DEFAULT_GONE_AFTER_MINUTES =int(GONE_AFTER.total_seconds() // 60)

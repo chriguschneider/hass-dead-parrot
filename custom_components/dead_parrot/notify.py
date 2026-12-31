@@ -36,11 +36,13 @@ from homeassistant.util import dt as dt_util
 
 from . import messages, texts
 from .const import (
+    CONF_LANGUAGE,
     CONF_SAY_WHEN_OVER,
     CONF_SUMMARY_TIME,
     CONF_TARGETS,
     CONF_URGENT_BREAKS_THROUGH,
     DOMAIN,
+    LANGUAGE_AUTO,
     SIGNAL_HEALTH,
 )
 from .messages import CLEAR, CRITICAL, OVER, SUMMARY, Message
@@ -90,6 +92,14 @@ def options_of(entry: ConfigEntry) -> tuple[tuple[str, ...], messages.Options]:
         urgent=bool(options.get(CONF_URGENT_BREAKS_THROUGH, True)),
         over=bool(options.get(CONF_SAY_WHEN_OVER, True)),
     )
+
+
+def language_of(entry: ConfigEntry, hass: HomeAssistant) -> str:
+    """The language of the messages: chosen, or Home Assistant's (#56)."""
+    chosen = entry.options.get(CONF_LANGUAGE, LANGUAGE_AUTO)
+    if chosen in (texts.DE, texts.EN):
+        return chosen
+    return texts.language(hass.config.language)
 
 
 def companion_data(
@@ -290,7 +300,7 @@ class Notifier:
 
     @callback
     def _async_send_message(self, message: Message, now: datetime) -> None:
-        lang = texts.language(self.hass.config.language)
+        lang = language_of(self._entry, self.hass)
         title, text = texts.render(message, lang, now, self._names(message))
         device_ids = {p.device_id for p in message.problems} | {
             e.problem.device_id for e in message.ended
@@ -396,7 +406,7 @@ class Notifier:
 
     async def async_test_message(self, urgent: bool) -> list[str]:
         """Send the test message to every target now; the targets that failed."""
-        lang = texts.language(self.hass.config.language)
+        lang = language_of(self._entry, self.hass)
         title, text = texts.for_test_message(lang, urgent=urgent)
         urgent = urgent and self.options.urgent
         data = companion_data(CRITICAL, tag=TEST_TAG, urgent=urgent, device_id=None)

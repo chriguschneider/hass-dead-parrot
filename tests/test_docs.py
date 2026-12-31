@@ -42,7 +42,7 @@ def _options() -> set[str]:
 def test_code_provides_something_to_document() -> None:
     assert len(_entities()) == 4
     assert len(_actions()) == 11
-    assert len(_options()) == 8
+    assert len(_options()) == 9
 
 
 def test_guides_name_every_entity_action_and_option() -> None:

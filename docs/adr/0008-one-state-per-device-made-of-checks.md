@@ -417,3 +417,20 @@ Decided by: owner (#52).
 - Diagnostics count own checks by condition only.
 
 Decided by: owner (#54).
+
+## Amendment 2026-12-31: language of the messages, grace over a reload (#56)
+
+- **Language of the messages** (refines section 7, "by the language of Home
+  Assistant"): a new option `language` in the section *Messages*, `auto`
+  (default, the language of Home Assistant), `de` or `en`. It applies to
+  every message and to `test_message`. Stored options without it are `auto`,
+  and `auto` is not stored.
+- **The startup grace belongs to the run of Home Assistant,** not to the
+  entry: its end is kept in `hass.data`, so a reload of the entry within the
+  ten minutes (changing an option is enough) continues it instead of ending
+  it. A first setup long after the start still judges at once.
+- **An edited own check** (`set_own_check` with `check`) starts its waiting
+  times again when its sensors, its condition or the value of a step change;
+  a new name, level, waiting time or `urgent` keeps them, each with its step.
+
+Decided by: owner (#56).

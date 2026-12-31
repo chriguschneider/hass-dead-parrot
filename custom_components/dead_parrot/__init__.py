@@ -7,13 +7,18 @@ from pathlib import Path
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, VERSION
-from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, IntegrationData
+from .coordinator import (
+    IntegrationConfigEntry,
+    IntegrationCoordinator,
+    IntegrationData,
+    async_note_start,
+)
 from .notify import Notifier, remove_issues
 from .services import async_setup_services
 from .sources import async_clear_measured
@@ -34,6 +39,10 @@ _STATIC_PATH_REGISTERED = f"{DOMAIN}_card_static_path"
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the actions, so they exist even while no entry is loaded."""
     async_setup_services(hass)
+    # The start is noted even when no entry is loaded at that moment, e.g.
+    # one whose setup is retried later (#56).
+    if hass.state is not CoreState.running:
+        async_at_started(hass, async_note_start)
     return True
 
 

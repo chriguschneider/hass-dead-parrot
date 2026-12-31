@@ -567,6 +567,7 @@ reloads the integration; open incidents stay.
 | `summary_time` | Section *Messages*: time of the daily summary. | 08:00 |
 | `urgent_breaks_through` | Section *Messages*: checks marked `urgent` break through a silent phone. | on |
 | `say_when_over` | Section *Messages*: replace a critical message by one that says it is over and how long it lasted. Off: it is only removed. | on |
+| `language` | Section *Messages*: language of the messages, `auto` (that of Home Assistant), `de` or `en`. | `auto` |
 
 ## Messages
 
@@ -616,7 +617,8 @@ again every minute for 30 minutes, a summary for an hour, then the log says
 so. A target that no longer exists shows up under Settings → Repairs.
 
 Texts are in German when Home Assistant is set to German, otherwise in
-English. If you prefer to build your own messages, the event
+English; choose `de` or `en` under `language` to have them in that language
+whatever Home Assistant is set to, the test message included. If you prefer to build your own messages, the event
 `event.dead_parrot_incident` and the Health sensors stay as they are.
 
 ## What to do with an incident
