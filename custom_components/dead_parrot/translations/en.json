@@ -35,13 +35,15 @@
               "targets": "Targets",
               "summary_time": "Time of the daily summary",
               "urgent_breaks_through": "Urgent checks break through a silent phone",
-              "say_when_over": "Say when it is over"
+              "say_when_over": "Say when it is over",
+              "language": "Language of the messages"
             },
             "data_description": {
               "targets": "notify actions (such as the companion app's) and notify entities. Leave empty for no messages.",
               "summary_time": "A summary missed because Home Assistant was not running is sent until 4 hours after this time.",
               "urgent_breaks_through": "Only checks marked urgent: smoke, gas, carbon monoxide, overheating and overpowering by default. Companion app only.",
-              "say_when_over": "Replaces a critical message by one that says how long it lasted. Off: the message is only removed."
+              "say_when_over": "Replaces a critical message by one that says how long it lasted. Off: the message is only removed.",
+              "language": "Automatic: the language of Home Assistant. Also for the test message."
             }
           }
         }
@@ -56,6 +58,13 @@
       "options": {
         "wifi": "Wi-Fi",
         "bluetooth": "Bluetooth"
+      }
+    },
+    "language": {
+      "options": {
+        "auto": "Automatic",
+        "de": "German",
+        "en": "English"
       }
     }
   },

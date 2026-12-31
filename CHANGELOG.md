@@ -77,9 +77,11 @@ release notes.
   most once a day in a summary at 08:00, and only when something new is in it.
   Smoke, gas, carbon monoxide, overheating and overpowering break through a
   silent phone with the companion app; change that per check with `urgent`.
-  German or English, as Home Assistant is set. Try it with the new action
-  `dead_parrot.test_message`. A target that no longer exists shows up under
-  Repairs. Requires restart.
+  German or English, as Home Assistant is set or as you choose under
+  `language`. Nothing is sent in the first ten minutes after Home Assistant
+  started, also when you change an option in that time. Try it with the new
+  action `dead_parrot.test_message`. A target that no longer exists shows up
+  under Repairs. Requires restart.
 - **Checks of the system itself.** A disk (each mount point) above 85 %,
   memory above 90 %, a hot processor or Zigbee chip, memory, I/O or CPU
   pressure of System Monitor, an automatic backup older than 36 hours, and

@@ -543,6 +543,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 | `summary_time` | Abschnitt *Meldungen*: Zeit der täglichen Zusammenfassung. | 08:00 |
 | `urgent_breaks_through` | Abschnitt *Meldungen*: Prüfungen mit `urgent` durchbrechen ein stummes Telefon. | ein |
 | `say_when_over` | Abschnitt *Meldungen*: eine kritische Meldung durch eine ersetzen, die sagt, dass es vorbei ist und wie lange es dauerte. Aus: sie wird nur entfernt. | ein |
+| `language` | Abschnitt *Meldungen*: Sprache der Meldungen, `auto` (die von Home Assistant), `de` oder `en`. | `auto` |
 
 ## Meldungen
 
@@ -596,7 +597,9 @@ Zusammenfassung eine Stunde lang, danach steht es im Log. Ein Ziel, das es
 nicht mehr gibt, erscheint unter Einstellungen → Reparaturen.
 
 Die Texte sind deutsch, wenn Home Assistant auf Deutsch eingestellt ist, sonst
-englisch. Wer eigene Meldungen bauen will: das Ereignis
+englisch; mit `de` oder `en` unter `language` kommen sie in dieser Sprache,
+wie auch immer Home Assistant eingestellt ist, die Testmeldung eingeschlossen.
+Wer eigene Meldungen bauen will: das Ereignis
 `event.dead_parrot_incident` und die Zustandssensoren bleiben, wie sie sind.
 
 ## Was tun bei einem Vorfall

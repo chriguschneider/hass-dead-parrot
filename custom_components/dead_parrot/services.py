@@ -573,6 +573,8 @@ async def _async_set_own_check(call: ServiceCall) -> ServiceResponse:
         raise _refused(err) from err
     if key is None:
         key = settings.own_key(found.own)
+    else:
+        coordinator.devices.async_own_edited(key, found.own[key], check)
     found.own[key] = check
     coordinator.async_settings_changed()
     return {"check": key}

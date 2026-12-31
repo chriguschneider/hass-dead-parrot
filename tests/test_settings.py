@@ -332,3 +332,37 @@ def test_muted_problems_count_in_no_level() -> None:
     explained = _problem(Level.INFO, cause="ap")
     assert house_entry([explained, muted]) is None
     assert is_affected([explained, muted])
+
+
+def test_an_edited_own_check_keeps_its_starts_only_for_the_same_measure() -> None:
+    steps = [
+        {"value": 5, "level": "daily", "after": 10},
+        {"value": 10, "level": "critical", "after": 0},
+    ]
+    old = settings.own_check("Too warm", ["a"], "above", steps)
+    starts = {Level.DAILY: NOW, Level.CRITICAL: NOW + timedelta(minutes=1)}
+
+    def edited(**more) -> dict[Level, datetime]:
+        given = {"name": "Too warm", "sensors": ["a"], "condition": "above"}
+        given |= {"steps": steps} | more
+        new = settings.own_check(
+            given["name"],
+            given["sensors"],
+            given["condition"],
+            given["steps"],
+            given.get("urgent", False),
+        )
+        return settings.starts_after_edit(old, new, starts)
+
+    assert edited(name="Warm", urgent=True) == starts
+    # A step's level and waiting time change, its start stays with it.
+    assert edited(
+        steps=[
+            {"value": 5, "level": "info", "after": 30},
+            {"value": 10, "level": "critical", "after": 0},
+        ]
+    ) == {Level.INFO: NOW, Level.CRITICAL: NOW + timedelta(minutes=1)}
+    assert edited(sensors=["b"]) == {}
+    assert edited(condition="older_than") == {}
+    assert edited(steps=[steps[0], {**steps[1], "value": 11}]) == {}
+    assert edited(steps=steps[:1]) == {}

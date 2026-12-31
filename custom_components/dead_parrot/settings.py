@@ -225,6 +225,28 @@ class OwnCheck:
     rule: value.Rule
 
 
+def starts_after_edit(
+    old: OwnCheck, new: OwnCheck, starts: Mapping[Level, datetime]
+) -> dict[Level, datetime]:
+    """Since when the steps of an edited own check hold (#56).
+
+    A new sensor, condition or value of a step starts every waiting time
+    again, so that none ends early because of the edit. A new name, level,
+    waiting time or `urgent` keeps them, each with its step.
+    """
+    if (
+        old.sensors != new.sensors
+        or old.rule.condition != new.rule.condition
+        or [s.value for s in old.rule.steps] != [s.value for s in new.rule.steps]
+    ):
+        return {}
+    return {
+        step.level: starts[was.level]
+        for was, step in zip(old.rule.steps, new.rule.steps, strict=True)
+        if was.level in starts
+    }
+
+
 def own_key(existing: Iterable[str]) -> str:
     """A new key `own:<id>`; the id is made once and stays."""
     taken = set(existing)

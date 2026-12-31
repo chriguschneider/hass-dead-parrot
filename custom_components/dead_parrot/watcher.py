@@ -419,6 +419,12 @@ class DeviceWatcher:
         self._store.async_delay_save(self._records)
 
     @callback
+    def async_own_edited(self, key: str, old: OwnCheck, new: OwnCheck) -> None:
+        """Keep or drop since when the steps of an edited own check hold."""
+        kept = self._records.values.get(key, {})
+        self._keep_starts(key, kept, settings.starts_after_edit(old, new, kept))
+
+    @callback
     def _forget_deleted(self) -> None:
         """Settings and mutes leave with a deleted device or sensor, not with
         a disabled one (#50)."""

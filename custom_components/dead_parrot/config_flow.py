@@ -29,6 +29,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
+    CONF_LANGUAGE,
     CONF_RADIOS,
     CONF_SAY_WHEN_OVER,
     CONF_SHARED_MIN_DEVICES,
@@ -40,6 +41,8 @@ from .const import (
     DEFAULT_SUMMARY_TIME,
     DOMAIN,
     GONE_AFTER_RANGE,
+    LANGUAGE_AUTO,
+    LANGUAGES,
     RADIOS,
     SECTION_MESSAGES,
     SHARED_MIN_DEVICES_RANGE,
@@ -123,6 +126,13 @@ class IntegrationOptionsFlow(OptionsFlow):
                         CONF_URGENT_BREAKS_THROUGH: given[CONF_URGENT_BREAKS_THROUGH],
                         CONF_SAY_WHEN_OVER: given[CONF_SAY_WHEN_OVER],
                     }
+                    # `auto` is what stored options without it mean.
+                    | (
+                        {}
+                        if (language := given.get(CONF_LANGUAGE, LANGUAGE_AUTO))
+                        == LANGUAGE_AUTO
+                        else {CONF_LANGUAGE: language}
+                    )
                 )
 
         schema = vol.Schema(
@@ -168,6 +178,15 @@ class IntegrationOptionsFlow(OptionsFlow):
                             vol.Required(CONF_SAY_WHEN_OVER, default=True): (
                                 BooleanSelector()
                             ),
+                            vol.Required(
+                                CONF_LANGUAGE, default=LANGUAGE_AUTO
+                            ): SelectSelector(
+                                SelectSelectorConfig(
+                                    options=list(LANGUAGES),
+                                    mode=SelectSelectorMode.DROPDOWN,
+                                    translation_key=CONF_LANGUAGE,
+                                )
+                            ),
                         }
                     ),
                     {"collapsed": False},
@@ -186,6 +205,7 @@ class IntegrationOptionsFlow(OptionsFlow):
                         CONF_SUMMARY_TIME,
                         CONF_URGENT_BREAKS_THROUGH,
                         CONF_SAY_WHEN_OVER,
+                        CONF_LANGUAGE,
                     )
                     if key in options
                 }

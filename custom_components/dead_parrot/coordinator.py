@@ -75,6 +75,16 @@ _LOGGER = logging.getLogger(__name__)
 
 _LONG_AGO = datetime.min.replace(tzinfo=UTC)
 _NOT_YET = datetime.max.replace(tzinfo=UTC)
+# The end of the startup grace, for the whole run of Home Assistant: a reload
+# of the entry continues it instead of ending it (#56).
+_GRACE_END = f"{DOMAIN}_grace_end"
+
+
+@callback
+def async_note_start(hass: HomeAssistant) -> datetime:
+    """Home Assistant has started: the startup grace ends from now on."""
+    end = hass.data[_GRACE_END] = dt_util.utcnow() + STARTUP_GRACE
+    return end
 
 # ADR-0003: better than usual for 14 days is no news any more.
 BETTER_NEWS_DAYS = 14
@@ -175,9 +185,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self._seen: set[str] = set()
         # Unavailable time counts only from these moments on (ADR-0003). Home
         # Assistant keeps no start time: when it is already running, it
-        # started before this entry and long enough ago.
+        # started before this entry and long enough ago, unless a start was
+        # noted in this run (a reload).
         self._count_from = (
-            _LONG_AGO if hass.state is CoreState.running else _NOT_YET
+            hass.data.get(_GRACE_END, _LONG_AGO)
+            if hass.state is CoreState.running
+            else _NOT_YET
         )
         self._loaded_at: dict[str, datetime] = {}
         # Steps of the checks that run before the event entity and automations
@@ -250,7 +263,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
 
     @callback
     def _async_started(self, hass: HomeAssistant) -> None:
-        self._count_from = dt_util.utcnow() + STARTUP_GRACE
+        self._count_from = async_note_start(hass)
 
     @callback
     def _async_entry_changed(
