@@ -355,24 +355,44 @@ def async_follow_devices(
     coordinator = entry.runtime_data.coordinator
     added: set[str] = set()
 
+    def _stale(watched: set[str]) -> list[er.RegistryEntry]:
+        ent_reg = er.async_get(hass)
+        dev_reg = dr.async_get(hass)
+        return [
+            entity
+            for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+            if entity.domain == domain
+            and entity.unique_id.endswith(suffix)
+            and entity.unique_id not in keep
+            and (device_id := entity.unique_id.removesuffix(suffix)) not in watched
+            # Home Assistant disables the entities of a disabled device and
+            # enables them with it; one removed now would come back disabled.
+            and not _is_disabled(dev_reg, device_id)
+        ]
+
+    async def _async_remove_later() -> None:
+        ent_reg = er.async_get(hass)
+        for entity in _stale(set(wanted())):
+            ent_reg.async_remove(entity.entity_id)
+
     @callback
     def _sync() -> None:
         watched = set(wanted())
         ent_reg = er.async_get(hass)
         dev_reg = dr.async_get(hass)
-        for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-            device_id = entity.unique_id.removesuffix(suffix)
-            if (
-                entity.domain == domain
-                and entity.unique_id.endswith(suffix)
-                and entity.unique_id not in keep
-                and device_id not in watched
-                # Home Assistant disables the entities of a disabled device and
-                # enables them with it; one removed now would come back
-                # disabled.
-                and not _is_disabled(dev_reg, device_id)
-            ):
+        later = False
+        for entity in _stale(watched):
+            on = entity.device_id
+            if on is None or dev_reg.async_get(on) is None:
+                # Its device was just deleted: Home Assistant takes the
+                # registry entries on it off the device one by one, and each
+                # entity handles that in a task of its own; an entry removed
+                # in between, by a run of the coordinator, is gone by then.
+                later = True
+            else:
                 ent_reg.async_remove(entity.entity_id)
+        if later:
+            entry.async_create_task(hass, _async_remove_later(), eager_start=False)
         added.intersection_update(watched)
 
         new = []

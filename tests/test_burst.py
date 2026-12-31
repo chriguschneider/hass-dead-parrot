@@ -151,11 +151,14 @@ async def test_a_failing_bridge_is_one_recomputation(
 
 
 # Set in #73: the device page settings must not make a burst of this many
-# devices heavier.
+# devices heavier; #74 adds the battery of 100 of them.
 DEVICE_PAGE_DEVICES = 450
+BATTERY_DEVICES = 100
 # Looks at the whole house while 450 devices are set up, measured without the
-# select and switch platforms; they add none.
+# platforms of the device page; they add none.
 SETUP_LOOKS = 1
+DEVICE_PAGE_PLATFORMS = ("button", "date", "select", "switch", "text")
+BATTERY = ("sensor", None, "battery")
 
 
 @pytest.mark.parametrize(
@@ -173,7 +176,7 @@ async def test_the_device_page_adds_no_work_to_a_burst(
         monkeypatch.setattr(
             dead_parrot,
             "PLATFORMS",
-            [p for p in dead_parrot.PLATFORMS if p not in ("select", "switch")],
+            [p for p in dead_parrot.PLATFORMS if p not in DEVICE_PAGE_PLATFORMS],
         )
     source = MockConfigEntry(domain="zha")
     source.add_to_hass(hass)
@@ -182,10 +185,16 @@ async def test_the_device_page_adds_no_work_to_a_burst(
     bridge = add_device(hass, "zha", (("sensor", None),), source=source)
     behind = [
         dev_reg.async_update_device(
-            add_device(hass, "zha", (("light", None),), source=source).id,
+            add_device(
+                hass,
+                "zha",
+                (("light", None), BATTERY) if n < BATTERY_DEVICES else (("light", None),),
+                source=source,
+                state="50",
+            ).id,
             via_device_id=bridge.id,
         )
-        for _ in range(DEVICE_PAGE_DEVICES)
+        for n in range(DEVICE_PAGE_DEVICES)
     ]
     writes: Counter[str] = Counter()
 
@@ -198,9 +207,12 @@ async def test_the_device_page_adds_no_work_to_a_burst(
     await _setup(hass, config_entry)
     assert len(calls) == SETUP_LOOKS
     devices = DEVICE_PAGE_DEVICES + 1
-    # Each written once.
+    # Each written once; the buttons with the one to accept all.
     assert writes["select"] == (devices if device_page else 0)
     assert writes["switch"] == (devices if device_page else 0)
+    for domain in ("text", "date"):
+        assert writes[domain] == (BATTERY_DEVICES if device_page else 0)
+    assert writes["button"] == (BATTERY_DEVICES + 1 if device_page else 0)
     await _at(hass, freezer, timedelta(minutes=1))
 
     calls.clear()
@@ -211,12 +223,12 @@ async def test_the_device_page_adds_no_work_to_a_burst(
     await hass.async_block_till_done()
     assert len(calls) == 1
     # Nothing they show changed: no state written.
-    assert writes["select"] == 0
-    assert writes["switch"] == 0
+    for domain in DEVICE_PAGE_PLATFORMS:
+        assert writes[domain] == 0
 
     await _at(hass, freezer, timedelta(hours=12, minutes=21))
-    assert writes["select"] == 0
-    assert writes["switch"] == 0
+    for domain in DEVICE_PAGE_PLATFORMS:
+        assert writes[domain] == 0
     for device in behind:
         assert _offline(hass, device)["cause"] == bridge.id
 
