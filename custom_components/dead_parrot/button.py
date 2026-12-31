@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN
 from homeassistant.components.button import ButtonEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -25,7 +26,7 @@ class AcceptAllButton(DeadParrotEntity, ButtonEntity):
     """Accept every open incident (ADR-0005)."""
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
-        super().__init__(entry, "accept_all")
+        super().__init__(entry, BUTTON_DOMAIN, "accept_all")
         self._coordinator: IntegrationCoordinator = entry.runtime_data.coordinator
 
     async def async_press(self) -> None:

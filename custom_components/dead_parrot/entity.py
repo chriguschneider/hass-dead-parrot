@@ -28,9 +28,13 @@ class DeadParrotEntity(Entity):
 
     _attr_has_entity_name = True
 
-    def __init__(self, entry: IntegrationConfigEntry, key: str) -> None:
+    def __init__(self, entry: IntegrationConfigEntry, platform: str, key: str) -> None:
         self._attr_translation_key = key
         self._attr_unique_id = f"{entry.entry_id}_{key}"
+        # Home Assistant would build the id from the translated name; the
+        # guides and the card name the English one in every language (#62).
+        # Only suggested: the registry keeps an id once given or renamed.
+        self.entity_id = f"{platform}.{DOMAIN}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             entry_type=DeviceEntryType.SERVICE,

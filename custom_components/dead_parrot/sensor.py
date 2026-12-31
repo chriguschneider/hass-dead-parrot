@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
 
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
@@ -116,7 +117,7 @@ class IncidentsSensor(
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         CoordinatorEntity.__init__(self, entry.runtime_data.coordinator)
-        DeadParrotEntity.__init__(self, entry, "incidents")
+        DeadParrotEntity.__init__(self, entry, SENSOR_DOMAIN, "incidents")
 
     @property
     def available(self) -> bool:
@@ -255,6 +256,12 @@ class HealthSensor(_HealthBase):
         self._attr_unique_id = f"{device.id}{_HEALTH_SUFFIX}"
         self._signal = signal_device_health(device.id)
 
+    @property
+    def suggested_object_id(self) -> str:
+        """`health` in every language, after the device's name as Home
+        Assistant puts it in front; the shown name stays translated (#62)."""
+        return HEALTH
+
     def _results(self) -> Mapping[str, CheckResult]:
         return self.coordinator.health.get(self._device_id, {})
 
@@ -301,7 +308,7 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         _HealthBase.__init__(self, entry.runtime_data.coordinator)
-        DeadParrotEntity.__init__(self, entry, HEALTH)
+        DeadParrotEntity.__init__(self, entry, SENSOR_DOMAIN, HEALTH)
 
     @staticmethod
     def _key(snapshot: tuple[Any, ...]) -> tuple[Any, ...]:
