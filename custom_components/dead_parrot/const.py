@@ -46,6 +46,9 @@ UNIT_DBM = "dBm"
 # Zigbee2MQTT devices is an `mqtt` sensor in `lqi`, without a device class.
 UNIT_LQI = "lqi"
 ZIGBEE2MQTT_PLATFORM = "mqtt"
+# A device is `("mqtt", "zigbee2mqtt_0x<ieee>")`; a group has the base topic
+# after `zigbee2mqtt_` (docs/upstream.md).
+ZIGBEE2MQTT_IDENTIFIER_PREFIX = "zigbee2mqtt_0x"
 
 
 def unit_of(radio: str) -> str:

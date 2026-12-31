@@ -39,12 +39,14 @@ from .const import (
     RADIO_ZIGBEE,
     RADIO_ZWAVE,
     UNIT_LQI,
+    ZIGBEE2MQTT_IDENTIFIER_PREFIX,
     ZIGBEE2MQTT_PLATFORM,
     ZWAVE_NODE_SIGNAL_KEY,
     ZWAVE_PLATFORM,
 )
 
 BLUETOOTH_DOMAIN = "bluetooth"
+MQTT_DOMAIN = "mqtt"
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,9 +94,11 @@ def _radio_of_sensor(entry: er.RegistryEntry, device: dr.DeviceEntry) -> str | N
     if entry.platform == ZWAVE_PLATFORM:
         return RADIO_ZWAVE if entry.translation_key == ZWAVE_NODE_SIGNAL_KEY else None
     # A Zigbee2MQTT device has no connection either; its link quality is the
-    # only `mqtt` sensor in `lqi` (docs/upstream.md).
+    # only `mqtt` sensor in `lqi`, on a device with a `zigbee2mqtt_0x…`
+    # identifier: a group, the bridge or another MQTT device is left out
+    # (docs/upstream.md).
     if _is_link_quality(entry):
-        return RADIO_ZIGBEE
+        return RADIO_ZIGBEE if _is_zigbee2mqtt_device(device) else None
     return radio_of(device.connections)
 
 
@@ -102,6 +106,13 @@ def _bluetooth_address(connections: Iterable[tuple[str, str]]) -> str | None:
     # `bthome` registers the address the Bluetooth manager gave it, and the
     # device registry keeps a `bluetooth` connection unchanged.
     return next((v for k, v in connections if k == dr.CONNECTION_BLUETOOTH), None)
+
+
+def _is_zigbee2mqtt_device(device: dr.DeviceEntry) -> bool:
+    return any(
+        domain == MQTT_DOMAIN and ident.startswith(ZIGBEE2MQTT_IDENTIFIER_PREFIX)
+        for domain, ident in device.identifiers
+    )
 
 
 def _is_link_quality(entry: er.RegistryEntry) -> bool:

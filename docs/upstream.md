@@ -45,9 +45,22 @@ states and long-term statistics.
 - **Zigbee2MQTT link quality** (#87): the table above, measured
   2026-12-30, is all that is recorded: platform `mqtt`, unit `lqi`, no device
   class, no device connection, disabled by default, state class
-  `measurement`. The radio is told by platform and unit. The device
-  identifiers Zigbee2MQTT registers are **not** recorded here, so they are not
-  read yet. Zigbee history exists only from 2026-12-30.
+  `measurement`. The radio is told by platform and unit, and by the device
+  identifier (entry of 2026-12-31 below). Zigbee history exists only from
+  2026-12-30.
+- **Zigbee2MQTT device identifier** (#87): read 2026-12-31.
+  - Zigbee2MQTT, `lib/extension/homeassistant.ts`, commit `fcf8745759`
+    (2026-11-27), `getDevicePayload`:
+    ``identifiers: [`${identifierPostfix}_${entity.options.ID}`]``, where
+    `identifierPostfix` is `zigbee2mqtt` for a device and
+    `zigbee2mqtt_<base topic>` for a group. The ID of a device is its IEEE
+    address, so a device has `zigbee2mqtt_0x<16 hex digits>`.
+  - Home Assistant 2026.12.4, `homeassistant/components/mqtt/entity.py`:
+    `identifiers={(DOMAIN, id_) for id_ in specifications[CONF_IDENTIFIERS]}`,
+    so the device registry has `("mqtt", "zigbee2mqtt_0x…")`.
+  - Used: an `lqi` sensor counts only on a device with an `mqtt` identifier
+    that starts with `zigbee2mqtt_0x`. That leaves out groups, the bridge and
+    any other MQTT device with an `lqi` sensor.
 - **Not a device's link quality:** Bermuda (distance tracking), `mobile_app`
   (a phone moves) and the Z-Wave controller's background noise. Leave them out.
 - **Entity ids do not tell the radio:** both `_rssi` and `_signal_strength`

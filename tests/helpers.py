@@ -32,6 +32,7 @@ def add_signal_sensor(
     disabled_by: er.RegistryEntryDisabler | None = None,
     device_name: str | None = None,
     translation_key: str | None = None,
+    identifier: str | None = None,
 ) -> er.RegistryEntry:
     """A device with one sensor, registered the way an integration does."""
     n = next(_counter)
@@ -39,7 +40,7 @@ def add_signal_sensor(
     source.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
         config_entry_id=source.entry_id,
-        identifiers={(platform, f"device_{n}")},
+        identifiers={(platform, identifier or f"device_{n}")},
         connections=(
             set()
             if connection is None

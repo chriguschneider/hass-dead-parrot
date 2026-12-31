@@ -7,6 +7,7 @@ not a rule. Time is frozen; every check is run by hand.
 
 from __future__ import annotations
 
+import itertools
 from datetime import datetime, timedelta
 
 import pytest
@@ -31,6 +32,7 @@ from .test_health import (
 )
 
 T0 = datetime(2026, 12, 10, 12, 0, tzinfo=dt_util.get_default_time_zone())
+_ieee = itertools.count(1)
 INCIDENTS = "sensor.dead_parrot_incidents"
 EVENT = "event.dead_parrot_incident"
 
@@ -56,6 +58,7 @@ def _zigbee_sensor(
         unit="lqi",
         device_class=None,
         disabled_by=disabled_by,
+        identifier=f"zigbee2mqtt_0x00158d00{next(_ieee):08x}",
     )
     mark_loaded(hass, entry)
     hass.states.async_set(entry.entity_id, str(now))
@@ -207,6 +210,38 @@ async def test_only_mqtt_in_lqi(
 
     assert other_unit.id not in coordinator.data
     assert other_platform.id not in coordinator.data
+
+
+async def test_group_and_other_mqtt_device_are_left_out(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """An `lqi` sensor counts on a `zigbee2mqtt_0x…` device only."""
+    freezer.move_to(T0)
+    ids = {
+        "group": "zigbee2mqtt_garden_group_0x0001",
+        "bridge": "zigbee2mqtt_bridge_0x00158d0001",
+        "other": "tasmota_AABBCC",
+        "plain": "zigbee2mqtt",
+    }
+    left_out = [
+        add_signal_sensor(
+            hass,
+            f"lqi_{kind}",
+            platform="mqtt",
+            connection=None,
+            unit="lqi",
+            device_class=None,
+            identifier=ident,
+        )
+        for kind, ident in ids.items()
+    ]
+    device = _zigbee_sensor(hass, "zigbee_ok_1", 200.0, 200.0)
+    coordinator = await _setup(hass, config_entry)
+
+    for entry in left_out:
+        assert entry.id not in coordinator.data
+        assert entry.device_id not in coordinator.signal_devices
+    assert device.id in coordinator.data
 
 
 def test_check_is_unknown_whatever_the_value() -> None:
