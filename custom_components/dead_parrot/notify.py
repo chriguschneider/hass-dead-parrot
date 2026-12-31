@@ -230,8 +230,10 @@ class Notifier:
             device = dev_reg.async_get(device_id)
             if device is None:
                 continue
-            area = None if device.area_id is None else area_reg.async_get_area(
-                device.area_id
+            area = (
+                None
+                if device.area_id is None
+                else area_reg.async_get_area(device.area_id)
             )
             entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
             devices[device_id] = (
@@ -276,8 +278,8 @@ class Notifier:
         now = dt_util.utcnow()
         retry, self._retry = self._retry, []
         for outgoing in retry:
-            limit = RETRY_SUMMARY_FOR if outgoing.kind == SUMMARY else (
-                RETRY_CRITICAL_FOR
+            limit = (
+                RETRY_SUMMARY_FOR if outgoing.kind == SUMMARY else (RETRY_CRITICAL_FOR)
             )
             if now - outgoing.first > limit:
                 _LOGGER.warning(

@@ -139,8 +139,7 @@ def _settings(coordinator: IntegrationCoordinator) -> dict[str, Any]:
     )
     return {
         "checks": [
-            {"check": check, "scope": scope} | fields
-            for check, scope, fields in checks
+            {"check": check, "scope": scope} | fields for check, scope, fields in checks
         ],
         "mutes": {
             "device": sum(name is None for _, name in found.mutes),
