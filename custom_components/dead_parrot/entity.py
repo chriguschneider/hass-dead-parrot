@@ -139,10 +139,17 @@ class BatteryEntity(DeviceSettingEntity):
     def _battery(self) -> batteries.Battery:
         return self.coordinator.devices.batteries.get(self._device_id)
 
+    @property
+    def _batteries(self) -> batteries.Batteries:
+        return self.coordinator.devices.batteries
+
     def _store(self, battery: batteries.Battery) -> None:
-        devices = self.coordinator.devices
-        devices.batteries.set(self._device_id, battery)
-        devices.async_batteries_changed()
+        self._batteries.set(self._device_id, battery)
+        self._changed()
+
+    def _changed(self) -> None:
+        """The battery data were changed in place: save and show them."""
+        self.coordinator.devices.async_batteries_changed()
         # Every device of the same model may show another type now.
         self.coordinator.async_update_listeners()
 

@@ -3,6 +3,12 @@
     "button": {
       "accept_all": {
         "default": "mdi:check-all"
+      },
+      "battery_change_yes": {
+        "default": "mdi:battery-check"
+      },
+      "battery_change_no": {
+        "default": "mdi:battery-remove"
       }
     },
     "event": {

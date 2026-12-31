@@ -217,7 +217,8 @@ async def test_the_device_page_adds_no_work_to_a_burst(
     assert writes["number"] == (devices + BATTERY_DEVICES if device_page else 0)
     assert writes["switch"] == (devices if device_page else 0)
     assert writes["date"] == (BATTERY_DEVICES if device_page else 0)
-    assert writes["button"] == (BATTERY_DEVICES + 1 if device_page else 0)
+    # Three buttons per battery: replaced now, Yes and No (#95).
+    assert writes["button"] == (3 * BATTERY_DEVICES + 1 if device_page else 0)
     await _at(hass, freezer, timedelta(minutes=1))
 
     calls.clear()

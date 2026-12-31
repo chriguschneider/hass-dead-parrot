@@ -1083,6 +1083,19 @@ class DeviceWatcher:
         return [self.hass.states.get(e) for e in entity_ids], binary
 
     @callback
+    def battery_sensor(self, device_id: str) -> str | None:
+        """The entity id of the sensor behind `battery` whose history tells a
+        change (#95): the first of the source that is there; None for a binary
+        source or without the check."""
+        device = self.devices.get(device_id)
+        if device is None or not device.battery:
+            return None
+        states, binary = self._battery_source(device)
+        if binary:
+            return None
+        return next((s.entity_id for s in states if s is not None), None)
+
+    @callback
     def _battery(self, device: Device) -> CheckResult:
         """`battery` of one device; keeps the last result that had a value."""
         states, binary = self._battery_source(device)

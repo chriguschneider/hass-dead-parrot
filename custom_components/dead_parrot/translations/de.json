@@ -77,11 +77,25 @@
       },
       "battery_replaced_now": {
         "name": "Batterie jetzt gewechselt"
+      },
+      "battery_change_yes": {
+        "name": "Batteriewechsel: ja"
+      },
+      "battery_change_no": {
+        "name": "Batteriewechsel: nein"
       }
     },
     "date": {
       "battery_replaced": {
-        "name": "Batterie gewechselt"
+        "name": "Batterie gewechselt",
+        "state_attributes": {
+          "source": {
+            "name": "Quelle",
+            "state": {
+              "detected": "Erkannt"
+            }
+          }
+        }
       }
     },
     "event": {

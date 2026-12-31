@@ -302,6 +302,27 @@ async def async_read_daily(
     return result
 
 
+async def async_read_hourly(
+    hass: HomeAssistant, entity_ids: set[str], end: datetime, days: int
+) -> dict[str, list[float | None]]:
+    """Hourly means of the `days` days before `end`, the top of an hour,
+    oldest first (#95). An hour without a value is None."""
+    if not entity_ids:
+        return {}
+    hours = days * 24
+    start = end - timedelta(hours=hours)
+    rows = await _async_query(hass, start, end, entity_ids, "hour")
+    result: dict[str, list[float | None]] = {}
+    for entity_id in entity_ids:
+        series: list[float | None] = [None] * hours
+        for row in rows.get(entity_id, ()):
+            index = int((row["start"] - start.timestamp()) // 3600)
+            if 0 <= index < hours and row.get("mean") is not None:
+                series[index] = row["mean"]
+        result[entity_id] = series
+    return result
+
+
 async def async_read_24h(
     hass: HomeAssistant, entity_ids: set[str], now: datetime
 ) -> dict[str, float | None]:
