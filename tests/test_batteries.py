@@ -49,6 +49,9 @@ def test_the_type_as_shown() -> None:
     assert batteries.text(2, "AAA") == "2× AAA"
     assert batteries.text(None, "CR2032") == "CR2032"
     assert batteries.text(3, None) == ""
+    # One battery is the usual case: no `1×`, whatever the source.
+    assert batteries.text(1, "CR2032") == "CR2032"
+    assert batteries.Kind("AAA", 1, batteries.SENSOR).text == "AAA"
     # What is shown reads back the same.
     assert batteries.parse(batteries.text(2, "AAA")) == (2, "AAA")
 

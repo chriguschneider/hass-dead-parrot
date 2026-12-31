@@ -188,7 +188,11 @@ async def test_the_device_page_adds_no_work_to_a_burst(
             add_device(
                 hass,
                 "zha",
-                (("light", None), BATTERY) if n < BATTERY_DEVICES else (("light", None),),
+                (
+                    (("light", None), BATTERY)
+                    if n < BATTERY_DEVICES
+                    else (("light", None),)
+                ),
                 source=source,
                 state="50",
             ).id,

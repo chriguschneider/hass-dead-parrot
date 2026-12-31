@@ -98,7 +98,7 @@ def text(quantity: int | None, kind: str | None) -> str:
     """The type as shown: `2× AAA`, `CR2032`, or empty when unknown."""
     if kind is None:
         return ""
-    return kind if quantity is None else f"{quantity}× {kind}"
+    return kind if quantity in (None, 1) else f"{quantity}× {kind}"
 
 
 def with_change(battery: Battery, moment: datetime) -> Battery:
