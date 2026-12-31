@@ -11,6 +11,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
@@ -212,18 +213,37 @@ async def test_muted_is_only_cleared(
     assert phone[-1].data == {"message": "clear_notification", "data": {"tag": tag}}
 
 
-async def test_a_failing_target_does_not_stop_the_others(
-    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, caplog
-) -> None:
-    freezer.move_to(T0)
-    phone = _phone(hass)
+# What a notify action raises when it fails: its own error, or data it
+# refuses (#63).
+FAILURES = [
+    pytest.param(HomeAssistantError("mail server down"), id="HomeAssistantError"),
+    pytest.param(vol.Invalid("extra keys not allowed"), id="vol.Invalid"),
+    pytest.param(ValueError("no such channel"), id="ValueError"),
+]
+
+
+def _failing_mail(hass: HomeAssistant, error: Exception) -> list[ServiceCall]:
     tries: list[ServiceCall] = []
 
     async def _fail(call: ServiceCall) -> None:
         tries.append(call)
-        raise HomeAssistantError("mail server down")
+        raise error
 
     hass.services.async_register("notify", "test_mail", _fail)
+    return tries
+
+
+@pytest.mark.parametrize("error", FAILURES)
+async def test_a_failing_target_does_not_stop_the_others(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    caplog,
+    error: Exception,
+) -> None:
+    freezer.move_to(T0)
+    phone = _phone(hass)
+    tries = _failing_mail(hass, error)
     smoke = _smoke(hass)
     await _with(hass, config_entry, _options(MAIL, PHONE))
     hass.states.async_set(_sensor_of(hass, smoke), "on")
@@ -236,6 +256,39 @@ async def test_a_failing_target_does_not_stop_the_others(
     for minute in range(1, 40):
         await _at(hass, freezer, timedelta(minutes=minute, seconds=31))
     assert 29 <= len(tries) <= 32
+    assert len(phone) == 1
+    warnings = [r for r in caplog.records if "giving up" in r.getMessage()]
+    assert len(warnings) == 1
+    assert MAIL in warnings[0].getMessage()
+
+
+@pytest.mark.parametrize("error", FAILURES)
+async def test_a_failing_summary_is_tried_again_for_an_hour(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    caplog,
+    error: Exception,
+) -> None:
+    freezer.move_to(T0)
+    phone = _phone(hass)
+    tries = _failing_mail(hass, error)
+    washer = _loaded(hass, add_device(hass, "miele", (PROBLEM,), state="off"))
+    at = (T0 + timedelta(hours=2)).astimezone(dt_util.get_default_time_zone())
+    options = _options(MAIL, PHONE, **{CONF_SUMMARY_TIME: at.time().isoformat()})
+    await _with(hass, config_entry, options)
+    hass.states.async_set(_sensor_of(hass, washer), "on")
+    await _at(hass, freezer, timedelta(hours=1))
+    await _at(hass, freezer, timedelta(hours=2))
+    assert len(phone) == 1
+    assert len(tries) == 1
+    assert tries[0].data["title"] == phone[0].data["title"]
+
+    # Tried again every minute for an hour, then one warning.
+    caplog.set_level(logging.WARNING)
+    for minute in range(1, 80):
+        await _at(hass, freezer, timedelta(hours=2, minutes=minute, seconds=1))
+    assert 59 <= len(tries) <= 62
     assert len(phone) == 1
     warnings = [r for r in caplog.records if "giving up" in r.getMessage()]
     assert len(warnings) == 1
