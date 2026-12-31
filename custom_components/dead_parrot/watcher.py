@@ -1,12 +1,15 @@
-"""`offline`, `dropouts`, `battery` and `fault` of every device, between the
-runs of the coordinator (#44, #46, #48), and what each device hangs on.
+"""`offline`, `dropouts`, `battery`, `fault` and `value` of every device and
+the own checks, between the runs of the coordinator (#44, #46, #48, #54), and
+what each device hangs on.
 
 Only the entities behind a check are followed, by state change events, plus
-one timer a minute for the running waiting times (ADR-0008 section 9). There
-is no loop over all states and no template. The start of an outage, the
-dropouts of the last 3 hours, the last access point of a client, the last
-battery result, the start of a fault and the new devices are kept in
-`.storage/dead_parrot.devices`. The settings and mutes of #50 are kept in
+one timer a minute for the running waiting times, `older_than` and
+`not_reported`, which reads `last_reported` instead of following its sensors
+(ADR-0008 section 9). There is no loop over all states and no template. The
+start of an outage, the dropouts of the last 3 hours, the last access point
+of a client, the last battery result, the start of a fault or of a step of a
+value check and the new devices are kept in `.storage/dead_parrot.devices`.
+The settings, mutes and own checks of #50 and #54 are kept in
 `.storage/dead_parrot.settings` and applied to every device here.
 """
 
@@ -33,11 +36,20 @@ from homeassistant.util import dt as dt_util
 
 from . import settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
-from .checks import BATTERY, DROPOUTS, OFFLINE, battery, dropouts, fault, offline
+from .checks import (
+    BATTERY,
+    DROPOUTS,
+    OFFLINE,
+    battery,
+    dropouts,
+    fault,
+    offline,
+    value,
+)
 from .const import DOMAIN
 from .devices import Device, async_discover
-from .levels import Answer, CheckResult
-from .settings import Setting, Settings
+from .levels import Answer, CheckResult, Level
+from .settings import OwnCheck, Setting, Settings
 from .store import DeviceRecords, DeviceStore, SettingsStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -109,6 +121,19 @@ class DeviceWatcher:
         # The last state of network equipment other than `unavailable` and
         # `unknown`, by main id: those are no dropout and do not end one.
         self._last_network: dict[str, str] = {}
+        # The results of the own checks by where they show: the main id of
+        # the first sensor's device, or the check's own key without one (#54).
+        self.own_results: dict[str, dict[str, CheckResult]] = {}
+        # Per own check: where it shows, and the entity ids of its sensors,
+        # None for one that no longer exists.
+        self._own: dict[str, tuple[str, tuple[str | None, ...]]] = {}
+        # Where an own check showed while its sensor existed.
+        self._own_home: dict[str, str] = {}
+        # The latest report of the sensors of each `not_reported` check. It
+        # starts when this watcher does: after a restart that is the start of
+        # Home Assistant (#54).
+        self._last_report: dict[str, datetime] = {}
+        self._started = dt_util.utcnow()
         self._unsub_states: CALLBACK_TYPE | None = None
         self._listening = False
 
@@ -204,7 +229,20 @@ class DeviceWatcher:
         )
         entry.async_on_unload(self._async_stop)
         self._listening = True
+        self._started = dt_util.utcnow()
         self._follow()
+
+    @property
+    def followed(self) -> set[str]:
+        """The entity ids whose state changes are followed."""
+        own = self.settings.own
+        return self._by_entity.keys() | {
+            entity_id
+            for key, (_, entity_ids) in self._own.items()
+            if key in own and own[key].rule.condition != value.NOT_REPORTED
+            for entity_id in entity_ids
+            if entity_id is not None
+        }
 
     @callback
     def _is_not_ours(self, event_data: er.EventEntityRegistryUpdatedData) -> bool:
@@ -231,12 +269,15 @@ class DeviceWatcher:
         self._per_entry = Counter(d.config_entry_id for d in self.raw.values())
         devices = {device_id: self._applied(d) for device_id, d in self.raw.items()}
         changed = devices != self.devices
+        followed = self.followed
         if changed:
             self.devices = devices
             self._main_of = {m: d.id for d in devices.values() for m in d.members}
             self._by_entity = {
                 e: d.id for d in devices.values() if d.checked for e in d.watched
             }
+        self._update_own()
+        if self.followed != followed:
             self._follow()
         self._update_records()
         now = dt_util.utcnow()
@@ -249,7 +290,133 @@ class DeviceWatcher:
         }
         changed |= results != self.results
         self.results = results
+        own_results = self._own_results(set(self._own), now)
+        changed |= own_results != self.own_results
+        self.own_results = own_results
         return changed
+
+    @callback
+    def _update_own(self) -> None:
+        """Where each own check shows and the entity ids of its sensors.
+
+        A check belongs to the device of its first sensor and shows in its
+        Health, also when that device has no other check; without a device it
+        stands for a device of its own (#54).
+        """
+        ent_reg = er.async_get(self.hass)
+        found: dict[str, tuple[str, tuple[str | None, ...]]] = {}
+        for key, check in self.settings.own.items():
+            entries = [ent_reg.async_get(ref) for ref in check.sensors]
+            entity_ids = tuple(
+                ref if entry is None and "." in ref and self._has_state(ref)
+                else (None if entry is None else entry.entity_id)
+                for ref, entry in zip(check.sensors, entries, strict=True)
+            )
+            first = entries[0]
+            if first is not None:
+                home = key if first.device_id is None else self.main_of(first.device_id)
+                self._own_home[key] = home
+            elif entity_ids[0] is not None:
+                home = self._own_home[key] = key
+            else:
+                # A deleted sensor: shown where it was, or as a device of its own.
+                home = self._own_home.get(key, key)
+            found[key] = (home, entity_ids)
+        self._own = found
+        for kept in (self._own_home, self._last_report):
+            for key in kept.keys() - found.keys():
+                del kept[key]
+
+    def own_entities(self, key: str) -> tuple[str | None, ...]:
+        """The entity ids of an own check's sensors; None for a deleted one."""
+        return self._own.get(key, ("", ()))[1]
+
+    def _has_state(self, entity_id: str) -> bool:
+        return self.hass.states.get(entity_id) is not None
+
+    @callback
+    def _own_results(
+        self, keys: set[str], now: datetime
+    ) -> dict[str, dict[str, CheckResult]]:
+        """The own results with those of `keys` evaluated again."""
+        results: dict[str, dict[str, CheckResult]] = {}
+        for key, (home, _) in self._own.items():
+            old = next(
+                (r[key] for r in self.own_results.values() if key in r), None
+            )
+            result = self._evaluate_own(key, now) if key in keys or old is None else old
+            results.setdefault(home, {})[key] = result
+        return results
+
+    @callback
+    def _judge_own(self, keys: set[str], *, notify: bool = True) -> set[str]:
+        """Evaluate some own checks again; the places whose results changed."""
+        now = dt_util.utcnow()
+        results = self._own_results(keys, now)
+        changed = {
+            home
+            for home in results.keys() | self.own_results.keys()
+            if results.get(home) != self.own_results.get(home)
+        }
+        self.own_results = results
+        if changed and notify:
+            self._on_change(changed)
+        return changed
+
+    @callback
+    def _evaluate_own(self, key: str, now: datetime) -> CheckResult:
+        check: OwnCheck = self.settings.own[key]
+        _, entity_ids = self._own[key]
+        rule = check.rule
+        existing = [e for e in entity_ids if e is not None]
+        first = entity_ids[0]
+        if not existing or (rule.condition != value.NOT_REPORTED and first is None):
+            return CheckResult(Answer.UNKNOWN, reason=value.MISSING, entity=first)
+        records = self._records
+        kept = records.values.get(key, {})
+        if rule.condition == value.NOT_REPORTED:
+            states = [self.hass.states.get(e) for e in existing]
+            reports = [
+                s.last_reported
+                for s in states
+                if s is not None and value.known(s.state)
+            ]
+            last = max([*reports, self._last_report.get(key, self._started)])
+            self._last_report[key] = last
+            result, starts = value.evaluate(
+                rule,
+                state=None,
+                changed=None,
+                now=now,
+                since=kept,
+                last_report=last,
+                entity=existing[0],
+            )
+        else:
+            assert first is not None
+            state = self.hass.states.get(first)
+            result, starts = value.evaluate(
+                rule,
+                state=None if state is None else state.state,
+                changed=None if state is None else state.last_changed,
+                now=now,
+                since=kept,
+                entity=first,
+            )
+        self._keep_starts(key, kept, starts)
+        return result
+
+    @callback
+    def _keep_starts(
+        self, ref: str, kept: dict[Level, datetime], starts: dict[Level, datetime]
+    ) -> None:
+        if starts == kept:
+            return
+        if starts:
+            self._records.values[ref] = starts
+        else:
+            self._records.values.pop(ref, None)
+        self._store.async_delay_save(self._records)
 
     @callback
     def _forget_deleted(self) -> None:
@@ -305,6 +472,16 @@ class DeviceWatcher:
             faults.append(replace(sensor, fault=rule))
             if rule.urgent and rule.level is not None:
                 urgent.add(sensor.name)
+        values = []
+        for sensor in device.values:
+            rule = settings.value_rule(
+                sensor.rule, resolve(sensor.name, sensor.key, sensor.registry_id)
+            )
+            if rule is None:
+                continue
+            values.append(replace(sensor, rule=rule))
+            if rule.urgent:
+                urgent.add(sensor.name)
         return replace(
             device,
             default=default,
@@ -313,6 +490,7 @@ class DeviceWatcher:
             battery_binary=device.battery_binary and bool(battery_ids),
             battery_rule=battery_rule,
             faults=tuple(faults),
+            values=tuple(values),
             adjusted=frozenset(adjusted),
             urgent=frozenset(urgent),
         )
@@ -357,6 +535,11 @@ class DeviceWatcher:
                 records.fault_since[device_id] = kept
             else:
                 del records.fault_since[device_id]
+        with_values = {
+            v.registry_id for d in self.devices.values() for v in d.values
+        } | self.settings.own.keys()
+        for ref in records.values.keys() - with_values:
+            del records.values[ref]
         for device_id in network - self._last_network.keys():
             state = self.hass.states.get(self.devices[device_id].followed[0])
             if state is not None and _known(state.state):
@@ -428,14 +611,21 @@ class DeviceWatcher:
         if self._unsub_states is not None:
             self._unsub_states()
             self._unsub_states = None
-        if self._by_entity:
+        if followed := self.followed:
             self._unsub_states = async_track_state_change_event(
-                self.hass, list(self._by_entity), self._async_state_changed
+                self.hass, sorted(followed), self._async_state_changed
             )
 
     @callback
     def _async_state_changed(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data["entity_id"]
+        own = {
+            key
+            for key, (_, entity_ids) in self._own.items()
+            if entity_id in entity_ids
+        }
+        if own:
+            self._judge_own(own)
         device_id = self._by_entity.get(entity_id)
         if device_id is None:
             return
@@ -480,9 +670,14 @@ class DeviceWatcher:
             | records.dropouts.keys()
             | records.dropouts_since.keys()
             | records.fault_since.keys()
+            # `older_than` moves with the clock, a waiting time too (#54).
+            | {d.id for d in self.devices.values() if d.values}
             | not_loaded,
             notify=False,
         )
+        # `not_reported` reads `last_reported` here instead of following
+        # every report (#54).
+        changed |= self._judge_own(set(self._own), notify=False)
         if self.integrations != before or parents != self.parents:
             self._on_change(None)
         else:
@@ -530,6 +725,26 @@ class DeviceWatcher:
         if device.battery:
             results[BATTERY] = self._battery(device)
         results |= self._faults(device, now)
+        results |= self._values(device, now)
+        return results
+
+    @callback
+    def _values(self, device: Device, now: datetime) -> dict[str, CheckResult]:
+        """The sensors of the value table of one device (#54)."""
+        results = {}
+        for sensor in device.values:
+            state = self.hass.states.get(sensor.entity_id)
+            kept = self._records.values.get(sensor.registry_id, {})
+            result, starts = value.evaluate(
+                sensor.rule,
+                state=None if state is None else state.state,
+                changed=None if state is None else state.last_changed,
+                now=now,
+                since=kept,
+                entity=sensor.entity_id,
+            )
+            self._keep_starts(sensor.registry_id, kept, starts)
+            results[sensor.name] = result
         return results
 
     @callback

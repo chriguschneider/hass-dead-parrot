@@ -94,8 +94,10 @@ class DeviceRecords:
     the name while it is offline (#46). `battery` is the last `battery` result
     that had a value, so a device that died with a low battery keeps it over a
     restart; `fault_since` the start of the problem state of each fault
-    sensor, by entity registry id (#48). `first_run` is True when nothing was
-    stored yet.
+    sensor, by entity registry id (#48). `values` is the start of each step
+    that holds of a value check, by the registry id of its sensor or the key
+    of an own check, so a running waiting time survives a restart (#54).
+    `first_run` is True when nothing was stored yet.
     """
 
     known: set[str] = field(default_factory=set)
@@ -106,6 +108,7 @@ class DeviceRecords:
     access_point: dict[str, str] = field(default_factory=dict)
     battery: dict[str, CheckResult] = field(default_factory=dict)
     fault_since: dict[str, dict[str, datetime]] = field(default_factory=dict)
+    values: dict[str, dict[Level, datetime]] = field(default_factory=dict)
     first_run: bool = False
 
     def to_json(self) -> dict[str, Any]:
@@ -133,7 +136,13 @@ class DeviceRecords:
                     for registry_id, since in sorted(faults.items())
                 }
             devices[device_id] = record
-        return {"devices": devices}
+        data: dict[str, Any] = {"devices": devices}
+        if self.values:
+            data["values"] = {
+                ref: {level.value: since.isoformat() for level, since in starts.items()}
+                for ref, starts in sorted(self.values.items())
+            }
+        return data
 
 
 class DeviceStore:
@@ -187,6 +196,10 @@ class DeviceStore:
                 }
             ):
                 records.fault_since[device_id] = kept
+        values = data.get("values")
+        for ref, starts in values.items() if isinstance(values, dict) else ():
+            if isinstance(starts, dict) and (kept := _starts(starts)):
+                records.values[str(ref)] = kept
         return records
 
     @callback
@@ -299,6 +312,20 @@ def _moment(value: Any) -> datetime | None:
         _LOGGER.warning("Dropping an unreadable moment")
         return None
     return moment
+
+
+def _starts(value: dict[Any, Any]) -> dict[Level, datetime]:
+    """The stored start of each step of a value check, by level."""
+    starts = {}
+    for level, since in value.items():
+        try:
+            found = Level(level)
+        except ValueError:
+            _LOGGER.warning("Dropping an unreadable level")
+            continue
+        if (moment := _moment(since)) is not None:
+            starts[found] = moment
+    return starts
 
 
 def _battery(value: Any) -> CheckResult | None:

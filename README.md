@@ -28,8 +28,9 @@
 Is that device dead, or is it only resting? Dead Parrot answers this for your
 home. Every device gets a health state and is reported when it stays offline
 for longer than its kind allows, when its battery runs low or when one of its
-sensors reports a fault; wireless devices are also compared with their own
-usual signal, described below
+sensors reports a fault. A full disk, a hot processor or an old backup count
+too, and so do checks of your own on any sensor. Wireless devices are also
+compared with their own usual signal, described below
 ([ADR-0008](docs/adr/0008-one-state-per-device-made-of-checks.md)).
 
 Most signal warnings use one fixed limit. In a real house that is wrong twice:
@@ -218,6 +219,36 @@ A fault sensor without a default answers `unset`: it is listed, has no level
 and never changes the state of the device. `sensor.dead_parrot_health`
 counts such sensors in `unset`.
 
+### The system and other values
+
+Some sensors of Home Assistant itself and of a few integrations get a check
+`value:<key>` by their translation key. The highest step that holds counts;
+the value must hold for the whole waiting time.
+
+| Integration | Sensor | Check | `daily` | `critical` | Waits |
+|---|---|---|---|---|---|
+| `systemmonitor` | `disk_use_percent` | `value:disk` | above 85 % | above 90 % | 5 minutes |
+| `systemmonitor` | `memory_use_percent` | `value:memory` | above 90 % | above 95 % | 5 minutes |
+| `systemmonitor` | `processor_temperature` | `value:temperature` | above 75 °C | above 82 °C | 5 minutes |
+| `systemmonitor` | `memory_pressure_some_avg60` | `value:memory_pressure` | above 10 % | above 20 % | 5 minutes |
+| `systemmonitor` | `io_pressure_some_avg60` | `value:io_pressure` | above 30 % | above 50 % | 10 minutes |
+| `systemmonitor` | `cpu_pressure_some_avg60` | `value:cpu_pressure` | above 30 % | above 50 % | 10 minutes |
+| `smlight` | `zigbee_temperature` | `value:chip_temperature` | above 75 °C | above 85 °C | 5 minutes |
+| `backup` | `last_successful_automatic_backup` | `value:backup` | older than 36 hours | older than 72 hours | none |
+| `dreame_vacuum` | `main_brush_left`, `side_brush_left`, `filter_left`, `sensor_dirty_left`, `wheel_dirty_left` | `value:<key>` | below 1 | | 1 hour |
+| `dreame_vacuum` | `detergent_status` | `value:detergent` | `low_detergent` | | 1 hour |
+
+- A disk is a mount point: every `disk_use_percent` sensor is a check of its
+  own, and two sensors with the same key on one device get their registry id
+  appended, as fault sensors do.
+- `above` and `below` end only 2 % of the limit on the other side (at least
+  0.1): a disk above 85 % is fine again at 83.3 % or less.
+- System monitor and backup register their device as a service. Such a device
+  appears when a row of the table matches one of its sensors, without
+  `offline`.
+- `dead_parrot.set_check` takes `limits` in the unit of the sensor for all but
+  `value:detergent`, and `level` (`off` too); see below.
+
 ### What a device hangs on
 
 A device hangs on its bridge (the device it is connected through in Home
@@ -260,14 +291,14 @@ all devices.
 |---|---|---|
 | `level` | every check | `critical`, `daily`, `info`, or `off`: the check is not there. `signal` takes only `off`. |
 | `after` | `offline`, `fault:…` | Minutes until it is a problem (0 to 20160, 14 days). |
-| `limits` | `battery` | Percent per level, replaces the table above; a level that is missing is not used. Not together with `level`, except `off`; `level` alone gives every step that level. |
+| `limits` | `battery`, `value:…` | `battery`: percent per level, replaces the table above. `value:…`: the limit per level in the unit of the sensor (hours for `value:backup`), each step waiting as long as the built-in step of its level. A level that is missing is not used. Not together with `level`, except `off`; `level` alone gives every step that level. |
 | `count` | `dropouts` | Dropouts within one hour (2 to 100). |
 | `urgent` | all but `signal` | A critical problem breaks through a silent phone (see [Messages](#messages)). |
 
-- `check` is `offline`, `dropouts`, `battery`, `signal`, or `fault:<key>` as
-  the Health sensor lists it, without an appended registry id. `entity_id` is
-  for a fault sensor only, `device_id` may be any device of a group; without
-  both the setting is for all devices.
+- `check` is `offline`, `dropouts`, `battery`, `signal`, `fault:<key>` or
+  `value:<key>` as the Health sensor lists it, without an appended registry
+  id. `entity_id` is for a fault or value sensor only, `device_id` may be any
+  device of a group; without both the setting is for all devices.
 - A fault sensor without a default becomes a normal check once it has a
   level, waiting 5 minutes unless `after` is set. `offline` of a device not
   checked by default needs a level, and then waits 12 hours unless `after` is
@@ -308,6 +339,15 @@ data:
   limits:
     daily: 20
     info: 40
+---
+# A disk above 80 % is worth knowing today, above 90 % at once.
+action: dead_parrot.set_check
+data:
+  check: value:disk
+  entity_id: sensor.system_monitor_disk_usage
+  limits:
+    daily: 80
+    critical: 90
 ```
 
 ### Muting what is known
@@ -328,6 +368,89 @@ action: dead_parrot.mute
 data:
   device_id: fedcba9876543210fedcba9876543210  # Garden sensor
   until: "2027-03-21"
+```
+
+### Own checks
+
+`dead_parrot.set_own_check` makes a check of your own on any sensor
+(administrators only). It has a `name`, a sensor (`entity_id`), a
+`condition` and one or more steps, each with a `value`, a `level` and a
+waiting time `after` in minutes:
+
+| `condition` | `value` | A problem when |
+|---|---|---|
+| `on`, `off` | none | the state is `on` / `off` |
+| `above`, `below` | a number | the state is a number above / below it |
+| `equal`, `not_equal` | one or more texts | the state is one of them / none of them |
+| `older_than` | hours | the state is a point in time and lies further back |
+| `not_reported` | minutes | none of the chosen sensors (one to ten) has reported for that long |
+
+- One step is given as `value`, `level` and `after`; several as `steps`, a
+  list of them. The highest step that holds counts. `on`, `off` and texts
+  have one step; every step has a level of its own, and a higher level needs
+  a worse value. A wrong combination is refused with a message that says
+  what is wrong.
+- `above` and `below` end 2 % of the limit on the other side, at least 0.1.
+- `unavailable` and `unknown` are unknown, except for `not_reported`, where
+  they are no report. While `after` runs the check is `ok` with
+  `reason: waiting`; the start survives a restart.
+- `not_reported` reads when each sensor last reported, also the same value
+  again, once a minute. Some networks leave the last values of dead devices
+  in place, and a sensor that reports every few seconds is then the only
+  sign. After a restart the silence counts from the start of Home Assistant.
+- The check is named `own:<id>`; the answer of the action has it, and the id
+  stays. It belongs to the device of its (first) sensor and shows in that
+  device's Health, also when that device had none before. Muting, `off` and
+  the messages work as for every other check; `urgent: true` breaks through a
+  silent phone.
+- A sensor **without a device** has no Health. Its check counts in
+  `sensor.dead_parrot_health` like a device of its own and is listed in its
+  attribute `own`; `dead_parrot.mute` and `dead_parrot.unmute` take its
+  `check` alone.
+- With `check` set to its key, `dead_parrot.set_own_check` changes an own
+  check; `dead_parrot.remove_own_check` removes it and its mutes.
+  `dead_parrot.get_settings` lists them in `own`. They are kept in
+  `.storage/dead_parrot.settings`. A deleted sensor leaves its check
+  `unknown` with `reason: missing`; it is not removed by itself.
+
+Examples (invented names):
+
+```yaml
+# An error text that is not "no_error", after 10 minutes.
+action: dead_parrot.set_own_check
+data:
+  name: Pool pump error
+  entity_id: sensor.pool_pump_error
+  condition: not_equal
+  value: no_error
+  level: daily
+  after: 10
+---
+# A sensor without a device: the cellar humidity, in two steps.
+action: dead_parrot.set_own_check
+data:
+  name: Cellar too damp
+  entity_id: sensor.cellar_humidity
+  condition: above
+  steps:
+    - value: 70
+      level: daily
+      after: 30
+    - value: 80
+      level: critical
+      after: 30
+---
+# A network whose sensors fall silent while their values stay in place.
+action: dead_parrot.set_own_check
+data:
+  name: Zigbee network silent
+  entity_id:
+    - sensor.hall_motion_illuminance
+    - sensor.garden_sensor_temperature
+    - sensor.attic_power
+  condition: not_reported
+  value: 30
+  level: critical
 ```
 
 ### Signal
@@ -379,12 +502,15 @@ for it. Its state answers *what happens if I ignore it until tomorrow?*
 | unknown | Nothing could be measured yet: still learning, no value, nothing that tells, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
 
 The state is the highest level of the device's checks. The attribute `checks`
-lists them (`signal`, `offline`, `dropouts`, `battery`, `fault:…`), each with
-`answer` (`problem`, `ok`, `unknown`, or `unset` for a fault sensor without a
-default), `level`, `reason` (`weaker`, `weak`, `gone`, `waiting`, `dropouts`,
-`integration`, `low`, `fault`), `value` (dBm, dropouts in the last hour, or
-battery in percent) and `since`, `cause` when the problem is explained by what
-the device hangs on, and `entity` for a fault sensor; `adjusted: true` when a
+lists them (`signal`, `offline`, `dropouts`, `battery`, `fault:…`, `value:…`,
+`own:…`), each with `answer` (`problem`, `ok`, `unknown`, or `unset` for a
+fault sensor without a default), `level`, `reason` (`weaker`, `weak`, `gone`,
+`waiting`, `dropouts`, `integration`, `low`, `fault`, `missing`, or the
+condition of a value or own check: `above`, `below`, `on`, `off`, `equal`,
+`not_equal`, `older_than`, `not_reported`), `value` (dBm, dropouts in the last
+hour, battery in percent, the number of a value check, or the age in hours of
+a point in time) and `since`, `cause` when the problem is explained by what
+the device hangs on, and `entity` for a fault, value or own check; `adjusted: true` when a
 setting applies, `urgent: true` when it is urgent, and `muted_until` while it
 is muted. It is not written to the recorder. The attribute `new` is
 `true` for a new device until it is confirmed, `muted_until` is there while the
@@ -398,7 +524,7 @@ that something changed. It is never an incident and sends no event.
 
 | Entity | What it is |
 |---|---|
-| `sensor.dead_parrot_health` | The highest health of all watched devices, at least `daily` while an integration is not loaded. The attributes `critical`, `daily`, `info`, `ok`, `unknown` and `affected` (only problems explained by what the device hangs on) count the devices; each device counts once. `muted` counts the devices with a muted problem; one whose problems are all muted counts under no level. `integrations` lists the integrations not loaded for 15 minutes (`domain`, `since`). `new` counts the devices not confirmed yet, `unset` the fault sensors without a default. |
+| `sensor.dead_parrot_health` | The highest health of all watched devices, at least `daily` while an integration is not loaded. The attributes `critical`, `daily`, `info`, `ok`, `unknown` and `affected` (only problems explained by what the device hangs on) count the devices; each device counts once. `muted` counts the devices with a muted problem; one whose problems are all muted counts under no level. `integrations` lists the integrations not loaded for 15 minutes (`domain`, `since`). `new` counts the devices not confirmed yet, `unset` the fault sensors without a default. `own` lists the own checks on sensors without a device, each counted like a device (`check`, `name`, `entity_id`, `area` of the entity or none, and the attributes of the check); it is not written to the recorder. |
 | `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists them (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `watched` counts devices: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
 | `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
@@ -413,12 +539,14 @@ no longer counts.
 | `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
 | `dead_parrot.confirm` | "I know this device": one new device (`device_id`), or every new device without one. |
 | `dead_parrot.get_devices` | Returns every watched device with `device_id`, radio, usual level, spread, current value and status (`normal`, `better`, `weaker`, `gone`, `learning`). |
-| `dead_parrot.set_check` | Administrators: change a check (`check`) for one fault sensor (`entity_id`), one device (`device_id`) or all, with `level`, `after`, `limits`, `count`, `urgent`. Replaces only the fields given. |
-| `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault sensor, one device or all. |
-| `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment. |
+| `dead_parrot.set_check` | Administrators: change a check (`check`) for one fault or value sensor (`entity_id`), one device (`device_id`) or all, with `level`, `after`, `limits`, `count`, `urgent`. Replaces only the fields given. |
+| `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault or value sensor, one device or all. |
+| `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment; an own check without a device by its `check` alone. |
 | `dead_parrot.unmute` | Administrators: end a mute earlier; without `check` every mute of the device. |
-| `dead_parrot.get_settings` | Administrators: returns every setting and mute, and the built-in defaults. |
+| `dead_parrot.get_settings` | Administrators: returns every setting and mute, the own checks (`own`, when there is one) and the built-in defaults. |
 | `dead_parrot.test_message` | Administrators: sends one test message, clearly marked, to every message target; with `urgent: true` as an urgent one. The answer lists the targets that `failed`. |
+| `dead_parrot.set_own_check` | Administrators: make an own check (`name`, `entity_id`, `condition`, `value`, `level`, `after` or `steps`, `urgent`), or change one with `check`. The answer has its `check`. |
+| `dead_parrot.remove_own_check` | Administrators: remove an own check (`check`) and its mutes. |
 
 A wrong combination (an unknown check, `after` for `battery`, a moment in the
 past, a sensor of another check) is refused with a message that says what is

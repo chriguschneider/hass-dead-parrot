@@ -11,14 +11,27 @@ for all.
 from __future__ import annotations
 
 import logging
+import math
 import re
+import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, SIGNAL, battery, dropouts
-from .defaults import OTHER, Default, Fault
+from .checks import (
+    BATTERY,
+    DROPOUTS,
+    FAULT,
+    OFFLINE,
+    OWN,
+    SIGNAL,
+    VALUE,
+    battery,
+    dropouts,
+    value,
+)
+from .defaults import OTHER, VALUE_CONDITIONS, Default, Fault
 from .levels import Level
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,10 +64,15 @@ CHECK_FIELDS: Mapping[str, frozenset[str]] = {
     BATTERY: frozenset({LEVEL, LIMITS, URGENT}),
     DROPOUTS: frozenset({LEVEL, COUNT, URGENT}),
     SIGNAL: frozenset({LEVEL}),
+    VALUE: frozenset({LEVEL, LIMITS, URGENT}),
 }
+# The checks a setting may belong to one sensor of.
+PER_SENSOR = frozenset({FAULT, VALUE})
 
 # Translation keys and device classes: lower case, digits and underscores.
 _FAULT_NAME = re.compile(rf"^{FAULT}:[a-z0-9_]+$")
+_VALUE_NAME = re.compile(rf"^{VALUE}:[a-z0-9_]+$")
+_OWN_NAME = re.compile(rf"^{OWN}:[a-z0-9]+$")
 
 
 class Invalid(ValueError):
@@ -67,15 +85,26 @@ class Invalid(ValueError):
 
 
 def kind(check: str) -> str:
-    """`offline`, `dropouts`, `battery`, `signal` or `fault`.
+    """`offline`, `dropouts`, `battery`, `signal`, `fault` or `value`.
 
-    Raises `Invalid` for anything else; `fault:<key>` takes no registry id.
+    Raises `Invalid` for anything else; `fault:<key>` and `value:<key>` take
+    no registry id. Own checks have no setting: they are changed as a whole.
     """
-    if check in CHECK_FIELDS and check != FAULT:
+    if check in CHECK_FIELDS and check not in PER_SENSOR:
         return check
     if _FAULT_NAME.match(check):
         return FAULT
+    if (
+        _VALUE_NAME.match(check)
+        and check.removeprefix(f"{VALUE}:") in VALUE_CONDITIONS
+    ):
+        return VALUE
     raise Invalid("unknown_check", check=check)
+
+
+def is_own(check: str | None) -> bool:
+    """True for the key of an own check, `own:<id>`."""
+    return check is not None and _OWN_NAME.match(check) is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +153,7 @@ def limits_from(value: Mapping[str, float]) -> tuple[tuple[float, Level], ...]:
 def validate(check: str, scope: str, setting: Setting) -> None:
     """Refuse a setting that cannot be: wrong field, scope or value."""
     check_kind = kind(check)
-    if scope == SENSOR and check_kind != FAULT:
+    if scope == SENSOR and check_kind not in PER_SENSOR:
         raise Invalid("sensor_only_for_fault", check=check)
     if extra := sorted(setting.given() - CHECK_FIELDS[check_kind]):
         raise Invalid("field_not_for_check", field=extra[0], check=check)
@@ -140,12 +169,37 @@ def validate(check: str, scope: str, setting: Setting) -> None:
     ):
         raise Invalid("count_out_of_range")
     if setting.limits is not None:
-        if not setting.limits or any(
+        if check_kind == VALUE:
+            _validate_value_limits(check, setting.limits)
+        elif not setting.limits or any(
             not 0 < percent <= 100 for percent, _ in setting.limits
         ):
             raise Invalid("limits_out_of_range")
         if setting.level not in (None, OFF):
             raise Invalid("limits_and_level")
+
+
+def _validate_value_limits(
+    check: str, limits: tuple[tuple[float, Level], ...]
+) -> None:
+    condition = VALUE_CONDITIONS[check.removeprefix(f"{VALUE}:")]
+    if condition not in value.NUMBERS:
+        raise Invalid("limits_not_for_check", check=check)
+    if not limits or any(not math.isfinite(limit) for limit, _ in limits):
+        raise Invalid("value_needs_number", condition=condition)
+    if condition == value.OLDER_THAN and any(limit <= 0 for limit, _ in limits):
+        raise Invalid("value_needs_positive", condition=condition)
+    _in_order(condition, [(level, limit) for limit, level in limits])
+
+
+def _in_order(condition: str, steps: list[tuple[Level, float]]) -> None:
+    """A higher level needs a value that is worse: higher, or for `below`
+    lower."""
+    ordered = sorted(steps, key=lambda step: step[0])
+    for (_, lower), (_, higher) in zip(ordered, ordered[1:], strict=False):
+        worse = higher < lower if condition == value.BELOW else higher > lower
+        if not worse:
+            raise Invalid("steps_out_of_order", condition=condition)
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,16 +211,173 @@ class Key:
     id: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class OwnCheck:
+    """A check the user made (#54).
+
+    `sensors` are entity registry ids, so a rename keeps them; an entity
+    without a registry entry is kept by its entity id. The first sensor's
+    device is the device of the check.
+    """
+
+    name: str
+    sensors: tuple[str, ...]
+    rule: value.Rule
+
+
+def own_key(existing: Iterable[str]) -> str:
+    """A new key `own:<id>`; the id is made once and stays."""
+    taken = set(existing)
+    while (key := f"{OWN}:{uuid.uuid4().hex[:8]}") in taken:
+        pass
+    return key
+
+
+def _as_number(raw: Any) -> float | None:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, str):
+        raw = raw.strip()
+    try:
+        found = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return found if math.isfinite(found) else None
+
+
+def _step_value(condition: str, raw: Any) -> float | tuple[str, ...] | None:
+    if condition in (value.ON, value.OFF):
+        if raw is not None:
+            raise Invalid("value_not_for_condition", condition=condition)
+        return None
+    if condition in value.TEXTS:
+        texts = [raw] if isinstance(raw, str) else raw
+        if (
+            not isinstance(texts, list | tuple)
+            or not texts
+            or any(not isinstance(t, str) or not t for t in texts)
+        ):
+            raise Invalid("value_needs_texts", condition=condition)
+        return tuple(dict.fromkeys(texts))
+    found = _as_number(raw)
+    if found is None:
+        raise Invalid("value_needs_number", condition=condition)
+    if condition == value.OLDER_THAN and found <= 0:
+        raise Invalid("value_needs_positive", condition=condition)
+    if condition == value.NOT_REPORTED and not (
+        0 < found <= MAX_AFTER.total_seconds() // 60
+    ):
+        raise Invalid("value_needs_positive", condition=condition)
+    return found
+
+
+def _step(condition: str, raw: Mapping[str, Any]) -> value.Step:
+    level = raw.get(LEVEL)
+    if level not in LEVELS:
+        raise Invalid("step_needs_level")
+    after = raw.get(AFTER, 0)
+    if after is None:
+        after = 0
+    if not _is_int(after) or not timedelta(0) <= timedelta(minutes=after) <= MAX_AFTER:
+        raise Invalid("after_out_of_range")
+    return value.Step(
+        Level(level), _step_value(condition, raw.get("value")), timedelta(minutes=after)
+    )
+
+
+def own_check(
+    name: Any,
+    sensors: Iterable[str],
+    condition: Any,
+    steps: Iterable[Mapping[str, Any]],
+    urgent: bool = False,
+) -> OwnCheck:
+    """An own check from what was given; raises `Invalid` with a clear key
+    for every wrong combination of condition, value and steps."""
+    if not isinstance(name, str) or not name.strip():
+        raise Invalid("no_name")
+    found = tuple(dict.fromkeys(sensors))
+    if condition not in value.CONDITIONS:
+        raise Invalid("unknown_condition", condition=str(condition))
+    if not found:
+        raise Invalid("no_sensor")
+    if condition == value.NOT_REPORTED:
+        if len(found) > value.MAX_SENSORS:
+            raise Invalid("too_many_sensors", count=str(value.MAX_SENSORS))
+    elif len(found) > 1:
+        raise Invalid("one_sensor_only", condition=condition)
+    given = list(steps)
+    if not given:
+        raise Invalid("no_step")
+    if any(not isinstance(raw, Mapping) for raw in given):
+        raise Invalid("unreadable")
+    if condition in value.ONE_STEP and len(given) > 1:
+        raise Invalid("one_step_only", condition=condition)
+    built = tuple(_step(condition, raw) for raw in given)
+    levels = [step.level for step in built]
+    if len(set(levels)) < len(levels):
+        raise Invalid("same_level_twice")
+    if condition in value.NUMBERS:
+        _in_order(
+            condition,
+            [(step.level, float(step.value)) for step in built],  # type: ignore[arg-type]
+        )
+    return OwnCheck(
+        name.strip(),
+        found,
+        value.Rule(condition, tuple(sorted(built, key=lambda s: s.level)), urgent),
+    )
+
+
+def own_to_json(check: OwnCheck) -> dict[str, Any]:
+    """An own check as stored and listed; `after` in minutes."""
+    rule = check.rule
+    return {
+        "name": check.name,
+        "sensors": list(check.sensors),
+        "condition": rule.condition,
+        "steps": [
+            {
+                "value": list(step.value)
+                if isinstance(step.value, tuple)
+                else step.value,
+                LEVEL: step.level.value,
+                AFTER: int(step.after.total_seconds() // 60),
+            }
+            for step in rule.steps
+        ],
+        URGENT: rule.urgent,
+    }
+
+
+def own_from_json(data: Mapping[str, Any]) -> OwnCheck:
+    """A stored own check; raises `Invalid`."""
+    sensors = data.get("sensors")
+    urgent = data.get(URGENT, False)
+    steps = data.get("steps")
+    if (
+        not isinstance(sensors, list)
+        or any(not isinstance(s, str) for s in sensors)
+        or not isinstance(urgent, bool)
+        or not isinstance(steps, list)
+    ):
+        raise Invalid("unreadable")
+    return own_check(data.get("name"), sensors, data.get("condition"), steps, urgent)
+
+
 @dataclass
 class Settings:
-    """Every setting and mute.
+    """Every setting, mute and own check.
 
     Mutes are keyed by main device registry id and the name of a result as
-    the Health sensor lists it, None for the whole device.
+    the Health sensor lists it, None for the whole device. An own check
+    without a device stands for a device of its own: its mute is keyed by
+    its key and None (#54).
     """
 
     checks: dict[Key, Setting] = field(default_factory=dict)
     mutes: dict[tuple[str, str | None], datetime] = field(default_factory=dict)
+    own: dict[str, OwnCheck] = field(default_factory=dict)
 
     def _keys(self, check: str, device_id: str, sensor_id: str | None) -> list[Key]:
         keys = [] if sensor_id is None else [Key(check, SENSOR, sensor_id)]
@@ -192,7 +403,15 @@ class Settings:
         """A copy with the fields given replaced; raises `Invalid`."""
         merged = setting.over(self.checks.get(key, Setting()))
         validate(key.check, key.scope, merged)
-        return Settings(self.checks | {key: merged}, dict(self.mutes))
+        return Settings(self.checks | {key: merged}, dict(self.mutes), dict(self.own))
+
+    def remove_own(self, key: str) -> bool:
+        """Remove an own check and its mutes; True if there was one."""
+        if self.own.pop(key, None) is None:
+            return False
+        for muted in [m for m in self.mutes if key in m]:
+            del self.mutes[muted]
+        return True
 
     def reset(self, key: Key) -> bool:
         """Remove a setting; True if there was one."""
@@ -239,7 +458,10 @@ class Settings:
     def forget(
         self, device_exists: Callable[[str], bool], sensor_exists: Callable[[str], bool]
     ) -> bool:
-        """Drop what belongs to deleted devices and sensors; True if any."""
+        """Drop what belongs to deleted devices and sensors; True if any.
+
+        Own checks stay: they were made by hand (#54).
+        """
         exists = {DEVICE: device_exists, SENSOR: sensor_exists}
         gone = [
             key
@@ -248,12 +470,26 @@ class Settings:
         ]
         for key in gone:
             del self.checks[key]
-        muted = [key for key in self.mutes if not device_exists(key[0])]
+        muted = [
+            key
+            for key in self.mutes
+            if not (key[0] in self.own if is_own(key[0]) else device_exists(key[0]))
+        ]
         for key in muted:
             del self.mutes[key]
         return bool(gone or muted)
 
     def to_json(self) -> dict[str, Any]:
+        data = self._settings_to_json()
+        # Only with own checks: a file without them stays as it was.
+        if self.own:
+            data["own"] = [
+                {"check": key} | own_to_json(check)
+                for key, check in sorted(self.own.items())
+            ]
+        return data
+
+    def _settings_to_json(self) -> dict[str, Any]:
         return {
             "checks": [
                 {"check": key.check, "scope": key.scope, "id": key.id}
@@ -354,6 +590,14 @@ def from_json(data: Any) -> Settings:
             _LOGGER.warning("Dropping an unreadable mute")
             continue
         settings.mutes[(device_id, name)] = until
+    for item in _items(data.get("own")):
+        key = item.get("check")
+        try:
+            if not isinstance(key, str) or not is_own(key):
+                raise Invalid("unreadable")
+            settings.own[key] = own_from_json(item)
+        except Invalid as err:
+            _LOGGER.warning("Dropping an unreadable own check: %s", err)
     return settings
 
 
@@ -422,6 +666,40 @@ def battery_rule(setting: Setting) -> battery.Rule | None:
         return battery.Rule(steps)
     level = Level(setting.level)
     return battery.Rule(tuple((limit, level) for limit, _ in steps), low=level)
+
+
+def value_rule(default: value.Rule, setting: Setting) -> value.Rule | None:
+    """The rule of a built-in value check after its setting; None when off.
+
+    `limits` replace the steps, each waiting as long as the built-in step of
+    its level, or else the first one; a `level` alone gives the check that
+    level, from the step that holds first (#54).
+    """
+    if setting.level == OFF:
+        return None
+    rule = default
+    if setting.limits is not None:
+        after_of = {step.level: step.after for step in default.steps}
+        first = default.steps[0].after
+        rule = replace(
+            rule,
+            steps=tuple(
+                sorted(
+                    (
+                        value.Step(level, limit, after_of.get(level, first))
+                        for limit, level in setting.limits
+                    ),
+                    key=lambda step: step.level,
+                )
+            ),
+        )
+    if setting.level is not None:
+        rule = replace(
+            rule, steps=(replace(rule.first_to_hold(), level=Level(setting.level)),)
+        )
+    if setting.urgent is not None:
+        rule = replace(rule, urgent=setting.urgent)
+    return rule
 
 
 def dropouts_rule(setting: Setting) -> dropouts.Rule | None:

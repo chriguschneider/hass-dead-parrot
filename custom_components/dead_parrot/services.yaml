@@ -69,7 +69,6 @@ reset_check:
 mute:
   fields:
     device_id:
-      required: true
       selector:
         device:
     check:
@@ -84,7 +83,6 @@ mute:
 unmute:
   fields:
     device_id:
-      required: true
       selector:
         device:
     check:
@@ -98,3 +96,64 @@ test_message:
       default: false
       selector:
         boolean:
+set_own_check:
+  fields:
+    name:
+      required: true
+      example: "Freezer too warm"
+      selector:
+        text:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          multiple: true
+    condition:
+      required: true
+      selector:
+        select:
+          options:
+            - "on"
+            - "off"
+            - above
+            - below
+            - equal
+            - not_equal
+            - older_than
+            - not_reported
+    value:
+      example: -15
+      selector:
+        text:
+    level:
+      selector:
+        select:
+          options:
+            - critical
+            - daily
+            - info
+    after:
+      example: 10
+      selector:
+        number:
+          min: 0
+          max: 20160
+          unit_of_measurement: min
+    steps:
+      example: '[{"value": 80, "level": "daily", "after": 5}, {"value": 90, "level": "critical", "after": 5}]'
+      selector:
+        object:
+    urgent:
+      selector:
+        boolean:
+    check:
+      example: "own:3f2a9c1b"
+      selector:
+        text:
+remove_own_check:
+  fields:
+    check:
+      required: true
+      example: "own:3f2a9c1b"
+      selector:
+        text:

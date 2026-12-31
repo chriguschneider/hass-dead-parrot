@@ -103,6 +103,7 @@ async def async_get_config_entry_diagnostics(
             "affected": sum(is_affected(r.values()) for r in health),
             "muted": sum(is_muted(r.values()) for r in health),
             "settings": _settings(coordinator),
+            "own_checks": _own(coordinator),
             "integrations_not_loaded": len(coordinator.devices.integrations),
             "new": sum(d in coordinator.devices.new for d in coordinator.health),
             "unset": count_unset(coordinator.health.values()),
@@ -146,6 +147,13 @@ def _settings(coordinator: IntegrationCoordinator) -> dict[str, Any]:
             "check": sum(name is not None for _, name in found.mutes),
         },
     }
+
+
+def _own(coordinator: IntegrationCoordinator) -> dict[str, int]:
+    """Own checks by condition only: a name or a sensor of one names a
+    device (#54)."""
+    own = coordinator.devices.settings.own.values()
+    return dict(sorted(Counter(c.rule.condition for c in own).items()))
 
 
 def _messages(entry: IntegrationConfigEntry) -> dict[str, Any]:

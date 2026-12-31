@@ -109,7 +109,7 @@
       "message": "The device {device_id} is not part of an open incident."
     },
     "unknown_check": {
-      "message": "There is no check {check}. Checks are offline, dropouts, battery, signal, and fault: followed by the key of a fault sensor that exists, such as fault:smoke."
+      "message": "There is no check {check}. Checks are offline, dropouts, battery, signal, fault: followed by the key of a fault sensor that exists, such as fault:smoke, and value: followed by the key of a value check, such as value:disk."
     },
     "check_not_on_device": {
       "message": "The device {device_id} has no check {check}."
@@ -139,10 +139,10 @@
       "message": "Give at least one of level, after, limits, count or urgent."
     },
     "sensor_only_for_fault": {
-      "message": "A sensor can be given only for a fault check, not for {check}."
+      "message": "A sensor can be given only for a fault or value check, not for {check}."
     },
     "unknown_sensor": {
-      "message": "{entity_id} is not a fault sensor watched by Dead Parrot."
+      "message": "{entity_id} is not a fault or value sensor watched by Dead Parrot."
     },
     "sensor_of_other_check": {
       "message": "{entity_id} belongs to {other}, not to {check}."
@@ -155,6 +155,66 @@
     },
     "no_target": {
       "message": "No message target is chosen in the options of Dead Parrot."
+    },
+    "check_needs_device": {
+      "message": "{check} belongs to a device, or is no own check: give the device too."
+    },
+    "limits_not_for_check": {
+      "message": "{check} compares texts: it takes no limits, only level."
+    },
+    "unknown_own_check": {
+      "message": "There is no own check {check}."
+    },
+    "unknown_entity": {
+      "message": "There is no entity {entity_id}."
+    },
+    "no_name": {
+      "message": "Give the check a name."
+    },
+    "unknown_condition": {
+      "message": "There is no condition {condition}. Conditions are on, off, above, below, equal, not_equal, older_than and not_reported."
+    },
+    "no_sensor": {
+      "message": "Give at least one sensor."
+    },
+    "too_many_sensors": {
+      "message": "not_reported takes at most {count} sensors."
+    },
+    "one_sensor_only": {
+      "message": "{condition} takes one sensor; only not_reported takes several."
+    },
+    "no_step": {
+      "message": "Give value, level and after, or steps."
+    },
+    "steps_and_single": {
+      "message": "Give either steps or value, level and after, not both."
+    },
+    "one_step_only": {
+      "message": "{condition} has one step only."
+    },
+    "step_needs_level": {
+      "message": "Every step needs a level: critical, daily or info."
+    },
+    "value_not_for_condition": {
+      "message": "{condition} takes no value."
+    },
+    "value_needs_texts": {
+      "message": "{condition} needs one or more texts as value."
+    },
+    "value_needs_number": {
+      "message": "{condition} needs a number as value."
+    },
+    "value_needs_positive": {
+      "message": "{condition} needs a number above 0 as value: hours for older_than, minutes up to 20160 for not_reported."
+    },
+    "same_level_twice": {
+      "message": "Every step needs a level of its own."
+    },
+    "steps_out_of_order": {
+      "message": "With {condition}, a higher level needs a worse value: higher, or lower for below."
+    },
+    "unreadable": {
+      "message": "The steps are not readable: each one is an object with value, level and after."
     }
   },
   "issues": {
@@ -198,7 +258,7 @@
       "fields": {
         "check": {
           "name": "Check",
-          "description": "offline, dropouts, battery, signal, or a fault check such as fault:smoke, as listed on the Health sensor."
+          "description": "offline, dropouts, battery, signal, a fault check such as fault:smoke or a value check such as value:disk, as listed on the Health sensor."
         },
         "device_id": {
           "name": "Device",
@@ -206,7 +266,7 @@
         },
         "entity_id": {
           "name": "Sensor",
-          "description": "One fault sensor, for a fault check only."
+          "description": "One fault or value sensor, for a fault or value check only."
         },
         "level": {
           "name": "Level",
@@ -218,7 +278,7 @@
         },
         "limits": {
           "name": "Battery limits",
-          "description": "Percent per level, for example daily: 20 and info: 40. Replaces the table; a level that is missing is not used."
+          "description": "Battery: percent per level, for example daily: 20 and info: 40. A value check: its limit per level in the unit of its sensor, for example daily: 80 and critical: 90 for value:disk. Replaces the table; a level that is missing is not used."
         },
         "count": {
           "name": "Dropouts",
@@ -244,7 +304,7 @@
         },
         "entity_id": {
           "name": "Sensor",
-          "description": "One fault sensor."
+          "description": "One fault or value sensor."
         }
       }
     },
@@ -254,11 +314,11 @@
       "fields": {
         "device_id": {
           "name": "Device",
-          "description": "The device."
+          "description": "The device. Leave empty for an own check without a device."
         },
         "check": {
           "name": "Check",
-          "description": "One check as listed on the Health sensor. Leave empty for the whole device."
+          "description": "One check as listed on the Health sensor, or an own check without a device. Leave empty for the whole device."
         },
         "until": {
           "name": "Until",
@@ -272,7 +332,7 @@
       "fields": {
         "device_id": {
           "name": "Device",
-          "description": "The device."
+          "description": "The device. Leave empty for an own check without a device."
         },
         "check": {
           "name": "Check",
@@ -282,7 +342,7 @@
     },
     "get_settings": {
       "name": "Get settings",
-      "description": "Returns every setting and mute with registry ids, names and entity ids, and the built-in defaults. For administrators."
+      "description": "Returns every setting, mute and own check with registry ids, names and entity ids, and the built-in defaults. For administrators."
     },
     "test_message": {
       "name": "Test message",
@@ -291,6 +351,58 @@
         "urgent": {
           "name": "Urgent",
           "description": "Send it as an urgent message that breaks through a silent phone (companion app)."
+        }
+      }
+    },
+    "set_own_check": {
+      "name": "Set own check",
+      "description": "Makes a check of your own on any sensor, or changes one. It shows in the Health of the sensor's device; without a device it counts in the house like a device of its own. Answers with the key of the check. For administrators.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What the messages call it, such as Freezer too warm."
+        },
+        "entity_id": {
+          "name": "Sensor",
+          "description": "One sensor; not_reported takes one to ten."
+        },
+        "condition": {
+          "name": "Condition",
+          "description": "on, off, above, below, equal, not_equal, older_than (a point in time, hours) or not_reported (minutes)."
+        },
+        "value": {
+          "name": "Value",
+          "description": "The number for above and below, the texts for equal and not_equal, hours for older_than, minutes for not_reported; none for on and off."
+        },
+        "level": {
+          "name": "Level",
+          "description": "critical, daily or info."
+        },
+        "after": {
+          "name": "Waiting time",
+          "description": "Minutes the condition has to hold before it is a problem (0 to 20160)."
+        },
+        "steps": {
+          "name": "Steps",
+          "description": "Instead of value, level and after: several steps, each with value, level and after. The highest step that holds counts."
+        },
+        "urgent": {
+          "name": "Urgent",
+          "description": "A critical problem breaks through a silent phone (companion app), when the option of the messages allows it."
+        },
+        "check": {
+          "name": "Check",
+          "description": "The key of an own check to change, such as own:3f2a9c1b. Leave empty for a new one."
+        }
+      }
+    },
+    "remove_own_check": {
+      "name": "Remove own check",
+      "description": "Removes an own check and its mutes. For administrators.",
+      "fields": {
+        "check": {
+          "name": "Check",
+          "description": "The key of the own check, such as own:3f2a9c1b."
         }
       }
     }

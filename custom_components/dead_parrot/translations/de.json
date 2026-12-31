@@ -109,7 +109,7 @@
       "message": "Das Gerät {device_id} gehört zu keinem offenen Vorfall."
     },
     "unknown_check": {
-      "message": "Es gibt keine Prüfung {check}. Prüfungen sind offline, dropouts, battery, signal sowie fault: mit dem Schlüssel eines vorhandenen Störungssensors, etwa fault:smoke."
+      "message": "Es gibt keine Prüfung {check}. Prüfungen sind offline, dropouts, battery, signal, fault: mit dem Schlüssel eines vorhandenen Störungssensors, etwa fault:smoke, und value: mit dem Schlüssel einer Wertprüfung, etwa value:disk."
     },
     "check_not_on_device": {
       "message": "Das Gerät {device_id} hat keine Prüfung {check}."
@@ -139,10 +139,10 @@
       "message": "Mindestens eines von level, after, limits, count oder urgent angeben."
     },
     "sensor_only_for_fault": {
-      "message": "Ein Sensor lässt sich nur für eine Störungsprüfung angeben, nicht für {check}."
+      "message": "Ein Sensor lässt sich nur für eine Störungs- oder Wertprüfung angeben, nicht für {check}."
     },
     "unknown_sensor": {
-      "message": "{entity_id} ist kein Störungssensor, den Dead Parrot beobachtet."
+      "message": "{entity_id} ist kein Störungs- oder Wertsensor, den Dead Parrot beobachtet."
     },
     "sensor_of_other_check": {
       "message": "{entity_id} gehört zu {other}, nicht zu {check}."
@@ -155,6 +155,66 @@
     },
     "no_target": {
       "message": "In den Optionen von Dead Parrot ist kein Ziel für Meldungen gewählt."
+    },
+    "check_needs_device": {
+      "message": "{check} gehört zu einem Gerät oder ist keine eigene Prüfung: das Gerät auch angeben."
+    },
+    "limits_not_for_check": {
+      "message": "{check} vergleicht Texte: es nimmt keine limits, nur level."
+    },
+    "unknown_own_check": {
+      "message": "Es gibt keine eigene Prüfung {check}."
+    },
+    "unknown_entity": {
+      "message": "Es gibt keine Entität {entity_id}."
+    },
+    "no_name": {
+      "message": "Der Prüfung einen Namen geben."
+    },
+    "unknown_condition": {
+      "message": "Es gibt keine Bedingung {condition}. Bedingungen sind on, off, above, below, equal, not_equal, older_than und not_reported."
+    },
+    "no_sensor": {
+      "message": "Mindestens einen Sensor angeben."
+    },
+    "too_many_sensors": {
+      "message": "not_reported nimmt höchstens {count} Sensoren."
+    },
+    "one_sensor_only": {
+      "message": "{condition} nimmt einen Sensor; nur not_reported nimmt mehrere."
+    },
+    "no_step": {
+      "message": "value, level und after oder steps angeben."
+    },
+    "steps_and_single": {
+      "message": "Entweder steps oder value, level und after angeben, nicht beides."
+    },
+    "one_step_only": {
+      "message": "{condition} hat nur eine Stufe."
+    },
+    "step_needs_level": {
+      "message": "Jede Stufe braucht ein level: critical, daily oder info."
+    },
+    "value_not_for_condition": {
+      "message": "{condition} nimmt keinen Wert."
+    },
+    "value_needs_texts": {
+      "message": "{condition} braucht einen oder mehrere Texte als Wert."
+    },
+    "value_needs_number": {
+      "message": "{condition} braucht eine Zahl als Wert."
+    },
+    "value_needs_positive": {
+      "message": "{condition} braucht eine Zahl über 0 als Wert: Stunden für older_than, Minuten bis 20160 für not_reported."
+    },
+    "same_level_twice": {
+      "message": "Jede Stufe braucht ein eigenes level."
+    },
+    "steps_out_of_order": {
+      "message": "Bei {condition} braucht ein höheres level einen schlechteren Wert: höher, bei below tiefer."
+    },
+    "unreadable": {
+      "message": "Die Stufen sind nicht lesbar: jede ist ein Objekt mit value, level und after."
     }
   },
   "issues": {
@@ -198,7 +258,7 @@
       "fields": {
         "check": {
           "name": "Prüfung",
-          "description": "offline, dropouts, battery, signal oder eine Störungsprüfung wie fault:smoke, wie im Health-Sensor aufgeführt."
+          "description": "offline, dropouts, battery, signal, eine Störungsprüfung wie fault:smoke oder eine Wertprüfung wie value:disk, wie im Health-Sensor aufgeführt."
         },
         "device_id": {
           "name": "Gerät",
@@ -206,7 +266,7 @@
         },
         "entity_id": {
           "name": "Sensor",
-          "description": "Ein Störungssensor, nur für eine Störungsprüfung."
+          "description": "Ein Störungs- oder Wertsensor, nur für eine Störungs- oder Wertprüfung."
         },
         "level": {
           "name": "Stufe",
@@ -218,7 +278,7 @@
         },
         "limits": {
           "name": "Batteriegrenzen",
-          "description": "Prozent pro Stufe, zum Beispiel daily: 20 und info: 40. Ersetzt die Tabelle; eine fehlende Stufe wird nicht verwendet."
+          "description": "Batterie: Prozent pro Stufe, zum Beispiel daily: 20 und info: 40. Eine Wertprüfung: ihre Grenze pro Stufe in der Einheit ihres Sensors, zum Beispiel daily: 80 und critical: 90 für value:disk. Ersetzt die Tabelle; eine fehlende Stufe wird nicht verwendet."
         },
         "count": {
           "name": "Aussetzer",
@@ -244,7 +304,7 @@
         },
         "entity_id": {
           "name": "Sensor",
-          "description": "Ein Störungssensor."
+          "description": "Ein Störungs- oder Wertsensor."
         }
       }
     },
@@ -254,11 +314,11 @@
       "fields": {
         "device_id": {
           "name": "Gerät",
-          "description": "Das Gerät."
+          "description": "Das Gerät. Leer lassen für eine eigene Prüfung ohne Gerät."
         },
         "check": {
           "name": "Prüfung",
-          "description": "Eine Prüfung, wie im Health-Sensor aufgeführt. Leer lassen für das ganze Gerät."
+          "description": "Eine Prüfung, wie im Health-Sensor aufgeführt, oder eine eigene Prüfung ohne Gerät. Leer lassen für das ganze Gerät."
         },
         "until": {
           "name": "Bis",
@@ -272,7 +332,7 @@
       "fields": {
         "device_id": {
           "name": "Gerät",
-          "description": "Das Gerät."
+          "description": "Das Gerät. Leer lassen für eine eigene Prüfung ohne Gerät."
         },
         "check": {
           "name": "Prüfung",
@@ -282,7 +342,7 @@
     },
     "get_settings": {
       "name": "Einstellungen abrufen",
-      "description": "Liefert jede Einstellung und Stummschaltung mit Registry-IDs, Namen und Entity-IDs sowie die eingebauten Vorgaben. Nur für Administratoren."
+      "description": "Liefert jede Einstellung, Stummschaltung und eigene Prüfung mit Registry-IDs, Namen und Entity-IDs sowie die eingebauten Vorgaben. Nur für Administratoren."
     },
     "test_message": {
       "name": "Testmeldung",
@@ -291,6 +351,58 @@
         "urgent": {
           "name": "Dringend",
           "description": "Als dringende Meldung senden, die ein stummes Telefon durchbricht (Companion-App)."
+        }
+      }
+    },
+    "set_own_check": {
+      "name": "Eigene Prüfung einstellen",
+      "description": "Legt eine eigene Prüfung auf einem beliebigen Sensor an oder ändert eine. Sie erscheint im Health des Geräts des Sensors; ohne Gerät zählt sie im Haus wie ein eigenes Gerät. Antwortet mit dem Schlüssel der Prüfung. Nur für Administratoren.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "So heisst sie in den Meldungen, etwa Tiefkühler zu warm."
+        },
+        "entity_id": {
+          "name": "Sensor",
+          "description": "Ein Sensor; not_reported nimmt einen bis zehn."
+        },
+        "condition": {
+          "name": "Bedingung",
+          "description": "on, off, above, below, equal, not_equal, older_than (ein Zeitpunkt, Stunden) oder not_reported (Minuten)."
+        },
+        "value": {
+          "name": "Wert",
+          "description": "Die Zahl für above und below, die Texte für equal und not_equal, Stunden für older_than, Minuten für not_reported; keiner für on und off."
+        },
+        "level": {
+          "name": "Stufe",
+          "description": "critical, daily oder info."
+        },
+        "after": {
+          "name": "Wartezeit",
+          "description": "Minuten, die die Bedingung gelten muss, bis sie ein Problem ist (0 bis 20160)."
+        },
+        "steps": {
+          "name": "Stufen",
+          "description": "Statt value, level und after: mehrere Stufen, jede mit value, level und after. Die höchste Stufe, die gilt, zählt."
+        },
+        "urgent": {
+          "name": "Dringend",
+          "description": "Ein kritisches Problem durchbricht ein stummes Telefon (Companion-App), wenn die Option der Meldungen es erlaubt."
+        },
+        "check": {
+          "name": "Prüfung",
+          "description": "Der Schlüssel einer eigenen Prüfung, die geändert wird, etwa own:3f2a9c1b. Leer lassen für eine neue."
+        }
+      }
+    },
+    "remove_own_check": {
+      "name": "Eigene Prüfung entfernen",
+      "description": "Entfernt eine eigene Prüfung und ihre Stummschaltungen. Nur für Administratoren.",
+      "fields": {
+        "check": {
+          "name": "Prüfung",
+          "description": "Der Schlüssel der eigenen Prüfung, etwa own:3f2a9c1b."
         }
       }
     }

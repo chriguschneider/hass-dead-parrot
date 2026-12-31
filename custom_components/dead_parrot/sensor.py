@@ -12,6 +12,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -252,9 +253,15 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
     """The highest level of all devices, with the devices per state, those
     only affected by a cause, those with a muted problem, the integrations
     that are not loaded, the number of new devices and of fault sensors
-    without a default."""
+    without a default.
+
+    An own check on a sensor without a device has no Health sensor: it
+    counts like a device of its own and is listed in `own` (#54).
+    """
 
     _signal = SIGNAL_HEALTH
+    # The checks change with every value and are only useful as they are now.
+    _unrecorded_attributes = frozenset({"own"})
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         _HealthBase.__init__(self, entry.runtime_data.coordinator)
@@ -290,4 +297,35 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
             ],
             "new": sum(d in new for d in self.coordinator.health),
             "unset": count_unset(self.coordinator.health.values()),
+            "own": self._own(),
         }
+
+    def _own(self) -> list[dict[str, Any]]:
+        """The own checks without a device: name, entity id, area of the
+        entity, and the check as the Health sensor lists it."""
+        coordinator = self.coordinator
+        own = coordinator.devices.settings.own
+        ent_reg = er.async_get(self.hass)
+        area_reg = ar.async_get(self.hass)
+        listed = []
+        for key, results in coordinator.health.items():
+            if key not in own or key not in results:
+                continue
+            entity_id = next(iter(coordinator.devices.own_entities(key)), None)
+            entity = None if entity_id is None else ent_reg.async_get(entity_id)
+            area = (
+                None
+                if entity is None or entity.area_id is None
+                else area_reg.async_get_area(entity.area_id)
+            )
+            listed.append(
+                {
+                    "check": key,
+                    "name": own[key].name,
+                    "entity_id": entity_id,
+                    "area": None if area is None else area.name,
+                }
+                | _check_attributes(results[key])
+            )
+        listed.sort(key=lambda item: (item["name"], item["check"]))
+        return listed

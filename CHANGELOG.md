@@ -80,6 +80,21 @@ release notes.
   German or English, as Home Assistant is set. Try it with the new action
   `dead_parrot.test_message`. A target that no longer exists shows up under
   Repairs. Requires restart.
+- **Checks of the system itself.** A disk (each mount point) above 85 %,
+  memory above 90 %, a hot processor or Zigbee chip, memory, I/O or CPU
+  pressure of System Monitor, an automatic backup older than 36 hours, and
+  worn brushes, filters or low detergent of a Dreame vacuum are reported,
+  `critical` from a second limit. System Monitor and Backup appear as devices
+  of their own. Change the limits with `dead_parrot.set_check` and `limits`.
+  Requires restart.
+- **Your own checks on any sensor.** The new action
+  `dead_parrot.set_own_check` watches any sensor: on or off, above or below a
+  number, equal or not equal to a text, a point in time older than some hours,
+  or several sensors that have not reported for some minutes, with up to three
+  steps and a waiting time each. The check shows in the Health of the
+  sensor's device; one on a sensor without a device counts in the house and is
+  listed in `own` on `sensor.dead_parrot_health`. Messages name it by its
+  name. `dead_parrot.remove_own_check` removes it. Requires restart.
 
 - **Health on every device.** Each watched device gets a sensor *Health* on
   its own device page: `ok`, `info`, `daily`, `critical`, or unknown while
