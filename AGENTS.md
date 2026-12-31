@@ -173,6 +173,7 @@ custom_components/dead_parrot/
 ├── checks/              # one file per check: signal, offline, dropouts, battery, fault, value (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── replacement.py       # was the battery changed: the rule of ADR-0011 (pure)
+├── questions.py         # ask about a battery change, answers, when to stop (pure)
 ├── library.py           # the device library: check, read, match (ADR-0012, pure)
 ├── library/
 │   └── devices.json     # one entry per model, each with its source (docs/library.md)
@@ -231,7 +232,7 @@ fill it in.
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
 - **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
-  `replacement.py`, `library.py`, `settings.py`, `messages.py`, `texts.py`
+  `replacement.py`, `questions.py`, `library.py`, `settings.py`, `messages.py`, `texts.py`
   and `checks/` import nothing from
   Home Assistant,** so
   they are tested without a running instance.

@@ -3,6 +3,10 @@
 Pure Python on purpose: nothing here imports Home Assistant. Kept by main
 device registry id, like the settings, and moved with them (#59). Every change
 is kept, newest last; nothing is thrown away when a new one is added.
+
+The open questions about a detected change, the count of Yes answers and when
+each device was last asked are kept here too (#94, ADR-0011); `questions.py`
+decides what to do with them.
 """
 
 from __future__ import annotations
@@ -66,7 +70,8 @@ class Invalid(ValueError):
 class Battery:
     """What was entered for the battery of one device.
 
-    `replaced` are the changes, oldest first. `deleted` is when its device
+    `replaced` are the changes, oldest first; `detected` those of them that
+    were entered without a question (ADR-0011). `deleted` is when its device
     left the registry; the data are dropped 30 days later unless it comes
     back.
     """
@@ -76,6 +81,7 @@ class Battery:
     note: str | None = None
     replaced: tuple[datetime, ...] = ()
     deleted: datetime | None = None
+    detected: tuple[datetime, ...] = ()
 
     @property
     def last(self) -> datetime | None:
@@ -121,6 +127,23 @@ def text(quantity: int | None, kind: str | None) -> str:
     return kind if quantity in (None, 1) else f"{quantity}× {kind}"
 
 
+@dataclass(frozen=True, slots=True)
+class Question:
+    """Was the battery of `device` changed at `moment`? (ADR-0011)
+
+    `sure` is what the rule said; `start` when it was asked. `counts` is False
+    for a device of a model of which three or more rose within 24 hours: its
+    answer does not count towards learning.
+    """
+
+    id: str
+    device: str
+    moment: datetime
+    sure: bool
+    start: datetime
+    counts: bool = True
+
+
 def with_change(battery: Battery, moment: datetime) -> Battery:
     """One more change, kept in order."""
     return replace(battery, replaced=tuple(sorted((*battery.replaced, moment))))
@@ -138,6 +161,11 @@ class Batteries:
     """The battery data of every device, by main device registry id."""
 
     devices: dict[str, Battery] = field(default_factory=dict)
+    questions: dict[str, Question] = field(default_factory=dict)
+    # Yes answers to `sure` questions in a row, over the whole house.
+    streak: int = 0
+    # When each device was last asked or had a change entered without asking.
+    quiet: dict[str, datetime] = field(default_factory=dict)
 
     def get(self, device_id: str) -> Battery:
         return self.devices.get(device_id, Battery())
@@ -152,11 +180,20 @@ class Batteries:
         """The data of a main entry are those of another now (#59).
 
         What the new entry has stays; what it lacks comes from the old one,
-        and the changes of both are kept. True if any moved.
+        and the changes of both are kept, as are its questions. True if any
+        moved.
         """
+        changed = False
+        for key, question in list(self.questions.items()):
+            if question.device == old:
+                self.questions[key] = replace(question, device=new)
+                changed = True
+        if (asked := self.quiet.pop(old, None)) is not None:
+            self.quiet[new] = max(asked, self.quiet.get(new, asked))
+            changed = True
         moved = self.devices.pop(old, None)
         if moved is None:
-            return False
+            return changed
         kept = self.devices.get(new)
         if kept is None:
             self.devices[new] = replace(moved, deleted=None)
@@ -166,6 +203,7 @@ class Batteries:
             quantity=moved.quantity if kept.type is None else kept.quantity,
             note=moved.note if kept.note is None else kept.note,
             replaced=tuple(sorted(set(kept.replaced) | set(moved.replaced))),
+            detected=tuple(sorted(set(kept.detected) | set(moved.detected))),
         )
         return True
 
@@ -199,8 +237,38 @@ class Batteries:
             record["replaced"] = [m.isoformat() for m in battery.replaced]
             if battery.deleted is not None:
                 record["deleted"] = battery.deleted.isoformat()
+            # A detected change corrected by hand is no longer detected.
+            if detected := [m for m in battery.detected if m in battery.replaced]:
+                record["detected"] = [m.isoformat() for m in detected]
             devices[device_id] = record
-        return {"devices": devices}
+        data: dict[str, Any] = {"devices": devices}
+        # Only what there is, so a house without questions keeps the file of
+        # 0.1.0-beta.2.
+        if self.questions:
+            data["questions"] = {
+                key: _question_record(question)
+                for key, question in sorted(self.questions.items())
+            }
+        if self.streak:
+            data["streak"] = self.streak
+        if self.quiet:
+            data["quiet"] = {
+                device_id: asked.isoformat()
+                for device_id, asked in sorted(self.quiet.items())
+            }
+        return data
+
+
+def _question_record(question: Question) -> dict[str, Any]:
+    record: dict[str, Any] = {
+        "device": question.device,
+        "moment": question.moment.isoformat(),
+        "sure": question.sure,
+        "start": question.start.isoformat(),
+    }
+    if not question.counts:
+        record["counts"] = False
+    return record
 
 
 def from_json(data: Any) -> Batteries:
@@ -215,7 +283,45 @@ def from_json(data: Any) -> Batteries:
             continue
         if not battery.is_empty():
             found.devices[str(device_id)] = battery
+    if not isinstance(data, Mapping):
+        return found
+    questions = data.get("questions")
+    for key, record in questions.items() if isinstance(questions, Mapping) else ():
+        try:
+            found.questions[str(key)] = _question(str(key), record)
+        except (TypeError, ValueError):
+            _LOGGER.warning("Dropping an unreadable battery question")
+    streak = data.get("streak", 0)
+    if isinstance(streak, int) and not isinstance(streak, bool) and streak >= 0:
+        found.streak = streak
+    else:
+        _LOGGER.warning("Dropping an unreadable count of answers")
+    quiet = data.get("quiet")
+    for device_id, asked in quiet.items() if isinstance(quiet, Mapping) else ():
+        try:
+            found.quiet[str(device_id)] = _moment(asked)
+        except (TypeError, ValueError):
+            _LOGGER.warning("Dropping an unreadable moment of a question")
     return found
+
+
+def _question(key: str, record: Any) -> Question:
+    if not isinstance(record, Mapping):
+        raise TypeError("not an object")
+    device, sure = record.get("device"), record.get("sure")
+    counts = record.get("counts", True)
+    if not isinstance(device, str) or not isinstance(sure, bool):
+        raise TypeError("device or sure")
+    if not isinstance(counts, bool):
+        raise TypeError("counts")
+    return Question(
+        id=key,
+        device=device,
+        moment=_moment(record.get("moment")),
+        sure=sure,
+        start=_moment(record.get("start")),
+        counts=counts,
+    )
 
 
 def _from_record(record: Any) -> Battery:
@@ -236,13 +342,20 @@ def _from_record(record: Any) -> Battery:
     moments = record.get("replaced", [])
     if not isinstance(moments, list):
         raise TypeError("replaced")
+    detected = record.get("detected", [])
+    if not isinstance(detected, list):
+        raise TypeError("detected")
+    replaced = tuple(sorted(_moment(m) for m in moments))
     deleted = record.get("deleted")
     return Battery(
         type=kind,
         quantity=quantity,
         note=note,
-        replaced=tuple(sorted(_moment(m) for m in moments)),
+        replaced=replaced,
         deleted=None if deleted is None else _moment(deleted),
+        detected=tuple(
+            sorted(m for m in map(_moment, detected) if m in replaced)
+        ),
     )
 
 
