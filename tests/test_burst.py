@@ -1,0 +1,193 @@
+"""A bridge that fails takes its devices with it in one burst (#61).
+
+The house is looked at again once per burst, not once per device; the result
+is the same as looking once per change. Time is frozen.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
+
+from custom_components.dead_parrot.const import DOMAIN
+from custom_components.dead_parrot.coordinator import IntegrationCoordinator
+
+from .helpers import add_device
+from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
+    HOUSE,
+    T0,
+    _at,
+    _health,
+    _offline,
+    _set_all,
+    _setup,
+    _unmark_sources,
+)
+from .test_notify import PHONE, _options, _sensor_of, _smoke
+
+DEVICES = 200
+
+
+def _count_health(monkeypatch: pytest.MonkeyPatch) -> list[None]:
+    """One entry per look at the whole house."""
+    calls: list[None] = []
+    original = IntegrationCoordinator._health
+
+    def _health_counted(self: IntegrationCoordinator) -> Any:
+        calls.append(None)
+        return original(self)
+
+    monkeypatch.setattr(IntegrationCoordinator, "_health", _health_counted)
+    return calls
+
+
+def _per_change(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The way before #61: the house is looked at again on every change."""
+    original: Callable[..., None] = IntegrationCoordinator._async_devices_changed
+
+    def _at_once(self: IntegrationCoordinator, device_ids: set[str] | None) -> None:
+        original(self, device_ids)
+        self.async_recompute_now()
+
+    monkeypatch.setattr(IntegrationCoordinator, "_async_devices_changed", _at_once)
+
+
+@pytest.mark.parametrize("per_change", [False, True], ids=["burst", "per_change"])
+async def test_a_failing_bridge_is_one_recomputation(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    monkeypatch: pytest.MonkeyPatch,
+    per_change: bool,
+) -> None:
+    freezer.move_to(T0)
+    if per_change:
+        _per_change(monkeypatch)
+    phone = async_mock_service(hass, "notify", PHONE.removeprefix("notify."))
+    source = MockConfigEntry(domain="zha")
+    source.add_to_hass(hass)
+    source.mock_state(hass, ConfigEntryState.LOADED)
+    dev_reg = dr.async_get(hass)
+    bridge = dev_reg.async_update_device(
+        add_device(hass, "zha", (("sensor", None),), source=source).id,
+        name_by_user="Garden bridge",
+    )
+    behind = [
+        dev_reg.async_update_device(
+            add_device(hass, "zha", (("light", None),), source=source).id,
+            via_device_id=bridge.id,
+        )
+        for _ in range(DEVICES)
+    ]
+    smoke = _smoke(hass)
+    hass.config_entries.async_update_entry(config_entry, options=_options(PHONE))
+    await _setup(hass, config_entry)
+    await _at(hass, freezer, timedelta(minutes=1))
+    calls = _count_health(monkeypatch)
+
+    # One burst: the bridge, everything behind it and a smoke alarm.
+    _set_all(hass, bridge, STATE_UNAVAILABLE)
+    for device in behind:
+        _set_all(hass, device, STATE_UNAVAILABLE)
+    hass.states.async_set(_sensor_of(hass, smoke), "on")
+    await hass.async_block_till_done()
+    if per_change:
+        assert len(calls) > DEVICES
+    else:
+        assert len(calls) == 1
+
+    # The critical message keeps its 30 second bundle.
+    await _at(hass, freezer, timedelta(minutes=1, seconds=31))
+    assert [c.data["title"] for c in phone] == ["Hall Smoke Alarm"]
+    assert phone[0].data["message"].startswith("Smoke detected")
+
+    await _at(hass, freezer, timedelta(hours=12, minutes=21))
+    assert _health(hass, bridge).state == "daily"
+    assert _health(hass, smoke).state == "critical"
+    for device in behind:
+        assert _health(hass, device).state == "info"
+        assert _offline(hass, device)["cause"] == bridge.id
+    house = hass.states.get(HOUSE)
+    assert house.state == "critical"
+    assert {
+        k: house.attributes[k]
+        for k in ("ok", "info", "daily", "critical", "unknown", "affected", "muted")
+    } == {
+        "ok": 0,
+        # Explained by the bridge: counted as affected only.
+        "info": 0,
+        "daily": 1,
+        "critical": 1,
+        "unknown": 0,
+        "affected": DEVICES,
+        "muted": 0,
+    }
+
+    # The daily summary at 08:00 names the bridge and none behind it.
+    await _at(hass, freezer, timedelta(hours=28, minutes=1))
+    assert dt_util.now().strftime("%H:%M") == "08:01"
+    assert [(c.data["title"], c.data["message"]) for c in phone] == [
+        ("Hall Smoke Alarm", "Smoke detected, for 1 minute."),
+        (
+            "2 new problems",
+            "Hall Smoke Alarm: smoke detected, for 28 hours\n"
+            f"Garden bridge: offline for 28 hours, {DEVICES} devices affected",
+        ),
+    ]
+
+
+async def test_an_action_applies_what_is_pending_at_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    smoke = _smoke(hass)
+    other = _smoke(hass, "Attic Smoke Alarm")
+    coordinator = await _setup(hass, config_entry)
+
+    hass.states.async_set(_sensor_of(hass, smoke), "on")
+    hass.states.async_set(_sensor_of(hass, other), "on")
+    # Both are still pending; the mute of one returns with both applied.
+    await hass.services.async_call(
+        DOMAIN,
+        "mute",
+        {"device_id": other.id, "until": (T0 + timedelta(hours=1)).isoformat()},
+        blocking=True,
+    )
+    assert coordinator._recompute is None
+    assert _health(hass, smoke).state == "critical"
+    assert _health(hass, other).attributes["muted_until"] is not None
+    house = hass.states.get(HOUSE)
+    assert house.state == "critical"
+    assert house.attributes["critical"] == 1
+    assert house.attributes["muted"] == 1
+
+
+async def test_unload_cancels_what_is_pending(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    freezer.move_to(T0)
+    smoke = _smoke(hass)
+    coordinator = await _setup(hass, config_entry)
+    calls = _count_health(monkeypatch)
+
+    hass.states.async_set(_sensor_of(hass, smoke), "on")
+    assert coordinator._recompute is not None
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert coordinator._recompute is None
+    assert calls == []
