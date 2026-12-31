@@ -14,7 +14,7 @@ fields are listed in [reference.md](reference.md#actions).
 
 ## On the device page
 
-Devices have up to two controls for settings and three for the battery under
+Devices have up to three controls for settings and four for the battery under
 *Configuration* on their device page, for administrators only. They show and change the same
 settings as the actions below: a change by action shows there at once, and
 the other way round.
@@ -25,10 +25,15 @@ the other way round.
   The first option is the default and says what it is, for example
   *Default: daily*; it follows a setting for all devices. Then `critical`,
   `daily`, `info` and `off`. Choosing a level is `dead_parrot.set_check`
-  with `check: offline`, this device and that `level`; choosing the default
-  takes back the level only. A waiting time set with `dead_parrot.set_check`
-  stays either way; the attribute `after` shows the one that applies now, in
-  minutes.
+  with `check: offline`, this device and that `level`, and keeps a waiting
+  time set for this device; choosing the default takes back level and
+  waiting time of this device. The attribute `after` shows the waiting time
+  that applies now, in minutes.
+- **Offline after** (`number.<device>_offline_after`), on the same devices:
+  the waiting time of `offline` that applies to this device, in minutes, 1 to
+  20160 (14 days). Setting it is `dead_parrot.set_check` with
+  `check: offline`, this device and that `after`. Unavailable while the
+  check is off; a time set here comes back when it is switched on again.
 - **Muted** (`switch.<device>_muted`), on every device with a Health sensor:
   on mutes the whole device until you
   switch it off. A mute with a date (`dead_parrot.mute` with `until`) turns
@@ -39,8 +44,8 @@ the other way round.
 A device whose only check is switched off has no Health sensor, as nobody
 checks it, and nothing to mute: it keeps *When offline* alone. Its default
 option, or another level, switches the check on again and brings Health and
-*Muted* back. Waiting times, battery limits and mutes with a date are changed
-with the actions.
+*Muted* back. Waiting times for all devices, battery limits and mutes with a
+date are changed with the actions.
 
 ## Battery type and changes
 
@@ -99,6 +104,11 @@ only changes its waiting time keeps the level set for all devices.
   service: one whose fault sensors all lack a default does not appear at all. `offline` of a device not
   checked by default needs a level, and then waits 12 hours unless `after` is
   set.
+- **Critical is quick.** Where `offline` gets the level `critical` without an
+  `after` in the same setting (or a more exact one), at most 15 minutes
+  apply: a device that would wait 12 hours waits 15 minutes, one that waits 5
+  minutes still waits 5. An `after` set with it, or for the device under
+  `critical` for all devices, always wins.
 - `signal: off` leaves the signal out of the Health; the usual level is still
   learned and its incidents stay.
 - A change applies at once. A changed waiting time counts from the stored
