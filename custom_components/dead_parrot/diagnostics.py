@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from .const import CONF_TARGETS, VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .levels import count_unset, house_counts, house_entry, is_affected, is_muted
+from .sensor import updates_attributes
 from .settings import kind, setting_to_json
 
 TO_REDACT = {
@@ -109,6 +110,8 @@ async def async_get_config_entry_diagnostics(
             "unset": count_unset(coordinator.health.values()),
             "messages": _messages(entry),
             "batteries": _batteries(coordinator),
+            # Integrations and counts only, as `devices_by_integration` (#100).
+            "updates": updates_attributes(coordinator.devices.updates),
         },
         TO_REDACT,
     )

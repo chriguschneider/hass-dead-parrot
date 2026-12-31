@@ -180,6 +180,17 @@ class _HealthBase(CoordinatorEntity[IntegrationCoordinator], SensorEntity):
         self.async_write_ha_state()
 
 
+def updates_attributes(updates: list[tuple[str, int]]) -> dict[str, Any]:
+    """The open updates: their number, and per integration, highest first."""
+    return {
+        "count": sum(count for _, count in updates),
+        "by_integration": [
+            {"integration": integration, "count": count}
+            for integration, count in updates
+        ],
+    }
+
+
 def _without_value(attributes: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in attributes.items() if k != "value"}
 
@@ -247,13 +258,17 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
     that are not loaded, the number of new devices and of fault sensors
     without a default.
 
+    `updates` counts the open updates per integration; information only, it
+    changes neither the state nor anything else here (#100).
+
     An own check on a sensor without a device has no Health sensor: it
     counts like a device of its own and is listed in `own` (#54).
     """
 
     _signal = SIGNAL_HEALTH
-    # The checks change with every value and are only useful as they are now.
-    _unrecorded_attributes = frozenset({"own"})
+    # The checks change with every value and are only useful as they are now;
+    # so does the number of open updates (#100).
+    _unrecorded_attributes = frozenset({"own", "updates"})
 
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         _HealthBase.__init__(self, entry.runtime_data.coordinator)
@@ -296,6 +311,7 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
             "new": sum(d in new for d in self.coordinator.health),
             "unset": count_unset(self.coordinator.health.values()),
             "own": self._own(),
+            "updates": updates_attributes(self.coordinator.devices.updates),
         }
 
     def _own(self) -> list[dict[str, Any]]:

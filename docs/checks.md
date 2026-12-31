@@ -245,6 +245,19 @@ message says that it is not running.
 The 7 days, the 15 minutes and the level are assumptions, not measured
 (ADR-0008, amendment 2026-12-31).
 
+### Open updates
+
+How many updates are waiting is one number for the whole house, not a check:
+the attribute `updates` of `sensor.dead_parrot_health`, with `count` and
+`by_integration` (`integration`, `count`, highest first). It counts every
+enabled `update` entity that is `on`; a version you skipped is `off` and does
+not count, nor does `unavailable` or a device you left out.
+
+It is information only: no message, no event, no line in a summary, no check
+on any device, and it changes neither the Health of a device nor the state of
+the house. A house with hundreds of update entities would otherwise hide what
+matters. The list of the updates is in Home Assistant under *Settings*.
+
 ## The system and other values
 
 Some sensors of Home Assistant itself and of a few integrations get a check
