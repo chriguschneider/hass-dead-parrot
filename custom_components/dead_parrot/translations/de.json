@@ -91,7 +91,7 @@
       "message": "Das Gerät {device_id} gehört zu keinem offenen Vorfall."
     },
     "unknown_check": {
-      "message": "Es gibt keine Prüfung {check}. Prüfungen sind offline, dropouts, battery, signal und fault:<key> eines vorhandenen Störungssensors."
+      "message": "Es gibt keine Prüfung {check}. Prüfungen sind offline, dropouts, battery, signal sowie fault: mit dem Schlüssel eines vorhandenen Störungssensors, etwa fault:smoke."
     },
     "check_not_on_device": {
       "message": "Das Gerät {device_id} hat keine Prüfung {check}."
@@ -171,7 +171,7 @@
       "fields": {
         "check": {
           "name": "Prüfung",
-          "description": "offline, dropouts, battery, signal oder fault:<key>, wie im Health-Sensor aufgeführt."
+          "description": "offline, dropouts, battery, signal oder eine Störungsprüfung wie fault:smoke, wie im Health-Sensor aufgeführt."
         },
         "device_id": {
           "name": "Gerät",

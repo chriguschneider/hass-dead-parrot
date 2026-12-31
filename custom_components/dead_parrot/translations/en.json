@@ -91,7 +91,7 @@
       "message": "The device {device_id} is not part of an open incident."
     },
     "unknown_check": {
-      "message": "There is no check {check}. Checks are offline, dropouts, battery, signal and fault:<key> of a fault sensor that exists."
+      "message": "There is no check {check}. Checks are offline, dropouts, battery, signal, and fault: followed by the key of a fault sensor that exists, such as fault:smoke."
     },
     "check_not_on_device": {
       "message": "The device {device_id} has no check {check}."
@@ -171,7 +171,7 @@
       "fields": {
         "check": {
           "name": "Check",
-          "description": "offline, dropouts, battery, signal, or fault:<key> as listed on the Health sensor."
+          "description": "offline, dropouts, battery, signal, or a fault check such as fault:smoke, as listed on the Health sensor."
         },
         "device_id": {
           "name": "Device",
