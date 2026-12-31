@@ -24,7 +24,7 @@ from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorStateClass,
 )
-from homeassistant.const import SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+from homeassistant.const import PERCENTAGE, SIGNAL_STRENGTH_DECIBELS_MILLIWATT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -46,6 +46,8 @@ from .const import (
 )
 
 BLUETOOTH_DOMAIN = "bluetooth"
+# The unit class of `%` in the recorder, and the unit asked for (#95).
+PERCENT = {"unitless": PERCENTAGE}
 MQTT_DOMAIN = "mqtt"
 
 
@@ -259,6 +261,7 @@ async def _async_query(
     end: datetime,
     entity_ids: set[str],
     period: str,
+    units: dict[str, str] | None = None,
 ) -> dict[str, list]:
     # Blocking database read: always through the recorder's executor
     # (docs/upstream.md, "Long-term statistics"). One call for all sensors;
@@ -270,7 +273,7 @@ async def _async_query(
         end,
         entity_ids,
         period,
-        None,
+        units,
         {"mean"},
     )
 
@@ -311,7 +314,10 @@ async def async_read_hourly(
         return {}
     hours = days * 24
     start = end - timedelta(hours=hours)
-    rows = await _async_query(hass, start, end, entity_ids, "hour")
+    # In percent whatever the sensor shows now: without a unit in its state,
+    # as while it is unavailable, the recorder would give a ratio of 0 to 1
+    # (docs/upstream.md, "Long-term statistics").
+    rows = await _async_query(hass, start, end, entity_ids, "hour", PERCENT)
     result: dict[str, list[float | None]] = {}
     for entity_id in entity_ids:
         series: list[float | None] = [None] * hours

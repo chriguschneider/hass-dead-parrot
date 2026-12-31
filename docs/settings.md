@@ -49,7 +49,7 @@ date are changed with the actions.
 
 ## Battery type and changes
 
-Every device with the check `battery` has four more controls under
+Every device with the check `battery` has six more controls under
 *Configuration*, for administrators:
 
 - **Battery type** (`select.<device>_battery_type`): one of the usual types
@@ -66,9 +66,13 @@ Every device with the check `battery` has four more controls under
   other way round. Until one is entered it comes with the type, with the same
   `source`.
 - **Battery replaced** (`date.<device>_battery_replaced`): the day of the last
-  change. A date set here corrects the last change, or is the first one.
+  change. A date set here corrects the last change, or is the first one. Its
+  attribute `source` is `detected` when Dead Parrot entered the change itself.
 - **Battery replaced now** (`button.<device>_battery_replaced_now`): a change
   now. The changes before it are kept.
+- **Battery change: yes** and **Battery change: no**
+  (`button.<device>_battery_change_yes`, `button.<device>_battery_change_no`):
+  the answer to a detected change, see below.
 
 `dead_parrot.set_battery` sets `type`, `quantity`, `note` and every change
 (`replaced`, moments with a time zone, none in the future; replaces those
@@ -78,6 +82,34 @@ device with its level, type, quantity, note and changes to check the result.
 The data are in `.storage/dead_parrot.batteries`, move with the device like
 the settings (#59) and stay for 30 days after the device is deleted, as long
 as Home Assistant gives a device that is added again its old id.
+
+### Detected battery changes
+
+Once a day, at the summary time (option `summary_time`, also without a
+message target), Dead Parrot reads the hourly statistics of the last 60 days of
+every battery sensor and looks for a new battery (ADR-0011). Left out are
+binary battery sensors, the type `Rechargeable`, devices that charge
+themselves and sensors without statistics. When Home Assistant was not running
+at that time, the look is made up once after the startup grace.
+
+- **A change found is a question.** *Battery change: yes* enters it at the
+  moment it was found, *Battery change: no* enters nothing. Both are
+  unavailable while there is no question; a question closes by itself after
+  14 days. `dead_parrot.get_batteries` shows it as `question`.
+- **It stops asking once learned.** After 5 Yes in a row to `sure` questions,
+  over the whole house, a `sure` change is entered without asking; the date
+  then has `source: detected`. *Battery change: no* takes such an entry back
+  for 30 days, as does leaving it out of `replaced` in
+  `dead_parrot.set_battery`; both start the count again at 0. An `unsure`
+  change is always asked.
+- **Never twice.** A change entered by hand within 3 days of a found one is
+  the same change: it is neither asked nor entered again. The date or
+  *Battery replaced now* within 3 days of an open question answer it with Yes,
+  at the moment found. After a question or an entry the device is left alone
+  for 14 days.
+- **New firmware** within a day of the rise keeps a change from being `sure`:
+  Dead Parrot keeps the moment a device last reported a new firmware version
+  for 14 days.
 
 ## Changing a check
 

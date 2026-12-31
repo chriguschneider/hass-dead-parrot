@@ -6,7 +6,8 @@ is kept, newest last; nothing is thrown away when a new one is added.
 
 The open questions about a detected change, the count of Yes answers and when
 each device was last asked are kept here too (#94, ADR-0011); `questions.py`
-decides what to do with them.
+decides what to do with them. So are the last new firmware of each device, the
+moment of the last daily look and how the questions ended, as counts (#95).
 """
 
 from __future__ import annotations

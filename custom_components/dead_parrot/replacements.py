@@ -138,7 +138,7 @@ class BatteryChanges:
         now = dt_util.utcnow()
         if self.due(now):
             self._running = True
-            self._entry.async_create_background_task(
+            self._entry.async_create_task(
                 self.hass, self.async_run(now), f"{DOMAIN} battery changes"
             )
 
@@ -193,6 +193,10 @@ class BatteryChanges:
 
 @callback
 def _is_new_firmware(event_data: Mapping) -> bool:
-    return event_data.get("action") == "update" and SW_VERSION in event_data.get(
-        "changes", {}
+    """`changes` holds the old values (docs/upstream.md, "Devices"); a first
+    version is no new one."""
+    changes = event_data.get("changes") or {}
+    return (
+        event_data.get("action") == "update"
+        and changes.get(SW_VERSION) is not None
     )

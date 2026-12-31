@@ -57,8 +57,10 @@ that something changed. It is never an incident and sends no event.
 | `switch.<device>_muted` | On the device page of every device with a Health sensor, under *Configuration*: on while the whole device is muted, with the attribute `until` (null without an end). On mutes it until switched off; off ends the mute of the device, not those of its checks. Administrators only. |
 | `select.<device>_battery_type` | On the device page of every device with the check `battery`, under *Configuration*: the battery type it needs, unknown when nothing names one. Options: the usual types (`AAA`, `AA`, `C`, `D`, `9V`, `CR2032`, `CR2450`, `CR2477`, `CR123A`, `CR2`, `CR1632`, `CR2430`, `LR44`, `18650`), `Rechargeable`, every other type stored or named by a device in the house, and `not_entered`, which takes back the type and quantity entered. A type that was not entered comes from the device itself (`source: sensor`) or from another device of the same manufacturer and model in the house (`source: same_model`). Choosing a type keeps the quantity shown. Administrators only; see [settings.md](settings.md#battery-type-and-changes). |
 | `number.<device>_battery_quantity` | On the same devices: how many batteries, 1 to 100, unknown when nothing says. A quantity that was not entered comes with the type and has the same `source`. Setting it keeps the type. Administrators only. |
-| `date.<device>_battery_replaced` | On the same devices: the day of the last battery change, unknown without one. A date set here corrects the last change, or is the first one; the changes before it stay. Administrators only. |
-| `button.<device>_battery_replaced_now` | On the same devices: a battery change now. Every change is kept. Administrators only. |
+| `date.<device>_battery_replaced` | On the same devices: the day of the last battery change, unknown without one. A date set here corrects the last change, or is the first one; the changes before it stay. A day within 3 days of an open question answers it with Yes. The attribute `source` is `detected` when Dead Parrot entered the change itself, null when it was entered by hand or answered with Yes. Administrators only. |
+| `button.<device>_battery_replaced_now` | On the same devices: a battery change now. Every change is kept. Within 3 days of an open question it answers Yes; within 3 days of a detected change it is that one. Administrators only. |
+| `button.<device>_battery_change_yes` | On the same devices: Yes to the question whether the battery was changed; the change is entered at the moment Dead Parrot found. Unavailable without an open question. Administrators only; see [settings.md](settings.md#detected-battery-changes). |
+| `button.<device>_battery_change_no` | On the same devices: No to the open question, nothing is entered. Without a question it takes back a change that Dead Parrot entered itself, for 30 days. Unavailable otherwise. Administrators only. |
 
 An incident that has been open for 14 days stays on the list (`ongoing`) but
 no longer counts.
@@ -66,7 +68,7 @@ no longer counts.
 The entity ids are the English ones above in every language of Home
 Assistant, and the ids of a device's Health sensor and controls end in
 `_health`, `_when_offline`, `_offline_after`, `_muted`, `_battery_type`, `_battery_quantity`,
-`_battery_replaced` and `_battery_replaced_now` after the device's name; the names shown are
+`_battery_replaced`, `_battery_replaced_now`, `_battery_change_yes` and `_battery_change_no` after the device's name; the names shown are
 translated.
 
 ## Actions
@@ -84,8 +86,8 @@ translated.
 | `dead_parrot.test_message` | Administrators: sends one test message, clearly marked, to every message target; with `urgent: true` as an urgent one while `urgent_breaks_through` is on. The answer lists the targets that `failed`. |
 | `dead_parrot.set_own_check` | Administrators: make an own check (`name`, `entity_id`, `condition`, `value`, `level`, `after` or `steps`, `urgent`), or change one with `check`. The answer has its `check`. |
 | `dead_parrot.remove_own_check` | Administrators: remove an own check (`check`) and its mutes. |
-| `dead_parrot.set_battery` | Administrators: set the battery of a device (`device_id`) with any of `type` (`2x AAA` sets the quantity too), `quantity`, `note` and `replaced` (one or several moments with a time zone, none in the future; replaces every change stored). Only the fields given are replaced; null or an empty text takes one back. See [settings.md](settings.md#battery-type-and-changes). |
-| `dead_parrot.get_batteries` | Administrators: returns every device with a battery, its check on or off, with `device_id`, `name`, `area`, `level` (the battery in percent, null for a binary sensor, none, or while the check is off), `type`, `quantity`, `source` (null when entered, else `sensor` or `same_model`), `note` and `replaced` (every change, oldest first). |
+| `dead_parrot.set_battery` | Administrators: set the battery of a device (`device_id`) with any of `type` (`2x AAA` sets the quantity too), `quantity`, `note` and `replaced` (one or several moments with a time zone, none in the future; replaces every change stored; leaving out a change that Dead Parrot entered itself takes it back). Only the fields given are replaced; null or an empty text takes one back. See [settings.md](settings.md#battery-type-and-changes). |
+| `dead_parrot.get_batteries` | Administrators: returns every device with a battery, its check on or off, with `device_id`, `name`, `area`, `level` (the battery in percent, null for a binary sensor, none, or while the check is off), `type`, `quantity`, `source` (null when entered, else `sensor` or `same_model`), `note`, `replaced` (every change, oldest first) and `question` (the open question about a detected change with `moment`, `sure` and `asked`, else null). Once for all devices: `yes_in_a_row` (Yes to `sure` questions in a row) and `yes_needed` (5: from then on a `sure` change is entered without asking). |
 
 A wrong combination (an unknown check, `after` for `battery`, a moment in the
 past, a sensor of another check) is refused with a message that says what is
