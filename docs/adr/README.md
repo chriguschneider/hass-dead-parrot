@@ -50,3 +50,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0007 — A bundled card, grouped by change](0007-bundled-card-grouped-by-change.md)
 - [0008 — One state per device, made of checks](0008-one-state-per-device-made-of-checks.md)
 - [0009 — Settings and battery details on the device page](0009-settings-and-battery-details-on-the-device-page.md)
+- [0010 — Groups of devices, with their settings on their own page](0010-groups-of-devices.md)

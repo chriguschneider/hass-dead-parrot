@@ -135,3 +135,20 @@ come to the card later.
 - Three more entities per device with a battery, and one more store file.
 
 Decided by: owner (#73, #74).
+
+## Amendment 2026-12-31: battery type from a list, quantity apart
+
+- The `text` "Battery type" becomes a `select` "Battery type"
+  (`select.<device>_battery_type`) and a `number` "Battery quantity"
+  (`number.<device>_battery_quantity`, 1 to 100). A free text invites `AA`,
+  `2xAA` and `Mignon` for one battery.
+- **Options:** the usual types, `Rechargeable`, and every type that is stored
+  or named by a sensor in this house, so that no type is ever lost. A type
+  that is not in the list is entered with `dead_parrot.set_battery`.
+- The option `not_entered` takes back what was entered; the entities then show
+  what the device's own sensor or the same model says, with `source` as
+  before, or unknown.
+- The stored data do not change: type and quantity were kept apart already.
+- The text entity is removed from the entity registry at the next start.
+
+Decided by: owner.
