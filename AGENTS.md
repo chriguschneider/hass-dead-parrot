@@ -129,6 +129,8 @@ five: `offline` for every device, `signal` for wireless devices (compared with
 its own usual level), `dropouts` for UniFi network equipment, `battery`, and
 one `fault:<key>` per fault sensor. A problem of
 what a device hangs on (bridge, access point) explains the device's own.
+Critical problems are sent to the chosen notify targets at once, the rest at
+most once a day; without a target nothing is sent.
 
 Every wireless device gets its own idea of normal, learned from the signal
 history Home Assistant already keeps. A sensor that has always been weak is
@@ -168,7 +170,10 @@ custom_components/dead_parrot/
 ├── watcher.py           # follows the entities behind `offline`, minute timer
 ├── sources.py           # find signal sensors, tell the radio, read statistics
 ├── settings.py          # changed checks per sensor, device, all; mutes (pure)
-├── store.py             # incidents, accepted levels, outages, new devices, settings
+├── messages.py          # what to send at once and once a day, and when (pure)
+├── texts.py             # the words of the messages, German and English (pure)
+├── notify.py            # sends to the chosen targets: the only outside action
+├── store.py             # incidents, accepted levels, outages, new devices, settings, sent
 ├── coordinator.py       # runs the check, typed ConfigEntry + runtime_data
 ├── sensor.py / event.py / button.py   # entities (Health on each device)
 ├── services.py / services.yaml        # actions
@@ -216,7 +221,8 @@ fill it in.
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
 - **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
-  `settings.py` and `checks/` import nothing from Home Assistant,** so
+  `settings.py`, `messages.py`, `texts.py` and `checks/` import nothing from
+  Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
 

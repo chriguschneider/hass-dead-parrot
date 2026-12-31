@@ -117,6 +117,34 @@ Assistant shows them.
   **`bright_side`**; `solar_twin` does not exist. Its fault sensors have device
   class `problem` and translation key `weak_panel`, on `service` devices.
 
+## Messages to the companion app
+
+Entered 2026-12-31 (#52). What the companion app reads in `data` of its notify
+action `notify.mobile_app_<device>`; Home Assistant itself only passes `data`
+on (`homeassistant/components/mobile_app/notify.py`, read 2026-12-31, source
+of the Home Assistant version in `requirements_test.txt`).
+
+- **Set by the owner in #52:** Android `ttl: 0`, `priority: high`,
+  `channel: alarm_stream` to break through a silent phone; iOS
+  `push.sound.critical: 1`. All other critical messages `ttl: 0`,
+  `priority: high` and a channel of their own, the summary another one.
+- **Not yet checked against the documentation:** the run that built #52 had
+  no network access and could not read the companion documentation
+  (<https://companion.home-assistant.io/docs/notifications/critical-notifications>,
+  <https://companion.home-assistant.io/docs/notifications/notifications-basic>).
+  Used as remembered from it, to be confirmed: `tag` replaces a notification
+  with the same tag, `group` groups them, `clickAction` (Android) and `url`
+  (iOS) open a page, the message `clear_notification` with `data.tag` removes
+  a notification, and the iOS sound is given as
+  `push.sound: {name: default, critical: 1, volume: 1.0}`.
+- **iOS `push`:** Home Assistant's own timers send
+  `push: {interruption-level: time-sensitive}` in `data`
+  (`homeassistant/components/mobile_app/timers.py`), so `push` is the key for
+  iOS options. Read 2026-12-31.
+- **Notify entities** take `title` and `message` through
+  `notify.send_message` (`homeassistant/components/notify/const.py`,
+  `SERVICE_SEND_MESSAGE`, `ATTR_TITLE`, `ATTR_MESSAGE`). Read 2026-12-31.
+
 ## Long-term statistics
 
 - **Read:** 2026-12-30, source of Home Assistant 2026.10.4
