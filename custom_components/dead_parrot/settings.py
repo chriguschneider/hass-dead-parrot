@@ -226,25 +226,22 @@ class OwnCheck:
 
 
 def starts_after_edit(
-    old: OwnCheck, new: OwnCheck, starts: Mapping[Level, datetime]
+    old: OwnCheck,
+    new: OwnCheck,
+    starts: Mapping[Level, datetime],
+    fresh: Mapping[Level, datetime],
+    now: datetime,
 ) -> dict[Level, datetime]:
-    """Since when the steps of an edited own check hold (#56).
+    """Since when the steps of an edited own check hold (#56, #60).
 
-    A new sensor, condition or value of a step starts every waiting time
-    again, so that none ends early because of the edit. A new name, level,
-    waiting time or `urgent` keeps them, each with its step.
+    A new sensor or condition starts every waiting time again. A new name,
+    level, waiting time or `urgent` keeps them, each with its step; a new
+    value of a step is judged afresh, and a problem that holds with it too
+    goes on with its old start (`value.starts_after_change`).
     """
-    if (
-        old.sensors != new.sensors
-        or old.rule.condition != new.rule.condition
-        or [s.value for s in old.rule.steps] != [s.value for s in new.rule.steps]
-    ):
+    if old.sensors != new.sensors:
         return {}
-    return {
-        step.level: starts[was.level]
-        for was, step in zip(old.rule.steps, new.rule.steps, strict=True)
-        if was.level in starts
-    }
+    return value.starts_after_change(old.rule, new.rule, starts, fresh, now)
 
 
 def own_key(existing: Iterable[str]) -> str:

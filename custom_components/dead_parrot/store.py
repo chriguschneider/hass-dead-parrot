@@ -97,6 +97,8 @@ class DeviceRecords:
     sensor, by entity registry id (#48). `values` is the start of each step
     that holds of a value check, by the registry id of its sensor or the key
     of an own check, so a running waiting time survives a restart (#54).
+    `reports` is the latest report of the sensors of a `not_reported` check,
+    by its key, so that a reload or a restart does not end its problem (#60).
     `members` are the registry ids of the group of a device with more than
     one, so that its main entry stays and what is kept moves along when the
     main entry goes; `names` the check name of each fault and value sensor by
@@ -113,6 +115,7 @@ class DeviceRecords:
     battery: dict[str, CheckResult] = field(default_factory=dict)
     fault_since: dict[str, dict[str, datetime]] = field(default_factory=dict)
     values: dict[str, dict[Level, datetime]] = field(default_factory=dict)
+    reports: dict[str, datetime] = field(default_factory=dict)
     members: dict[str, set[str]] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
     first_run: bool = False
@@ -180,6 +183,10 @@ class DeviceRecords:
                 ref: {level.value: since.isoformat() for level, since in starts.items()}
                 for ref, starts in sorted(self.values.items())
             }
+        if self.reports:
+            data["reports"] = {
+                key: last.isoformat() for key, last in sorted(self.reports.items())
+            }
         if self.names:
             data["names"] = dict(sorted(self.names.items()))
         return data
@@ -243,6 +250,10 @@ class DeviceStore:
         for ref, starts in values.items() if isinstance(values, dict) else ():
             if isinstance(starts, dict) and (kept := _starts(starts)):
                 records.values[str(ref)] = kept
+        reports = data.get("reports")
+        for key, last in reports.items() if isinstance(reports, dict) else ():
+            if (moment := _moment(last)) is not None:
+                records.reports[str(key)] = moment
         names = data.get("names")
         for registry_id, name in names.items() if isinstance(names, dict) else ():
             if isinstance(name, str):

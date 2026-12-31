@@ -155,9 +155,9 @@ SET_OWN_CHECK_SCHEMA = vol.Schema(
         vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
         vol.Required(ATTR_CONDITION): cv.string,
         vol.Optional(ATTR_STEPS): vol.All(cv.ensure_list, [dict]),
-        vol.Optional(ATTR_VALUE): vol.Any(
-            None, vol.Coerce(float), cv.string, [cv.string]
-        ),
+        # A number stays a number and a text a text, as inside `steps`: `equal`
+        # takes "5", `above` takes 5 and "5" (#60).
+        vol.Optional(ATTR_VALUE): vol.Any(None, int, float, cv.string, [cv.string]),
         vol.Optional(LEVEL): cv.string,
         vol.Optional(AFTER): vol.Coerce(int),
         vol.Optional(URGENT): cv.boolean,
