@@ -258,11 +258,17 @@ class DeviceWatcher:
             state = self.hass.states.get(device.battery_type)
             if state is not None and _known(state.state):
                 sensor = state.state
+        quantity = None
+        if device is not None and device.battery_quantity is not None:
+            state = self.hass.states.get(device.battery_quantity)
+            if state is not None and _known(state.state):
+                quantity = state.state
         return batteries.kind_of(
             self.batteries.get(device_id),
             sensor,
             None if device is None else device.model,
             self._models,
+            quantity,
         )
 
     @callback

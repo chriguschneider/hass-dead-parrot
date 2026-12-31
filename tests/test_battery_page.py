@@ -51,6 +51,7 @@ TYPE = ("text", "battery_type")
 REPLACED = ("date", "battery_replaced")
 NOW_BUTTON = ("button", "battery_replaced_now")
 MATTER_TYPE = ("sensor", "battery_replacement_description")
+MATTER_QUANTITY = ("sensor", "battery_quantity")
 
 
 def _entity_id(
@@ -238,6 +239,44 @@ async def test_where_a_type_that_was_not_entered_comes_from(
     # Taken back, the device's own and the model's show again.
     await _enter(hass, lock, "")
     assert _state(hass, lock, TYPE).state == "CR123A"
+
+
+async def test_the_quantity_comes_from_the_device_too(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    # Home Assistant 2026.12 adds the sensor; the pinned version only needs
+    # the registry entry.
+    lock = _loaded(
+        hass, add_device(hass, "matter", (LIGHT, BATTERY, MATTER_TYPE, MATTER_QUANTITY))
+    )
+    _, level, kind, quantity = _ids(hass, lock)
+    hass.states.async_set(level, "60")
+    hass.states.async_set(kind, "AAA")
+    hass.states.async_set(quantity, "2")
+    await _setup(hass, config_entry)
+
+    state = _state(hass, lock, TYPE)
+    assert (state.state, state.attributes["source"]) == ("2× AAA", "sensor")
+    assert set(_checks(hass, lock)) == {"offline", "battery"}
+
+    async def shown(value: str, type_: str = "AAA") -> str:
+        hass.states.async_set(kind, type_)
+        hass.states.async_set(quantity, value)
+        config_entry.runtime_data.coordinator.async_update_listeners()
+        await hass.async_block_till_done()
+        return _state(hass, lock, TYPE).state
+
+    # A quantity of 1, or one that is missing or not a whole number: the
+    # type alone.
+    for value in ("1", "0", "-2", "2.5", "unavailable", "unknown", "two"):
+        assert await shown(value) == "AAA"
+    # A quantity in the type text wins.
+    assert await shown("4", "3x AAA") == "3× AAA"
+    assert await shown("3") == "3× AAA"
+    # Entered quantity and type win over the sensor.
+    await _enter(hass, lock, "CR2")
+    assert _state(hass, lock, TYPE).state == "CR2"
 
 
 async def test_every_change_is_kept_over_a_restart(

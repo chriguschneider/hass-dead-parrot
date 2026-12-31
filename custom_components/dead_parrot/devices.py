@@ -61,6 +61,8 @@ BATTERY = "battery"
 # The battery type a device names itself (#74, docs/upstream.md, "Batteries
 # and faults"): Matter's replacement description.
 BATTERY_TYPE_SENSORS = frozenset({("matter", "battery_replacement_description")})
+# Home Assistant 2026.12 and later; an older one simply has no such entity.
+BATTERY_QUANTITY_SENSORS = frozenset({("matter", "battery_quantity")})
 
 # One battery source: its entity ids, and whether they are binary sensors.
 type BatterySource = tuple[tuple[str, ...], bool]
@@ -134,6 +136,7 @@ class Device:
     battery: tuple[str, ...] = ()
     battery_sources: tuple[BatterySource, ...] = ()
     battery_type: str | None = None
+    battery_quantity: str | None = None
     model: tuple[str, str] | None = None
     faults: tuple[FaultSensor, ...] = ()
     values: tuple[ValueSensor, ...] = ()
@@ -402,6 +405,16 @@ def _device(
                 for e in c.own
                 if e.domain == "sensor"
                 and (e.platform, e.translation_key) in BATTERY_TYPE_SENSORS
+            ),
+            None,
+        ),
+        battery_quantity=next(
+            (
+                e.entity_id
+                for c in group
+                for e in c.own
+                if e.domain == "sensor"
+                and (e.platform, e.translation_key) in BATTERY_QUANTITY_SENSORS
             ),
             None,
         ),

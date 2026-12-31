@@ -267,20 +267,32 @@ def same_model(
     return kinds
 
 
+def _whole(state: str | None) -> int | None:
+    """A quantity sensor's state as a whole number from 1 up; else None
+    (devices report 0 when it is not filled in)."""
+    if state is None or not state.strip().isascii() or not state.strip().isdigit():
+        return None
+    quantity = int(state)
+    return quantity if 0 < quantity <= MAX_QUANTITY else None
+
+
 def kind_of(
     battery: Battery,
     sensor: str | None,
     model: tuple[str, str] | None,
     models: Mapping[tuple[str, str], Kind],
+    sensor_quantity: str | None = None,
 ) -> Kind | None:
     """The type of a device: entered, else the state of its own battery type
-    sensor, else that of another device of the same model; None when
-    unknown."""
+    sensor (with its quantity sensor), else that of another device of the same
+    model; None when unknown."""
     if battery.type is not None:
         return Kind(battery.type, battery.quantity)
     if sensor is not None:
         quantity, kind = parse(sensor)
         if kind is not None:
+            if quantity is None:
+                quantity = _whole(sensor_quantity)
             return Kind(kind, quantity, SENSOR)
     if model is not None and (found := models.get(model)) is not None:
         return found
