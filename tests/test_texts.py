@@ -187,6 +187,31 @@ def test_a_lost_connection_says_so(key: str) -> None:
         assert "problem" not in texts.line(bridge, lang, NOW, NAMES).lower()
 
 
+def test_a_stopped_app_is_not_running() -> None:
+    """An app of the Supervisor that has stopped (#99)."""
+    app = Problem(
+        "d",
+        "fault:running",
+        Level.DAILY,
+        "fault",
+        NOW - timedelta(minutes=15),
+        entity="binary_sensor.leak",
+    )
+    assert render(Message(CRITICAL, "t", (app,)), DE, NOW, NAMES) == (
+        "Garden Sensor",
+        "Läuft seit 15 Minuten nicht.",
+    )
+    assert render(Message(CRITICAL, "t", (app,)), EN, NOW, NAMES) == (
+        "Garden Sensor",
+        "Not running for 15 minutes.",
+    )
+    assert texts.label(app, DE, NAMES) == "läuft nicht"
+    assert texts.label(app, EN, NAMES) == "is not running"
+    ended = Ended(app, NOW + timedelta(minutes=45))
+    assert texts.over_text(ended, DE, NAMES) == "lief 1 Stunde nicht"
+    assert texts.over_text(ended, EN, NAMES) == "was not running for 1 hour"
+
+
 def test_a_battery_says_what_is_needed() -> None:
     """The example of #74; the parts that are unknown are left out."""
     names = Names(

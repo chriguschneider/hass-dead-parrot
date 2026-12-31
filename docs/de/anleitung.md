@@ -201,6 +201,7 @@ Helfern. Es gilt die erste passende Zeile:
 | jede andere | Klasse `problem`, `safety` | kein Standard | |
 | `aiper`; jede mit dem Schlüssel `cloud`, `internet` oder `vpn` | Klasse `connectivity` | nicht überwacht | |
 | jede andere | Klasse `connectivity`, `off` ist das Problem ([Verbindung verloren](#verbindung-verloren)) | `daily`, `critical` bei einer Bridge | 15 Minuten |
+| `hassio` | Klasse `running`, `off` ist das Problem ([eine App ist gestoppt](#eine-app-ist-gestoppt)) | `daily` | 15 Minuten |
 
 Der Sensor muss die ganze Zeit der letzten Spalte im Störungszustand sein
 (`on`, `jammed`, ein Fehler); bis dahin antwortet die Prüfung `ok` mit
@@ -245,6 +246,35 @@ Störungszustand `off` ist, benannt wie die anderen (`fault:connectivity`,
 
 Die 7 Tage, die 15 Minuten, die Stufen und was nicht überwacht wird, sind
 Annahmen, nicht gemessen (ADR-0008, Nachtrag 2026-12-31).
+
+#### Eine App ist gestoppt
+
+Eine App von Home Assistant (Add-on), die sonst läuft und gestoppt ist, ist
+ein Problem: `fault:running`, nach 15 Minuten `daily`, auf dem Gerät der App.
+Die Meldung sagt, dass sie nicht läuft.
+
+- **Zuerst den Sensor aktivieren.** Home Assistant legt für jede App einen
+  binären Sensor *Running* an, aber deaktiviert. Öffne das Gerät der App
+  (Integration *Home Assistant Supervisor*) und aktiviere seinen Sensor
+  *Running*. Überwacht werden nur Apps, deren Sensor du aktiviert hast; Dead
+  Parrot aktiviert nichts.
+- **Nur, was sonst läuft:** Wie bei einer
+  [verlorenen Verbindung](#verbindung-verloren) gibt es die Prüfung, sobald der
+  Sensor 7 Tage lang `on` war, oder sofort, wenn du mit `dead_parrot.set_check`
+  (`entity_id`) eine Stufe für diesen Sensor setzt. Home Assistant sagt nicht,
+  ob eine App von selbst startet; eine App, die nur bei Bedarf läuft, eine
+  Stunde am Tag, bekommt die Prüfung darum nie. Ein Stopp unter 15 Minuten, etwa
+  für ein Update oder ein Backup, bleibt still.
+- Das Gerät der App hat kein `offline` und bekommt seinen Health-Sensor erst,
+  wenn es die Prüfung gibt. Solange der Supervisor weg ist, ist der Sensor
+  `unavailable` und die Prüfung antwortet `unknown`, ohne Meldung.
+- Eine App, die du für immer gestoppt hast: Schalte die Prüfung mit `set_check`
+  (`level: off`) aus oder stelle sie stumm. Für eine wichtige App setze
+  `level: critical` und `urgent: true`.
+- Ein Sensor, den eine eigene Prüfung verwendet, hat keine solche Prüfung.
+
+Die 7 Tage, die 15 Minuten und die Stufe sind Annahmen, nicht gemessen
+(ADR-0008, Nachtrag 2026-12-31).
 
 ### Das System und andere Werte
 

@@ -174,6 +174,7 @@ first matching row counts:
 | any other | class `problem`, `safety` | no default | |
 | `aiper`; any with the key `cloud`, `internet` or `vpn` | class `connectivity` | not watched | |
 | any other | class `connectivity`, `off` is the problem ([connection lost](#connection-lost)) | `daily`, `critical` for a bridge | 15 minutes |
+| `hassio` | class `running`, `off` is the problem ([an app has stopped](#an-app-has-stopped)) | `daily` | 15 minutes |
 
 The sensor must be in its problem state (`on`, `jammed`, an error) for the
 whole time in the last column; until then the check answers `ok` with
@@ -216,6 +217,33 @@ like the others (`fault:connectivity`, `fault:ethernet`). No setup is needed.
 
 The 7 days, the 15 minutes, the levels and what is not watched are
 assumptions, not measured (ADR-0008, amendment 2026-12-31).
+
+### An app has stopped
+
+An app of Home Assistant (add-on) that normally runs and has stopped is a
+problem: `fault:running`, `daily` after 15 minutes, on the app's device. The
+message says that it is not running.
+
+- **Enable the sensor first.** Home Assistant creates a *Running* binary sensor
+  for every app, but disabled. Open the app's device (integration *Home
+  Assistant Supervisor*) and enable its *Running* sensor. Only apps whose
+  sensor you enabled are watched; Dead Parrot enables nothing.
+- **Only what normally runs:** as for a [lost connection](#connection-lost),
+  the check is there once the sensor has been `on` for 7 days, or at once when
+  you set a level for that sensor with `dead_parrot.set_check` (`entity_id`).
+  Home Assistant does not say whether an app starts by itself, so an app that
+  runs on demand, for an hour a day, never gets the check. A stop shorter than
+  15 minutes, such as an update or a backup, is quiet.
+- The app's device has no `offline`, and it appears with a Health only once
+  the check is there. While the Supervisor is away the sensor is `unavailable`
+  and the check answers `unknown`, without a message.
+- An app you stopped for good: switch the check off with `set_check`
+  (`level: off`), or mute it. For an app that matters, set `level: critical`
+  and `urgent: true`.
+- A sensor used by an own check has no such check.
+
+The 7 days, the 15 minutes and the level are assumptions, not measured
+(ADR-0008, amendment 2026-12-31).
 
 ## The system and other values
 

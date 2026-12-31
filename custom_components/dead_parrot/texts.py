@@ -150,7 +150,10 @@ FAULTS: Mapping[str, tuple[str, str]] = {
     "alarm": ("meldet einen Alarm", "reports an alarm"),
     "alarms": ("meldet einen Alarm", "reports an alarm"),
     "weak_panel": ("meldet ein schwaches Modul", "reports a weak panel"),
+    # An app of the Supervisor that has stopped (#99).
+    "running": ("läuft nicht", "is not running"),
 }
+_RUNNING = "running"
 
 # What a check found, without a time, by (check, reason).
 LABELS: Mapping[tuple[str, str], tuple[str, str]] = {
@@ -380,6 +383,8 @@ def phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
         return f"seit {d} nicht erreichbar" if de else f"offline for {d}"
     if problem.reason == LOST:
         return f"seit {d} keine Verbindung" if de else f"connection lost for {d}"
+    if fault_key(problem.check) == _RUNNING:
+        return f"läuft seit {d} nicht" if de else f"not running for {d}"
     return f"{text}, seit {d}" if de else f"{text}, for {d}"
 
 
@@ -435,6 +440,8 @@ def over_text(ended: Ended, lang: str, names: Names) -> str:
         return f"war {d} nicht erreichbar" if de else f"was offline for {d}"
     if problem.reason == LOST:
         return f"hatte {d} keine Verbindung" if de else f"had no connection for {d}"
+    if fault_key(problem.check) == _RUNNING:
+        return f"lief {d} nicht" if de else f"was not running for {d}"
     return f"{text}, {d} lang" if de else f"{text} for {d}"
 
 
