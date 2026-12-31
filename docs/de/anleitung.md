@@ -276,6 +276,21 @@ Die Meldung sagt, dass sie nicht läuft.
 Die 7 Tage, die 15 Minuten und die Stufe sind Annahmen, nicht gemessen
 (ADR-0008, Nachtrag 2026-12-31).
 
+#### Offene Updates
+
+Wie viele Updates warten, ist eine Zahl für das ganze Haus, keine Prüfung: das
+Attribut `updates` von `sensor.dead_parrot_health`, mit `count` und
+`by_integration` (`integration`, `count`, die höchste zuerst). Gezählt wird
+jede aktivierte `update`-Entität, die `on` ist; eine übersprungene Version ist
+`off` und zählt nicht, ebenso wenig `unavailable` oder ein Gerät, das du
+ausgelassen hast.
+
+Es ist nur eine Information: keine Meldung, kein Ereignis, keine Zeile in einer
+Zusammenfassung, keine Prüfung auf einem Gerät, und es ändert weder den
+Health-Zustand eines Geräts noch den Zustand des Hauses. Ein Haus mit Hunderten
+von Update-Entitäten würde sonst verdecken, was zählt. Die Liste der Updates
+steht in Home Assistant unter *Einstellungen*.
+
 ### Das System und andere Werte
 
 Einige Sensoren von Home Assistant selbst und von wenigen Integrationen
@@ -763,7 +778,7 @@ und es löst kein Ereignis aus.
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm oder erklärt sind, zählt unter keiner Stufe, auch nicht unter `ok` oder `unknown`. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. |
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm oder erklärt sind, zählt unter keiner Stufe, auch nicht unter `ok` oder `unknown`. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. `updates` sagt, wie viele Updates offen sind: `count`, und `by_integration` mit `integration` und `count`, die höchste zuerst; gezählt werden aktivierte `update`-Entitäten, die `on` sind (eine übersprungene Version ist `off`), nicht die eines ausgelassenen Geräts. Es ist nur eine Information: Es ändert weder den Zustand noch einen Health-Sensor, sendet nichts und wird nicht in der Datenbank gespeichert ([Offene Updates](#offene-updates)). |
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
