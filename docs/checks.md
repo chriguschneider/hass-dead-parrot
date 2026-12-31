@@ -103,8 +103,8 @@ sources it has:
 
 With several sensors of one source the lowest counts; `value` is in percent.
 The first source that is there counts: while Battery Notes provides its sensor
-the device reads it; when that is unavailable, or its sensor is removed or its
-config entry disabled, the next source answers at once. That changes the value,
+the device reads it; when that sensor is removed or its config entry disabled,
+the next source answers. That changes the value,
 nothing else: no message, no all-clear, and a running problem goes on. A plain
 `unavailable` sensor of Battery Notes is still its source and the battery is
 unknown until it answers again.
