@@ -11,7 +11,7 @@ release notes.
 
 ### Added
 
-- **Settings on the device page.** Every device with a Health sensor gets two controls under *Configuration*, for administrators: *When offline* shows which level applies (the default says what it is) and changes it, and *Muted* mutes the device until you switch it off. Both show changes made with the actions at once, and the other way round. Requires restart.
+- **Settings on the device page.** Devices get two controls under *Configuration*, for administrators: *When offline* shows which level applies (the default says what it is) and changes it, and *Muted* mutes the device until you switch it off. *When offline* is on every device that is not left out, also where the check is off, such as a TV or a device you switched off, so you can switch it on there; *Muted* is on every device with a Health sensor. Both show changes made with the actions at once, and the other way round. Requires restart.
 - `dead_parrot.mute` without `until` mutes until unmuted; such a mute shows `muted_until: null`, and `dead_parrot.get_devices` has a new field `muted`. Requires restart.
 
 ### Fixed

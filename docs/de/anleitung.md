@@ -263,12 +263,15 @@ bestätigen.
 
 ### Auf der Geräteseite
 
-Jedes Gerät mit einem Zustandssensor hat auf seiner Geräteseite unter
-*Konfiguration* zwei Bedienelemente, nur für Administratoren. Sie zeigen und
+Geräte haben auf ihrer Geräteseite unter *Konfiguration* bis zu zwei
+Bedienelemente, nur für Administratoren. Sie zeigen und
 ändern dieselben Einstellungen wie die Aktionen unten: Eine Änderung per
 Aktion zeigt sich dort sofort, und umgekehrt.
 
-- **Wenn offline** (`select.<device>_when_offline`): die Stufe von `offline`.
+- **Wenn offline** (`select.<device>_when_offline`): die Stufe von `offline`,
+  auf jedem Gerät, das nicht ausgelassen ist, auch auf einem, das standardmässig
+  nicht geprüft wird (etwa einem Fernseher), und auf einem, wo sie
+  ausgeschaltet ist.
   Die erste Auswahl ist der Standard und sagt, welcher es ist, etwa
   *Vorgabe: morgen*; sie folgt einer Einstellung für alle Geräte. Dann
   `critical`, `daily`, `info` und `off`. Eine Stufe zu wählen ist
@@ -276,7 +279,8 @@ Aktion zeigt sich dort sofort, und umgekehrt.
   Stufe als `level`; der Standard nimmt nur die Stufe zurück. Eine mit
   `dead_parrot.set_check` gesetzte Wartezeit bleibt in beiden Fällen; das
   Attribut `after` zeigt die, die jetzt gilt, in Minuten.
-- **Stummgeschaltet** (`switch.<device>_muted`): Ein schaltet das ganze Gerät
+- **Stummgeschaltet** (`switch.<device>_muted`), auf jedem Gerät mit einem
+  Zustandssensor: Ein schaltet das ganze Gerät
   stumm, bis Sie es wieder ausschalten. Eine Stummschaltung mit Datum
   (`dead_parrot.mute` mit `until`) schaltet ihn auch ein, mit dem Attribut
   `until`, und er geht von selbst aus, wenn sie endet. Aus beendet die
@@ -284,8 +288,10 @@ Aktion zeigt sich dort sofort, und umgekehrt.
   sie bleibt.
 
 Ein Gerät, dessen einzige Prüfung ausgeschaltet ist, hat keinen
-Zustandssensor und damit auch keine Bedienelemente; `dead_parrot.reset_check`
-bringt sie zurück. Wartezeiten, Batteriegrenzen und Stummschaltungen mit Datum
+Zustandssensor, weil niemand es prüft, und nichts stummzuschalten: Es behält
+*Wenn offline* allein. Dessen Standard, oder eine andere Stufe, schaltet die
+Prüfung wieder ein und bringt den Zustandssensor und *Stummgeschaltet* zurück.
+Wartezeiten, Batteriegrenzen und Stummschaltungen mit Datum
 ändern die Aktionen.
 
 ### Eine Prüfung ändern

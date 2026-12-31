@@ -14,12 +14,14 @@ fields are listed in [reference.md](reference.md#actions).
 
 ## On the device page
 
-Every device with a Health sensor has two controls under *Configuration* on
-its device page, for administrators only. They show and change the same
+Devices have up to two controls under *Configuration* on their device page,
+for administrators only. They show and change the same
 settings as the actions below: a change by action shows there at once, and
 the other way round.
 
-- **When offline** (`select.<device>_when_offline`): the level of `offline`.
+- **When offline** (`select.<device>_when_offline`): the level of `offline`,
+  on every device that is not left out, also on one not checked by default
+  (such as a TV) and on one where it is switched off.
   The first option is the default and says what it is, for example
   *Default: daily*; it follows a setting for all devices. Then `critical`,
   `daily`, `info` and `off`. Choosing a level is `dead_parrot.set_check`
@@ -27,15 +29,18 @@ the other way round.
   takes back the level only. A waiting time set with `dead_parrot.set_check`
   stays either way; the attribute `after` shows the one that applies now, in
   minutes.
-- **Muted** (`switch.<device>_muted`): on mutes the whole device until you
+- **Muted** (`switch.<device>_muted`), on every device with a Health sensor:
+  on mutes the whole device until you
   switch it off. A mute with a date (`dead_parrot.mute` with `until`) turns
   it on too, with the attribute `until`, and it goes off by itself when that
   mute ends. Off ends the mute of the device; a mute of a single check is not
   shown here and stays.
 
-A device whose only check is switched off has no Health sensor, and so no
-controls either; `dead_parrot.reset_check` brings them back. Waiting times,
-battery limits and mutes with a date are changed with the actions.
+A device whose only check is switched off has no Health sensor, as nobody
+checks it, and nothing to mute: it keeps *When offline* alone. Its default
+option, or another level, switches the check on again and brings Health and
+*Muted* back. Waiting times, battery limits and mutes with a date are changed
+with the actions.
 
 ## Changing a check
 

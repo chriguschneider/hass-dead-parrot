@@ -33,15 +33,17 @@ async def async_setup_entry(
     entry: IntegrationConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """One select on every device with a Health sensor and the check
-    `offline`, which every device of the registry has, checked or not."""
+    """One select on every device of the registry that is not left out: each
+    has the check `offline`, checked by default or not. It stays while the
+    check is off and the device has no Health, so that it can be switched on
+    again where it was switched off (#77)."""
     coordinator = entry.runtime_data.coordinator
     async_follow_devices(
         hass,
         entry,
         SELECT_DOMAIN,
         _SUFFIX,
-        lambda: coordinator.health.keys() & coordinator.devices.raw.keys(),
+        lambda: coordinator.devices.raw.keys(),
         lambda device: WhenOfflineSelect(coordinator, device),
         async_add_entities,
     )
@@ -70,9 +72,12 @@ class WhenOfflineSelect(DeviceSettingEntity, SelectEntity):
         level = devices.settings.offline_default(None if raw is None else raw.default)
         return f"{DEFAULT_PREFIX}{level}"
 
+    def _shown(self) -> bool:
+        return self._device_id in self.coordinator.devices.raw
+
     @property
     def available(self) -> bool:
-        return super().available and self._device_id in self.coordinator.devices.raw
+        return super().available and self._shown()
 
     @property
     def options(self) -> list[str]:

@@ -436,20 +436,100 @@ async def test_they_go_with_a_device_left_out(
     assert _switch(hass, other).state == "off"
 
 
-async def test_a_device_whose_only_check_is_off_loses_them(
+async def test_a_device_whose_only_check_is_off_keeps_the_select(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:
-    """They follow the Health sensor: without a check there is none."""
+    """Without a check there is no Health and nothing to mute, but the
+    select stays, so the check can be switched on where it was switched off
+    (#77)."""
     freezer.move_to(T0)
     lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
     await _setup(hass, config_entry)
 
     await _choose(hass, lamp, "off")
     assert _health_id(hass, lamp) is None
-    assert _entity_id(hass, "select", lamp) is None
     assert _entity_id(hass, "switch", lamp) is None
+    select = _select(hass, lamp)
+    assert select.state == "off"
+    assert select.attributes["options"][0] == "default_daily"
+    assert select.attributes["after"] is None
 
-    # The action brings them back.
+    # The default brings the check back, and Health and the switch with it.
+    await _choose(hass, lamp, "default_daily")
+    assert _select(hass, lamp).state == "default_daily"
+    assert _health(hass, lamp).state == "ok"
+    assert _switch(hass, lamp).state == "off"
+    assert (await _call(hass, "get_settings"))["checks"] == []
+
+    # The action does the same.
+    await _choose(hass, lamp, "off")
     await _call(hass, "reset_check", check="offline", device_id=lamp.id)
     assert _select(hass, lamp).state == "default_daily"
     assert _switch(hass, lamp).state == "off"
+
+
+async def test_off_and_back_over_a_restart(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
+    await _setup(hass, config_entry)
+    await _choose(hass, lamp, "off")
+
+    await _restart(hass, config_entry, freezer, timedelta(days=1))
+    await _at(hass, freezer, timedelta(days=1, minutes=11))
+    assert _health_id(hass, lamp) is None
+    assert _entity_id(hass, "switch", lamp) is None
+    assert _select(hass, lamp).state == "off"
+
+    await _choose(hass, lamp, "default_daily")
+    assert _health(hass, lamp).state == "ok"
+    assert _switch(hass, lamp).state == "off"
+    assert _select(hass, lamp).attributes["after"] == 720
+
+
+async def test_a_device_not_checked_by_default_is_switched_on_from_the_select(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    # Without a battery a TV has no check at all, and so no Health.
+    tv = _loaded(hass, add_device(hass, "cast", (("media_player", None),)))
+    await _setup(hass, config_entry)
+    assert _health_id(hass, tv) is None
+    assert _entity_id(hass, "switch", tv) is None
+    select = _select(hass, tv)
+    assert select.state == "default_off"
+    assert select.attributes["options"][0] == "default_off"
+
+    await _choose(hass, tv, "critical")
+    assert _select(hass, tv).state == "critical"
+    assert _select(hass, tv).attributes["after"] is not None
+    assert _health(hass, tv).state == "ok"
+    assert _switch(hass, tv).state == "off"
+
+    # Back to the default: off again, the select stays alone.
+    await _choose(hass, tv, "default_off")
+    assert _health_id(hass, tv) is None
+    assert _entity_id(hass, "switch", tv) is None
+    assert _select(hass, tv).state == "default_off"
+
+
+async def test_a_left_out_device_has_no_select_even_without_health(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    tv = _loaded(hass, add_device(hass, "cast", (("media_player", None),)))
+    lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
+    await _setup(hass, config_entry)
+    await _choose(hass, lamp, "off")
+    assert _entity_id(hass, "select", tv) is not None
+
+    hass.config_entries.async_update_entry(
+        config_entry, options={CONF_EXCLUDED_DEVICES: [tv.id, lamp.id]}
+    )
+    await hass.async_block_till_done()
+
+    for device in (tv, lamp):
+        assert _health_id(hass, device) is None
+        assert _entity_id(hass, "select", device) is None
+        assert _entity_id(hass, "switch", device) is None

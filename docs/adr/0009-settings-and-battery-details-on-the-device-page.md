@@ -21,9 +21,10 @@ Every device with a Health sensor gets entities of category `config`, through
 of the device, not results of a check: the checks stay attributes of Health
 (ADR-0008 section 6 holds for them).
 
-- **`select` "When offline"** (`select.<device>_when_offline`), only on
-  devices that have the check `offline` (every device of the registry,
-  checked by default or not). Options: the default with its meaning, then
+- **`select` "When offline"** (`select.<device>_when_offline`), on every
+  device that has the check `offline` without a setting on the device: every
+  device of the registry that is not left out, checked by default or not, and
+  with or without Health (#77). Options: the default with its meaning, then
   `critical`, `daily`, `info`, `off`. The default is an option of its own per
   level (`default_critical`, `default_daily`, `default_info`, `default_off`),
   and a device offers only the one that applies to it: the built-in default
@@ -32,7 +33,8 @@ of the device, not results of a check: the checks stay attributes of Health
   `level`; the default option takes back the level only. A waiting time set
   with `set_check` stays in both directions. The attribute `after` is the
   waiting time that applies now in minutes, null while the check is off.
-- **`switch` "Muted"** (`switch.<device>_muted`). On mutes the whole device
+- **`switch` "Muted"** (`switch.<device>_muted`), on every device with a
+  Health sensor. On mutes the whole device
   without an end, off ends the mute of the whole device. A mute with a date
   (`dead_parrot.mute` with `until`) still works; the switch is on while it
   runs and has the attribute `until`. A mute of a single check is not shown
@@ -54,11 +56,15 @@ of the device, not results of a check: the checks stay attributes of Health
   wrote. Measured in `tests/test_burst.py` with 451 devices: the house is
   looked at once during setup with or without these entities, each is written
   once at setup, and a burst in which every device goes offline writes none.
-- **They follow the Health sensor.** A device that gets a new main entry
-  (#59) gets them there, with its settings and mutes; a device that is left
-  out, or no longer watched, loses them. A device whose only check is
-  switched off has no Health and so no controls; `set_check` or
-  `reset_check` brings them back.
+- **They follow the device.** A device that gets a new main entry (#59)
+  gets them there, with its settings and mutes; a device that is left out,
+  or no longer watched, loses them.
+- **The select stays where the check is off (#77).** A device whose only
+  check is switched off, or whose default is `off` (such as a TV), is checked
+  by nobody: it has no Health (ADR-0008, `unknown` is never `ok`, and there
+  is nothing to report) and so nothing to mute and no switch. The select
+  stays alone, so that the check can be switched on where it was switched
+  off; its default option, or any level, brings Health and the switch back.
 
 ### 3. A mute without an end
 
@@ -85,7 +91,8 @@ come to the card later.
 ## Consequences
 
 - Two more entities per watched device (ADR-0008 said one): 450 devices have
-  900 more, each written only when what it shows changes.
+  900 more, each written only when what it shows changes. A device of the
+  registry without a check has the select only (#77).
 - Section 8 of ADR-0008 ("changed from the card by administrators only") now
   also means "from the device page".
 - Changing the default of `offline` for all devices changes the options of
