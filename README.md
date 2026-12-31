@@ -9,7 +9,7 @@
   <a href="https://hacs.xyz/"><img alt="HACS Custom" src="https://img.shields.io/badge/HACS-Custom-orange.svg" /></a>
   <a href="https://github.com/chriguschneider/hass-dead-parrot/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/chriguschneider/hass-dead-parrot/total" /></a>
   <a href="https://github.com/chriguschneider/hass-dead-parrot/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/chriguschneider/hass-dead-parrot/ci.yml?branch=master&label=CI" /></a>
-  <a href="https://github.com/chriguschneider/hass-dead-parrot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-dead-parrot" /></a>
+  <a href="https://github.com/chriguschneider/hass-dead-parrot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-dead-parrot?include_prereleases" /></a>
   <a href="https://github.com/chriguschneider/hass-dead-parrot/commits/master"><img alt="Last commit" src="https://img.shields.io/github/last-commit/chriguschneider/hass-dead-parrot" /></a>
   <a href="https://buymeacoffee.com/chriguschneider"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg" /></a>
   <a href="#ai-assisted-development"><img alt="AI Assisted" src="https://img.shields.io/badge/AI-assisted-2196F3.svg" /></a>
@@ -24,6 +24,8 @@
 </p>
 
 ## What it does
+
+![Left, a list of devices with their health; right, the Dead Parrot card with one device gone, two weaker and one better than usual](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/overview.png)
 
 Is that device dead, or is it only resting? Dead Parrot answers this for your
 home. Every device gets a health state and is reported when it stays offline
@@ -48,14 +50,15 @@ A German guide is in [`docs/de/anleitung.md`](docs/de/anleitung.md).
 
 Dead Parrot needs Home Assistant **2026.10** or later.
 
-### HACS (recommended)
+### Marketplace (HACS before Home Assistant 2026.11)
 
-1. Click **Open in HACS** above, or in HACS → ⋮ → *Custom repositories* add
-   `https://github.com/chriguschneider/hass-dead-parrot` as type *Integration*.
-2. Download **Dead Parrot** and restart Home Assistant. Betas are
-   pre-releases: HACS offers them once you turn on pre-releases for Dead
-   Parrot in HACS, or you pick the version when you download.
-3. Settings → Devices & services → **Add integration** → *Dead Parrot*.
+1. In Settings → Marketplace → ⋮ → *Custom repositories* add
+   `https://github.com/chriguschneider/hass-dead-parrot`, or use the button
+   above.
+2. For a beta choose *Include pre-releases* in the ⋮ menu of Dead Parrot. In
+   HACS pick the version when you download.
+3. Install **Dead Parrot** and restart Home Assistant.
+4. Settings → Devices & services → **Add integration** → *Dead Parrot*.
 
 ### Manual
 
