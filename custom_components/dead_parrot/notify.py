@@ -200,8 +200,9 @@ class Notifier:
 
     @callback
     def _async_tick(self, now: datetime) -> None:
+        # No evaluation here: the watcher's minute leads to one through
+        # SIGNAL_HEALTH already (#61).
         self._async_retry()
-        self._async_evaluate()
 
     @callback
     def _async_evaluate(self, *_: Any) -> None:

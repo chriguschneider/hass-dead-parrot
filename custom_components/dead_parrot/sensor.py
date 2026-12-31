@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -44,6 +45,9 @@ from .levels import (
 )
 
 PARALLEL_UPDATES = 0
+
+# A change of a check's `value` alone is written at most this often (#61).
+VALUE_WRITE_INTERVAL = timedelta(hours=1)
 
 HEALTH = "health"
 _HEALTH_SUFFIX = f"_{HEALTH}"
@@ -143,13 +147,17 @@ class IncidentsSensor(
 class _HealthBase(CoordinatorEntity[IntegrationCoordinator], SensorEntity):
     """An enum of `ok`, `info`, `daily`, `critical`; None is unknown (ADR-0008).
 
-    Writes a state only when the state or an attribute changed.
+    Writes a state at once when the state or an attribute other than a
+    check's `value` changed; a new `value` alone at most once an hour, as
+    every signal value would otherwise be a row in the recorder (#61).
     """
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = list(STATES)
     _attr_translation_key = HEALTH
     _written: tuple[Any, ...] | None = None
+    _written_key: tuple[Any, ...] | None = None
+    _written_at: datetime | None = None
     # Sent when the health changed between two runs of the coordinator.
     _signal: str
 
@@ -160,6 +168,16 @@ class _HealthBase(CoordinatorEntity[IntegrationCoordinator], SensorEntity):
     def _snapshot(self) -> tuple[Any, ...]:
         return (self.available, self.native_value, self.extra_state_attributes)
 
+    @staticmethod
+    def _key(snapshot: tuple[Any, ...]) -> tuple[Any, ...]:
+        """The snapshot without the values of the checks."""
+        return snapshot
+
+    def _remember(self, snapshot: tuple[Any, ...]) -> None:
+        self._written = snapshot
+        self._written_key = self._key(snapshot)
+        self._written_at = dt_util.utcnow()
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
@@ -168,19 +186,29 @@ class _HealthBase(CoordinatorEntity[IntegrationCoordinator], SensorEntity):
             )
         )
         # The platform writes the first state right after this.
-        self._written = self._snapshot()
+        self._remember(self._snapshot())
 
     @callback
     def _handle_coordinator_update(self) -> None:
         snapshot = self._snapshot()
         if snapshot == self._written:
             return
-        self._written = snapshot
+        if (
+            self._key(snapshot) == self._written_key
+            and self._written_at is not None
+            and dt_util.utcnow() - self._written_at < VALUE_WRITE_INTERVAL
+        ):
+            return
+        self._remember(snapshot)
         self.async_write_ha_state()
 
 
 def _state(level: Level | Answer) -> str | None:
     return None if level is Answer.UNKNOWN else level.value
+
+
+def _without_value(attributes: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in attributes.items() if k != "value"}
 
 
 def _check_attributes(result: CheckResult) -> dict[str, Any]:
@@ -230,6 +258,14 @@ class HealthSensor(_HealthBase):
     def _results(self) -> Mapping[str, CheckResult]:
         return self.coordinator.health.get(self._device_id, {})
 
+    @staticmethod
+    def _key(snapshot: tuple[Any, ...]) -> tuple[Any, ...]:
+        available, state, attributes = snapshot
+        checks = {
+            name: _without_value(check) for name, check in attributes["checks"].items()
+        }
+        return (available, state, attributes | {"checks": checks})
+
     @property
     def native_value(self) -> str | None:
         return _state(device_level(self._results().values()))
@@ -266,6 +302,12 @@ class HouseHealthSensor(DeadParrotEntity, _HealthBase):
     def __init__(self, entry: IntegrationConfigEntry) -> None:
         _HealthBase.__init__(self, entry.runtime_data.coordinator)
         DeadParrotEntity.__init__(self, entry, HEALTH)
+
+    @staticmethod
+    def _key(snapshot: tuple[Any, ...]) -> tuple[Any, ...]:
+        available, state, attributes = snapshot
+        own = [_without_value(check) for check in attributes["own"]]
+        return (available, state, attributes | {"own": own})
 
     def _entries(self) -> list[Level | Answer | None]:
         return [

@@ -359,7 +359,41 @@ async def test_no_state_write_without_a_change(
     await _check_at(hass, config_entry, freezer, 10)
     assert writes == []
 
-    hass.states.async_set(sensor.entity_id, "-51")
-    await _check_at(hass, config_entry, freezer, 15)
+    # Ten new values within the hour: the answer stays, nothing is written
+    # (#61).
+    for n in range(10):
+        hass.states.async_set(sensor.entity_id, str(-51 - n % 2))
+        await _check_at(hass, config_entry, freezer, 15 + 4 * n)
+    assert writes == []
+    assert hass.states.get(_health_id(hass, sensor)).attributes["checks"][
+        "signal"
+    ]["value"] == -50.0
+
+    # An hour after the last write, the value is written, once.
+    hass.states.async_set(sensor.entity_id, "-53")
+    await _check_at(hass, config_entry, freezer, 65)
+    await _check_at(hass, config_entry, freezer, 70)
     # The value is an attribute of the device; the house did not change.
     assert writes == [_health_id(hass, sensor)]
+    assert hass.states.get(_health_id(hass, sensor)).attributes["checks"][
+        "signal"
+    ]["value"] == -53.0
+
+
+async def test_a_new_answer_is_written_at_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    sensor = _sensor(hass, "wifi_drop_1")
+    await _setup(hass, config_entry)
+    entity_id = _health_id(hass, sensor)
+    hass.states.async_set(sensor.entity_id, "-51")
+    await _check_at(hass, config_entry, freezer, 5)
+    assert hass.states.get(entity_id).attributes["checks"]["signal"]["value"] == -50.0
+
+    # No value is no answer: written at once, with the current values.
+    hass.states.async_set(sensor.entity_id, "unknown")
+    await _check_at(hass, config_entry, freezer, 10)
+    signal = hass.states.get(entity_id).attributes["checks"]["signal"]
+    assert signal["answer"] == "unknown"
+    assert signal["value"] is None

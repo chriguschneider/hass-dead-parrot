@@ -482,3 +482,23 @@ Decided by: owner (#59).
   `steps`, so `equal` takes `"5"`.
 
 Decided by: owner (#60).
+
+## Amendment 2026-12-31: load of a burst and of the recorder (#61)
+
+Refines section 9.
+
+- **One look at the house per burst.** A change the watcher finds between two
+  runs is collected; the house is looked at again once, on the next turn of the
+  event loop, with every device that changed in the meantime. A change during
+  that look leads to one more. The five-minute run takes what is pending with
+  it; an action that promises an immediate effect (`set_check`, `reset_check`,
+  `mute`, `unmute`, `set_own_check`, `remove_own_check`, `confirm`) applies it
+  before it returns; unload cancels it. The minute of the notifier no longer
+  decides on its own, as the minute of the watcher already leads to one
+  decision. Critical messages keep their 30 second bundle.
+- **A sensor writes only when its answer changes**, as section 9 says: a
+  change of a check's `value` alone is written at most once an hour per Health
+  sensor. Any other change (answer, level, reason, since, cause, muted, new, a
+  check that appears or goes) is written at once, with the current values.
+
+Decided by: owner (#61).

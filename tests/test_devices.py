@@ -65,7 +65,12 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry):
 
 
 async def _at(hass: HomeAssistant, freezer, delta: timedelta) -> None:
-    """Move the clock to T0 + delta and run what is due."""
+    """Move the clock to T0 + delta and run what is due.
+
+    What a state set before caused runs first, at the time it was set: the
+    house is looked at again on the next turn of the event loop (#61).
+    """
+    await hass.async_block_till_done()
     freezer.move_to(T0 + delta)
     async_fire_time_changed(hass)
     await hass.async_block_till_done()

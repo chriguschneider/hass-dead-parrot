@@ -502,7 +502,9 @@ Stunden) und `since`, dazu `cause`, wenn das Problem durch das erklärt ist,
 woran das Gerät hängt, und `entity` bei einer Störungs-, Wert- oder eigenen
 Prüfung; `adjusted: true`, wenn eine Einstellung gilt,
 `urgent: true`, wenn es dringend ist, und `muted_until`, solange es stumm ist.
-Es wird nicht in der Datenbank gespeichert. Das Attribut `new` ist bei einem
+Es wird nicht in der Datenbank gespeichert. Ein neuer `value` allein
+aktualisiert den Sensor höchstens einmal pro Stunde, jede andere Änderung
+sofort. Das Attribut `new` ist bei einem
 neuen Gerät `true`, bis es bestätigt ist, `muted_until` ist da, solange das
 ganze Gerät stumm ist. Ein
 Gerät, das nicht
