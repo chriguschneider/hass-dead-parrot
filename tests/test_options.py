@@ -29,6 +29,7 @@ from custom_components.dead_parrot.const import (
     GONE_AFTER,
     RADIO_BLUETOOTH,
     RADIO_WIFI,
+    RADIO_ZIGBEE,
     RADIO_ZWAVE,
     SIGNAL_STEP,
 )
@@ -140,7 +141,11 @@ async def test_radios_can_be_chosen(
     result = await _configure(hass, config_entry, {CONF_RADIOS: [RADIO_WIFI]})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     # What is off is stored, not what is on (#62).
-    assert config_entry.options[CONF_RADIOS_OFF] == [RADIO_BLUETOOTH, RADIO_ZWAVE]
+    assert config_entry.options[CONF_RADIOS_OFF] == [
+        RADIO_BLUETOOTH,
+        RADIO_ZWAVE,
+        RADIO_ZIGBEE,
+    ]
     assert CONF_RADIOS not in config_entry.options
 
     # The form shows the radios that are on.
@@ -152,28 +157,43 @@ async def test_zwave_can_be_switched_off(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
     result = await _configure(
-        hass, config_entry, {CONF_RADIOS: [RADIO_WIFI, RADIO_BLUETOOTH]}
+        hass,
+        config_entry,
+        {CONF_RADIOS: [RADIO_WIFI, RADIO_BLUETOOTH, RADIO_ZIGBEE]},
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert config_entry.options[CONF_RADIOS_OFF] == [RADIO_ZWAVE]
 
     coordinator = await _setup(hass, config_entry)
-    assert coordinator._radios == {RADIO_WIFI, RADIO_BLUETOOTH}
+    assert coordinator._radios == {RADIO_WIFI, RADIO_BLUETOOTH, RADIO_ZIGBEE}
+
+
+async def test_zigbee_can_be_switched_off(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await _configure(
+        hass, config_entry, {CONF_RADIOS: [RADIO_WIFI, RADIO_BLUETOOTH, RADIO_ZWAVE]}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_RADIOS_OFF] == [RADIO_ZIGBEE]
+
+    coordinator = await _setup(hass, config_entry)
+    assert coordinator._radios == {RADIO_WIFI, RADIO_BLUETOOTH, RADIO_ZWAVE}
 
 
 async def test_beta_2_options_get_zwave(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
-    """An entry saved by 0.1.0-beta.2 knew only Wi-Fi and Bluetooth; Z-Wave is
-    on without a change by the user (#86)."""
+    """An entry saved by 0.1.0-beta.2 knew only Wi-Fi and Bluetooth; Z-Wave and
+    Zigbee are on without a change by the user (#86, #87)."""
     hass.config_entries.async_update_entry(
         config_entry, options={**ALL, CONF_RADIOS_OFF: [RADIO_BLUETOOTH]}
     )
     form = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI, RADIO_ZWAVE]
+    assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI, RADIO_ZWAVE, RADIO_ZIGBEE]
 
     coordinator = await _setup(hass, config_entry)
-    assert coordinator._radios == {RADIO_WIFI, RADIO_ZWAVE}
+    assert coordinator._radios == {RADIO_WIFI, RADIO_ZWAVE, RADIO_ZIGBEE}
 
 
 def _suggested(form: dict[str, Any]) -> dict[str, Any]:
@@ -189,7 +209,7 @@ async def test_a_later_radio_is_on(
 ) -> None:
     """Options saved before a radio existed leave it on, in the form and in
     the check; a stored list of the radios that are on is not read (#62)."""
-    later = (RADIO_WIFI, RADIO_BLUETOOTH, "zigbee")
+    later = (RADIO_WIFI, RADIO_BLUETOOTH, "thread")
     monkeypatch.setattr(config_flow, "RADIOS", later)
     monkeypatch.setattr(coordinator_module, "RADIOS", later)
     hass.config_entries.async_update_entry(
@@ -201,10 +221,10 @@ async def test_a_later_radio_is_on(
         },
     )
     form = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI, "zigbee"]
+    assert _suggested(form)[CONF_RADIOS] == [RADIO_WIFI, "thread"]
 
     coordinator = await _setup(hass, config_entry)
-    assert coordinator._radios == {RADIO_WIFI, "zigbee"}
+    assert coordinator._radios == {RADIO_WIFI, "thread"}
 
 
 async def test_at_least_one_radio(
@@ -219,7 +239,7 @@ async def test_unknown_radio_is_refused(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
     with pytest.raises(vol.Invalid):
-        await _configure(hass, config_entry, {CONF_RADIOS: ["zigbee"]})
+        await _configure(hass, config_entry, {CONF_RADIOS: ["thread"]})
 
 
 @pytest.mark.parametrize(

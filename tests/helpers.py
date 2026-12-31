@@ -32,6 +32,7 @@ def add_signal_sensor(
     disabled_by: er.RegistryEntryDisabler | None = None,
     device_name: str | None = None,
     translation_key: str | None = None,
+    identifier: str | None = None,
 ) -> er.RegistryEntry:
     """A device with one sensor, registered the way an integration does."""
     n = next(_counter)
@@ -39,7 +40,7 @@ def add_signal_sensor(
     source.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
         config_entry_id=source.entry_id,
-        identifiers={(platform, f"device_{n}")},
+        identifiers={(platform, identifier or f"device_{n}")},
         connections=(
             set()
             if connection is None
@@ -156,7 +157,10 @@ def bluetooth_address(hass: HomeAssistant, sensor: er.RegistryEntry) -> str:
 
 
 def import_means(
-    hass: HomeAssistant, entity_id: str, rows: list[tuple[datetime, float]]
+    hass: HomeAssistant,
+    entity_id: str,
+    rows: list[tuple[datetime, float]],
+    unit: str = "dBm",
 ) -> None:
     """Hourly means as the recorder keeps them for a `measurement` sensor."""
     async_import_statistics(
@@ -168,7 +172,7 @@ def import_means(
             "source": "recorder",
             "statistic_id": entity_id,
             "unit_class": None,
-            "unit_of_measurement": "dBm",
+            "unit_of_measurement": unit,
         },
         [{"start": start, "mean": v, "min": v, "max": v} for start, v in rows],
     )
