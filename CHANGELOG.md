@@ -9,19 +9,31 @@ release notes.
 
 ## [Unreleased]
 
-### Added
+## [v0.1.0-beta.2] — 2026-12-31
 
-- **Settings on the device page.** Devices get two controls under *Configuration*, for administrators: *When offline* shows which level applies (the default says what it is) and changes it, and *Muted* mutes the device until you switch it off. *When offline* is on every device that is not left out, also where the check is off, such as a TV or a device you switched off, so you can switch it on there; *Muted* is on every device with a Health sensor. Both show changes made with the actions at once, and the other way round. Requires restart.
-- `dead_parrot.mute` without `until` mutes until unmuted; such a mute shows `muted_until: null`, and `dead_parrot.get_devices` has a new field `muted`. Requires restart.
+![A device page: the battery is at 8 % and the health is daily; under Configuration the date the battery was replaced, a button for replaced now, the battery type 2× AAA, a mute switch and the level when offline.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/device-page.png)
 
-- **Battery type and last change, in place of Battery Notes.** Every device with a battery gets *Battery type* (`2× AAA`), *Battery replaced* and *Battery replaced now* under *Configuration*, for administrators. Until you enter a type it shows what the device says (Matter, with its quantity from Home Assistant 2026.12) or the type of another device of the same make and model. Every change is kept. A low battery message says what is needed and when it was last changed: *Battery 8 %, needs 2× AAA, last changed on 3 November.* Requires restart.
-- `dead_parrot.set_battery` and `dead_parrot.get_batteries` move the data from Battery Notes, device by device, and list them. Requires restart.
-- If the Battery Notes sensor goes away or is switched off, the device's own battery sensor takes over without a message and a running problem goes on. Requires restart.
+**Settings and battery details are now on the page of each device.** Choose there how urgent it is when a device goes offline, or mute it. Dead Parrot also remembers which battery a device needs and when you last changed it, so the low battery message tells you what to fetch from the drawer.
 
-### Fixed
+**This is a beta**, for people who like to test. In *Settings → Marketplace* choose *Include pre-releases* in the ⋮ menu of Dead Parrot to get it.
 
-- A message that failed is tried again a minute later, not sometimes in the same moment. Requires restart.
-- Home Assistant 2026.12 no longer logs a warning at every start about Dead Parrot reading the connections of a child device. A signal sensor on a child device is skipped, as before. Requires restart.
+**What you need to do:** restart Home Assistant after updating. If you use Battery Notes, nothing is copied by itself: copy its data first ([how](https://github.com/chriguschneider/hass-dead-parrot/blob/master/docs/settings.md#battery-type-and-changes)), then remove it if you like.
+
+### Details
+
+#### Added
+
+- **When offline and Muted on the device page**, for administrators. *When offline* shows the level that applies and changes it, also on a device that is not checked by default, such as a TV. *Muted* mutes a device until you switch it off. Changes made with the actions show there at once, and the other way round.
+- **Battery type, Battery replaced and Battery replaced now** on the page of every device whose battery is checked, for administrators. Until you enter a type it shows what the device says itself (Matter, with the quantity from Home Assistant 2026.12) or the type of another device of the same make and model. The button keeps the earlier changes.
+- **Low battery messages** say what is needed and when it was last changed: *Battery 8 %, needs 2× AAA, last changed on 3 November.*
+- **`dead_parrot.set_battery` and `dead_parrot.get_batteries`** copy the data from Battery Notes device by device, and list them.
+- **Battery Notes can go.** When its sensor is removed or its entry switched off, the device's own battery sensor takes over: no extra message, and a running problem goes on.
+- `dead_parrot.mute` without `until` mutes until you unmute; `dead_parrot.get_devices` has a new field `muted`.
+
+#### Fixed
+
+- A message that failed is tried again a minute later, not sometimes in the same moment.
+- Home Assistant 2026.12 no longer logs a warning about Dead Parrot at every start.
 
 ## [v0.1.0-beta.1] — 2026-12-31
 
@@ -71,5 +83,6 @@ release notes.
 - **Guides** in English (README and the pages under `docs/`) and German (`docs/de/anleitung.md`), plus `examples/dashboard.yaml`, a Markdown card listing open incidents. `dead_parrot.get_devices` returns every watched device with its health and checks. Entity ids are English in every language, so the guides fit a German Home Assistant too.
 - **Diagnostics** show counts and numbers per radio, without any name.
 
-[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.1...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.2...HEAD
+[v0.1.0-beta.2]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.2
 [v0.1.0-beta.1]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.1

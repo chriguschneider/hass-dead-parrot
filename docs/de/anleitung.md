@@ -264,7 +264,8 @@ bestätigen.
 ### Auf der Geräteseite
 
 Geräte haben auf ihrer Geräteseite unter *Konfiguration* bis zu zwei
-Bedienelemente, nur für Administratoren. Sie zeigen und
+Bedienelemente für Einstellungen und drei für die Batterie, nur für
+Administratoren. Sie zeigen und
 ändern dieselben Einstellungen wie die Aktionen unten: Eine Änderung per
 Aktion zeigt sich dort sofort, und umgekehrt.
 
@@ -619,7 +620,7 @@ und es löst kein Ereignis aus.
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
-| `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`, nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
+| `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`, nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
 | `text.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: die Batterie, die es braucht, etwa `2× AAA`; leer, solange unbekannt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor` oder `same_model`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
 | `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel. Nur Administratoren. |
@@ -630,7 +631,8 @@ nicht mehr.
 
 Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
 und die IDs des Zustandssensors und der Bedienelemente eines Geräts enden nach
-dem Namen des Geräts auf `_health`, `_when_offline` und `_muted`; die
+dem Namen des Geräts auf `_health`, `_when_offline`, `_muted`,
+`_battery_type`, `_battery_replaced` und `_battery_replaced_now`; die
 angezeigten Namen sind übersetzt.
 
 ## Aktionen
@@ -649,7 +651,7 @@ angezeigten Namen sind übersetzt.
 | `dead_parrot.set_own_check` | Administratoren: eine eigene Prüfung anlegen (`name`, `entity_id`, `condition`, `value`, `level`, `after` oder `steps`, `urgent`) oder mit `check` eine ändern. Die Antwort nennt ihr `check`. |
 | `dead_parrot.remove_own_check` | Administratoren: eine eigene Prüfung (`check`) samt ihren Stummschaltungen entfernen. |
 | `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
-| `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor), `type`, `quantity`, `source` (null, wenn eingetragen), `note` und `replaced` (jeder Wechsel, der älteste zuerst). |
+| `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note` und `replaced` (jeder Wechsel, der älteste zuerst). |
 
 Eine falsche Kombination (eine unbekannte Prüfung, `after` für `battery`, ein
 Zeitpunkt in der Vergangenheit, ein Sensor einer anderen Prüfung) wird mit
@@ -686,7 +688,8 @@ Was wann kommt:
 - **Sofort**, bei einem `critical`-Problem, das nicht stummgeschaltet ist und
   nicht durch das erklärt wird, woran das Gerät hängt: das Gerät, sein Bereich,
   was nicht stimmt und seit wann, etwa *Front Door Lock* / *Seit 15 Minuten
-  nicht erreichbar.* Probleme, die innert 30 Sekunden auftreten, sind eine
+  nicht erreichbar.* Bei schwacher Batterie stehen, soweit bekannt, der Typ und
+  der letzte Wechsel dabei. Probleme, die innert 30 Sekunden auftreten, sind eine
   Meldung; bei mehr als 5 Geräten nennt sie die ersten 5 nach Namen und die
   Zahl der übrigen. Ein Access Point sagt, wie viele Geräte an ihm hängen:
   *Fällt oft kurz aus: 7-mal in der letzten Stunde. 12 Geräte sind betroffen.*

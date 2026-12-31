@@ -14,8 +14,8 @@ fields are listed in [reference.md](reference.md#actions).
 
 ## On the device page
 
-Devices have up to two controls under *Configuration* on their device page,
-for administrators only. They show and change the same
+Devices have up to two controls for settings and three for the battery under
+*Configuration* on their device page, for administrators only. They show and change the same
 settings as the actions below: a change by action shows there at once, and
 the other way round.
 
@@ -57,7 +57,7 @@ Every device with the check `battery` has three more controls under
 - **Battery replaced** (`date.<device>_battery_replaced`): the day of the last
   change. A date set here corrects the last change, or is the first one.
 - **Battery replaced now** (`button.<device>_battery_replaced_now`): a change
-  now. Every change is kept, none is overwritten.
+  now. The changes before it are kept.
 
 `dead_parrot.set_battery` sets `type`, `quantity`, `note` and every change
 (`replaced`, moments with a time zone, none in the future; replaces those
