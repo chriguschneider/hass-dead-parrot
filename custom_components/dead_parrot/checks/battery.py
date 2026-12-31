@@ -8,6 +8,7 @@ lowest value counts.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 from ..levels import Answer, CheckResult, Level
 
@@ -20,14 +21,29 @@ HYSTERESIS = 5.0
 LOW = "low"
 
 
-def level(value: float, previous: Level | None) -> Level | None:
-    """The level of a value, `previous` being the level it had until now."""
-    for limit, step in STEPS:
-        if value < limit:
-            return step
-        if previous is not None and previous >= step and value < limit + HYSTERESIS:
-            return step
-    return None
+@dataclass(frozen=True, slots=True)
+class Rule:
+    """The steps `(percent, level)` of a numeric source, and the level of a
+    binary one that is `on`; changed by a setting (#50)."""
+
+    steps: tuple[tuple[float, Level], ...] = STEPS
+    low: Level = Level.DAILY
+
+
+def level(
+    value: float, previous: Level | None, steps: tuple[tuple[float, Level], ...] = STEPS
+) -> Level | None:
+    """The level of a value, `previous` being the level it had until now.
+
+    The highest step that applies counts.
+    """
+    found = [
+        step
+        for limit, step in steps
+        if value < limit
+        or (previous is not None and previous >= step and value < limit + HYSTERESIS)
+    ]
+    return max(found, default=None)
 
 
 def check(
@@ -36,6 +52,7 @@ def check(
     low: bool | None,
     last: CheckResult | None,
     offline: bool,
+    rule: Rule = Rule(),
 ) -> CheckResult:
     """The `battery` result of one device.
 
@@ -50,10 +67,10 @@ def check(
         return CheckResult(Answer.UNKNOWN)
     if low is not None:
         if low:
-            return CheckResult(Answer.PROBLEM, Level.DAILY, LOW)
+            return CheckResult(Answer.PROBLEM, rule.low, LOW)
         return CheckResult(Answer.OK)
     assert value is not None
-    found = level(value, None if last is None else last.level)
+    found = level(value, None if last is None else last.level, rule.steps)
     if found is None:
         return CheckResult(Answer.OK, value=value)
     return CheckResult(Answer.PROBLEM, found, LOW, value)

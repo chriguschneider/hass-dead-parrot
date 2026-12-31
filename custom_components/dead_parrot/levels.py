@@ -76,6 +76,10 @@ class CheckResult:
     device registry id of what the device hangs on when that explains the
     problem (ADR-0008 section 5). `entity` is the entity id behind a check
     that has one per sensor, such as `fault:<key>` (#48).
+
+    `adjusted` is True when a setting applies, `urgent` when a critical
+    problem should break through a silent phone, `muted_until` the end of a
+    mute that covers the check (#50).
     """
 
     answer: Answer
@@ -85,10 +89,18 @@ class CheckResult:
     since: datetime | None = None
     cause: str | None = None
     entity: str | None = None
+    adjusted: bool = False
+    urgent: bool = False
+    muted_until: datetime | None = None
 
     def __post_init__(self) -> None:
         if (self.level is None) == (self.answer is Answer.PROBLEM):
             raise ValueError("a level goes with a problem and only with one")
+
+    @property
+    def muted(self) -> bool:
+        """A problem that is muted: it stays visible and does not count."""
+        return self.level is not None and self.muted_until is not None
 
 
 def _severity(result: CheckResult) -> int:
@@ -122,16 +134,35 @@ def device_level(results: Iterable[CheckResult]) -> Level | Answer:
 
 
 def house_entry(results: Iterable[CheckResult]) -> Level | Answer | None:
-    """What a device adds to the house; None when it only counts as affected.
+    """What a device adds to the house; None when it only counts as affected
+    or muted.
 
-    Problems explained by a cause do not count under a level; the device's
-    other checks count as usual (ADR-0008 section 5).
+    Problems explained by a cause, and muted problems, do not count under a
+    level; the device's other checks count as usual (ADR-0008 section 5,
+    #50).
     """
     results = list(results)
-    state = device_level(r for r in results if r.cause is None)
-    if isinstance(state, Level) or all(r.cause is None for r in results):
+    counted = [r for r in results if not r.muted]
+    state = device_level(r for r in counted if r.cause is None)
+    if isinstance(state, Level) or (
+        len(counted) == len(results) and all(r.cause is None for r in results)
+    ):
         return state
     return None
+
+
+def is_affected(results: Iterable[CheckResult]) -> bool:
+    """Only problems explained by a cause, or muted ones, and one of the
+    first kind (ADR-0008 section 5)."""
+    results = list(results)
+    return house_entry(results) is None and any(
+        r.cause is not None and not r.muted for r in results
+    )
+
+
+def is_muted(results: Iterable[CheckResult]) -> bool:
+    """At least one muted problem (#50)."""
+    return any(r.muted for r in results)
 
 
 def house_level(states: Iterable[Level | Answer]) -> Level | Answer:

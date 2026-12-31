@@ -17,6 +17,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .checks import fault
+from .checks.battery import Rule as BatteryRule
+from .checks.dropouts import Rule as DropoutsRule
 from .checks.offline import NEVER_UNAVAILABLE
 from .const import DOMAIN
 from .defaults import (
@@ -61,12 +63,15 @@ class FaultSensor:
     """One fault sensor of a device: the name of its result and its default.
 
     `registry_id` is the entity registry id, which a rename keeps (#48).
+    `key` is the check name a setting uses, `fault:<key>`, without the
+    registry id that two sensors with the same key get in `name` (#50).
     """
 
     name: str
     entity_id: str
     registry_id: str
     fault: Fault
+    key: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +89,12 @@ class Device:
 
     `battery` are the entity ids of its battery source, `battery_binary` True
     when that is a binary sensor; `faults` its fault sensors (#48).
+
+    The rules of `dropouts` and `battery` are the built-in ones until the
+    watcher applies the settings (#50): then `default`, `battery` and
+    `faults` are those after the settings, `dropouts_rule` is None when
+    it is off, `adjusted` holds the names of the results a setting applies to and
+    `urgent` those that are urgent.
     """
 
     id: str
@@ -99,6 +110,10 @@ class Device:
     battery: tuple[str, ...] = ()
     battery_binary: bool = False
     faults: tuple[FaultSensor, ...] = ()
+    dropouts_rule: DropoutsRule | None = DropoutsRule()
+    battery_rule: BatteryRule = BatteryRule()
+    adjusted: frozenset[str] = frozenset()
+    urgent: frozenset[str] = frozenset()
 
     @property
     def never_unavailable(self) -> bool:
@@ -112,9 +127,18 @@ class Device:
         return self.entities
 
     @property
+    def has_dropouts(self) -> bool:
+        """Network equipment whose `dropouts` is not off."""
+        return self.network_state is not None and self.dropouts_rule is not None
+
+    @property
     def checked(self) -> bool:
         """True when the device has at least one check of the watcher."""
-        return self.default is not None or bool(self.battery or self.faults)
+        return (
+            self.default is not None
+            or self.has_dropouts
+            or bool(self.battery or self.faults)
+        )
 
     @property
     def watched(self) -> tuple[str, ...]:
@@ -122,7 +146,8 @@ class Device:
 
         Being offline matters for `offline`, and keeps a low battery (#48).
         """
-        ids = list(self.followed) if self.default or self.battery else []
+        followed = self.default or self.battery or self.has_dropouts
+        ids = list(self.followed) if followed else []
         ids += self.battery
         ids += (f.entity_id for f in self.faults)
         return tuple(dict.fromkeys(ids))
@@ -354,6 +379,7 @@ def _faults(group: list[_Candidate]) -> tuple[FaultSensor, ...]:
                     entity.entity_id,
                     entity.id,
                     default,
+                    fault.name(key),
                 )
                 for key, entity, default in found
             ),
