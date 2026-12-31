@@ -24,6 +24,7 @@ from .checks.value import Rule as ValueRule
 from .const import DOMAIN
 from .defaults import (
     BINARY_SENSOR,
+    CONNECTIVITY,
     NETWORK_EQUIPMENT_KEY,
     NO_BATTERY_TO_CHANGE,
     Default,
@@ -53,10 +54,6 @@ SHARED_CONNECTIONS = frozenset({dr.CONNECTION_NETWORK_MAC, dr.CONNECTION_BLUETOO
 # from somewhere else.
 SILENT_DOMAINS = frozenset({"button", "event", "scene", "update"})
 
-# docs/upstream.md, "Connection sensors": some integrations keep this binary
-# sensor available while every other entity of the device is gone.
-CONNECTIVITY = "connectivity"
-
 # The battery sources of a device in order (#48): the sensor that Battery
 # Notes, a helper, adds to the device comes before the device's own.
 BATTERY_NOTES = "battery_notes"
@@ -79,6 +76,8 @@ class FaultSensor:
     `registry_id` is the entity registry id, which a rename keeps (#48).
     `key` is the check name a setting uses, `fault:<key>`, without the
     registry id that two sensors with the same key get in `name` (#50).
+    `chosen`: a level is set for this one sensor, so a connection sensor's
+    check is there at once (#98).
     """
 
     name: str
@@ -86,6 +85,7 @@ class FaultSensor:
     registry_id: str
     fault: Fault
     key: str = ""
+    chosen: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -495,12 +495,17 @@ def _faults(
     once given stays (#59). A name chosen by the user has no influence.
     """
     found: list[tuple[str, er.RegistryEntry, Fault]] = []
-    for entity in (e for c in group for e in c.own):
-        device_class = _device_class(entity)
-        default = fault_default(
-            Entity(entity.platform, entity.domain, device_class, entity.translation_key)
-        )
-        if default is not None:
+    for candidate in group:
+        for entity in candidate.own:
+            device_class = _device_class(entity)
+            default = fault_default(
+                Entity(
+                    entity.platform, entity.domain, device_class, entity.translation_key
+                )
+            )
+            # The connection of a service is not that of a device (#98).
+            if default is None or (default.connection and candidate.is_service):
+                continue
             key = entity.translation_key or device_class or entity.domain
             found.append((fault.name(key), entity, default))
     named = stable_names([(base, entity) for base, entity, _ in found], names)

@@ -61,9 +61,10 @@ from .checks import (
     value,
 )
 from .const import DOMAIN
-from .devices import Device, async_discover
+from .defaults import CONNECTED_FOR
+from .devices import Device, FaultSensor, async_discover
 from .levels import Answer, CheckResult, Level
-from .settings import OwnCheck, Setting, Settings
+from .settings import SENSOR, Key, OwnCheck, Setting, Settings
 from .store import BatteryStore, DeviceRecords, DeviceStore, SettingsStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -175,6 +176,8 @@ class DeviceWatcher:
         self._by_entity: dict[str, str] = {}
         # Offline, but not judged yet: startup, or integration not loaded.
         self._pending: set[str] = set()
+        # Devices with a connection sensor whose check is not there yet (#98).
+        self._learning: set[str] = set()
         # Config entries of the devices that are not loaded, and since when.
         self._not_loaded: dict[str, datetime] = {}
         # The last state of network equipment other than `unavailable` and
@@ -389,6 +392,8 @@ class DeviceWatcher:
         self.raw = found.devices
         self._update_models()
         self._per_entry = Counter(d.config_entry_id for d in self.raw.values())
+        # Before the settings: the level of a connection sensor depends on it.
+        self._bridges = _hung_on(self.raw)
         devices = {device_id: self._applied(d) for device_id, d in self.raw.items()}
         changed = devices != self.devices
         followed = self.followed
@@ -722,13 +727,26 @@ class DeviceWatcher:
                 if setting.urgent:
                     urgent.add(BATTERY)
         faults = []
+        # One sensor, one result: an own check goes first (ADR-0008,
+        # amendment 2026-12-31, section 5).
+        own = {ref for check in found.own.values() for ref in check.sensors}
         for sensor in device.faults:
+            built_in = sensor.fault
+            chosen = False
+            if built_in.connection:
+                if own & {sensor.registry_id, sensor.entity_id}:
+                    continue
+                # What others hang on is critical, as a radio (ADR-0010).
+                if device_id in self._bridges:
+                    built_in = replace(built_in, level=Level.CRITICAL)
+                one = found.checks.get(Key(sensor.key, SENSOR, sensor.registry_id))
+                chosen = one is not None and one.level is not None
             rule = settings.fault_rule(
-                sensor.fault, resolve(sensor.name, sensor.key, sensor.registry_id)
+                built_in, resolve(sensor.name, sensor.key, sensor.registry_id)
             )
             if rule is None:
                 continue
-            faults.append(replace(sensor, fault=rule))
+            faults.append(replace(sensor, fault=rule, chosen=chosen))
             if rule.urgent and rule.level is not None:
                 urgent.add(sensor.name)
         values = []
@@ -809,6 +827,16 @@ class DeviceWatcher:
                 records.fault_since[device_id] = kept
             else:
                 del records.fault_since[device_id]
+        # Of every connection sensor found, also one an own check or a
+        # setting leaves out for now (#98).
+        connections = {
+            f.registry_id
+            for d in self.raw.values()
+            for f in d.faults
+            if f.fault.connection
+        }
+        for ref in records.connected_since.keys() - connections:
+            del records.connected_since[ref]
         with_values = {
             v.registry_id for d in self.devices.values() for v in d.values
         } | self.settings.own.keys()
@@ -826,6 +854,7 @@ class DeviceWatcher:
             if state is not None and _known(state.state):
                 self._last_network[device_id] = state.state
         self._pending &= checked
+        self._learning &= self.devices.keys()
         if records.to_json() != before:
             self._store.async_delay_save(records)
 
@@ -855,14 +884,12 @@ class DeviceWatcher:
             for mac in d.macs
         }
         parents: dict[str, frozenset[str]] = {}
-        bridges: set[str] = set()
         for device in self.devices.values():
             found = {
                 main
                 for via in device.via
                 if (main := self.main_of(via)) in self.devices and main != device.id
             }
-            bridges |= found
             for entity_id in device.trackers:
                 state = self.hass.states.get(entity_id)
                 ap_mac = None if state is None else state.attributes.get(AP_MAC)
@@ -886,7 +913,6 @@ class DeviceWatcher:
             if found:
                 parents[device.id] = frozenset(found)
         self.parents = parents
-        self._bridges = frozenset(bridges)
 
     @callback
     def _follow(self) -> None:
@@ -954,6 +980,8 @@ class DeviceWatcher:
             | records.dropouts.keys()
             | records.dropouts_since.keys()
             | records.fault_since.keys()
+            # A connection sensor's check appears after 7 days (#98).
+            | self._learning
             # `older_than` moves with the clock, a waiting time too (#54).
             | {d.id for d in self.devices.values() if d.values}
             | not_loaded,
@@ -1092,6 +1120,14 @@ class DeviceWatcher:
         kept = records.fault_since.get(device.id, {})
         starts: dict[str, datetime] = {}
         results = {}
+        # One loss is one problem: `offline` speaks while it waits or has one
+        # (ADR-0008, amendment 2026-12-31, section 1).
+        offline_now = (
+            device.default is not None
+            and any(f.fault.connection for f in device.faults)
+            and self._is_offline(device) is True
+        )
+        learning = False
         for sensor in device.faults:
             state = self.hass.states.get(sensor.entity_id)
             value = None if state is None else state.state
@@ -1107,6 +1143,15 @@ class DeviceWatcher:
                     since = state.last_changed
             if since is not None:
                 starts[sensor.registry_id] = since
+            if sensor.fault.connection:
+                if not self._connected(sensor, state, since, now):
+                    learning = True
+                    continue
+                if offline_now:
+                    results[sensor.name] = CheckResult(
+                        Answer.UNKNOWN, reason=OFFLINE, entity=sensor.entity_id
+                    )
+                    continue
             results[sensor.name] = fault.check(
                 fault=sensor.fault,
                 state=value,
@@ -1120,7 +1165,50 @@ class DeviceWatcher:
             else:
                 records.fault_since.pop(device.id, None)
             self._store.async_delay_save(records)
+        if learning:
+            self._learning.add(device.id)
+        else:
+            self._learning.discard(device.id)
         return results
+
+    @callback
+    def _connected(
+        self,
+        sensor: FaultSensor,
+        state: State | None,
+        since: datetime | None,
+        now: datetime,
+    ) -> bool:
+        """Whether the check of a connection sensor is there (#98).
+
+        It is once the sensor has been `on` for 7 days, or a level is set for
+        that sensor. An `off` shorter than the waiting time does not break the
+        7 days, nor do `unavailable` and `unknown`; a longer one does, until
+        the check is there. `since` is the start of its `off`.
+        """
+        records = self._records
+        on_since = records.connected_since.get(sensor.registry_id)
+        if on_since is not None and now - on_since >= CONNECTED_FOR:
+            return True
+        if state is not None and state.state == STATE_ON:
+            if on_since is None:
+                on_since = records.connected_since[sensor.registry_id] = (
+                    state.last_changed
+                )
+                self._store.async_delay_save(records)
+        elif (
+            on_since is not None
+            and since is not None
+            and state is not None
+            and sensor.fault.is_problem(state.state)
+            and now - since >= sensor.fault.after
+        ):
+            on_since = None
+            del records.connected_since[sensor.registry_id]
+            self._store.async_delay_save(records)
+        return sensor.chosen or (
+            on_since is not None and now - on_since >= CONNECTED_FOR
+        )
 
     @callback
     def _dropouts(self, device: Device, now: datetime) -> CheckResult:
@@ -1250,3 +1338,14 @@ class DeviceWatcher:
 
 def _known(state: str) -> bool:
     return state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+
+def _hung_on(devices: dict[str, Device]) -> frozenset[str]:
+    """Main ids of the devices another one hangs on by `via_device`."""
+    main_of = {m: d.id for d in devices.values() for m in d.members}
+    return frozenset(
+        main
+        for device in devices.values()
+        for via in device.via
+        if (main := main_of.get(via, via)) in devices and main != device.id
+    )
