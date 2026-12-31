@@ -13,6 +13,7 @@ change of one device reaches only its Health sensor and the house's, through
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -198,6 +199,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # during a restart automations listen only once Home Assistant has
         # started. None once sent.
         self._held: list[tuple[incidents.Step, dict[str, DeviceCheck]]] | None = []
+        # Main ids changed since the house was last looked at, None for all,
+        # and the task that will look (#61).
+        self._changed: set[str] | None = set()
+        self._recompute: asyncio.Task[None] | None = None
 
     async def async_load_store(self) -> None:
         """Read open incidents and accepted moments; never fails the setup."""
@@ -252,6 +257,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
                 self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._async_entry_changed
             )
         )
+        entry.async_on_unload(self._async_cancel_recompute)
         if self._count_from is _NOT_YET:
             entry.async_on_unload(async_at_started(self.hass, self._async_started))
         self.devices.async_start(entry)
@@ -290,10 +296,50 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     def _async_devices_changed(self, device_ids: set[str] | None) -> None:
         """The watcher judged again between two runs.
 
-        A device's change can explain the problems of the devices that hang
-        on it, so every device is looked at again and only those that changed
-        are told.
+        The house is looked at again once per burst, on the next turn of the
+        event loop: a bridge that fails takes hundreds of devices with it in
+        one go (#61).
         """
+        if self.data is None:
+            return
+        if device_ids is None:
+            self._changed = None
+        elif self._changed is not None:
+            self._changed |= device_ids
+        if self._recompute is None:
+            self._recompute = self.config_entry.async_create_task(
+                self.hass, self._async_recompute_soon(), eager_start=False
+            )
+
+    async def _async_recompute_soon(self) -> None:
+        self._recompute = None
+        self._async_recompute()
+
+    @callback
+    def _async_cancel_recompute(self) -> None:
+        """Nothing is pending any more: the run or an action did it."""
+        if self._recompute is not None:
+            self._recompute.cancel()
+            self._recompute = None
+        self._changed = set()
+
+    @callback
+    def async_recompute_now(self) -> None:
+        """Apply what is pending at once, e.g. before an action returns."""
+        if self._recompute is not None:
+            self._recompute.cancel()
+            self._recompute = None
+        self._async_recompute()
+
+    @callback
+    def _async_recompute(self) -> None:
+        """Every device is looked at again, as a device's change can explain
+        the problems of the devices that hang on it; only those that changed
+        are told.
+
+        A change while this runs schedules one more.
+        """
+        device_ids, self._changed = self._changed, set()
         if self.data is None:
             return
         before = self.health
@@ -301,7 +347,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if device_ids is None:
             self.async_update_listeners()
             return
-        changed = set(device_ids) | {
+        changed = device_ids | {
             device_id
             for device_id in before.keys() | self.health.keys()
             if before.get(device_id) != self.health.get(device_id)
@@ -314,6 +360,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     def async_confirm(self, device_id: str | None) -> None:
         """Confirm one new device, or all of them."""
         self.devices.async_confirm(device_id)
+        self.async_recompute_now()
 
     def _merged(self, device_id: str) -> dict[str, CheckResult]:
         """The signal checks and those of the watcher of one device.
@@ -413,6 +460,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     def async_settings_changed(self) -> None:
         """A setting or mute changed: every device is judged again at once."""
         self.devices.async_settings_changed()
+        self.async_recompute_now()
 
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]
@@ -601,6 +649,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             for name, result in results.items():
                 main[name] = worse(main[name], result) if name in main else result
         self.health = self._health()
+        # The listeners are told right after this: what was pending is done.
+        self._async_cancel_recompute()
         self._send(steps, checks)
         return checks
 
