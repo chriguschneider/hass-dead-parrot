@@ -26,10 +26,10 @@ for it. Its state answers *what happens if I ignore it until tomorrow?*
 The state is the highest level of the device's checks. The attribute `checks`
 lists them (`signal`, `offline`, `dropouts`, `battery`, `fault:…`, `value:…`,
 `own:…`), each with `answer` (`problem`, `ok`, `unknown`, or `unset` for a
-fault sensor without a default), `level`, `reason` (`weaker`, `weak`, `gone`,
+fault sensor without a default), `level`, `reason` (`weaker`, `weak`, `learning_rule`, `gone`,
 `waiting`, `dropouts`, `integration`, `low`, `fault`, `missing`, or the
 condition of a value or own check: `above`, `below`, `on`, `off`, `equal`,
-`not_equal`, `older_than`, `not_reported`), `value` (dBm, dropouts in the last
+`not_equal`, `older_than`, `not_reported`), `value` (dBm, `lqi` for Zigbee, dropouts in the last
 hour, battery in percent, the number of a value check, or the age in hours of
 a point in time) and `since`, `cause` when the problem is explained by what
 the device hangs on, and `entity` for a fault, value or own check;
@@ -72,7 +72,7 @@ translated.
 |---|---|
 | `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
 | `dead_parrot.confirm` | "I know this device": one new device (`device_id`), or every new device without one. |
-| `dead_parrot.get_devices` | Returns every watched device with `device_id`, `name`, `area`, `health` (the state of its Health sensor, `null` for unknown), `new`, `muted` (`true` while the whole device is muted), `muted_until` (null when not muted or muted without an end) and `checks` as on the Health sensor. A device with a signal sensor also has `signal`: `radio`, `entity`, `usual`, `spread`, `current` and `status` (`normal`, `better`, `weaker`, `gone`, `learning`, as the incidents sensor counts it). |
+| `dead_parrot.get_devices` | Returns every watched device with `device_id`, `name`, `area`, `health` (the state of its Health sensor, `null` for unknown), `new`, `muted` (`true` while the whole device is muted), `muted_until` (null when not muted or muted without an end) and `checks` as on the Health sensor. A device with a signal sensor also has `signal`: `radio`, `entity`, `usual`, `spread`, `current`, `unit` (`dBm`, or `lqi` for Zigbee) and `status` (`normal`, `better`, `weaker`, `gone`, `learning`, as the incidents sensor counts it). |
 | `dead_parrot.set_check` | Administrators: change a check (`check`) for one fault or value sensor (`entity_id`), one device (`device_id`) or all, with `level`, `after`, `limits`, `count`, `urgent`. Replaces only the fields given. |
 | `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault or value sensor, one device or all. |
 | `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment, without `until` until unmuted; an own check without a device by its `check` alone. |
@@ -95,7 +95,7 @@ reloads the integration; open incidents stay.
 
 | Option | Meaning | Default |
 |---|---|---|
-| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth, Z-Wave. At least one. A device on a radio that is switched off keeps its Health, `offline`, `battery` and messages; only its signal is not compared. What is stored is `radios_off`, the radios switched off, so a radio added in a later version is on. | all |
+| `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth, Z-Wave, Zigbee (learned and shown only, see [signal.md](signal.md)). At least one. A device on a radio that is switched off keeps its Health, `offline`, `battery` and messages; only its signal is not compared. What is stored is `radios_off`, the radios switched off, so a radio added in a later version is on. | all |
 | `excluded_devices` | Devices to leave out, from every check. Any registry entry of a device leaves out the whole device. | none |
 | `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone in an incident (1 to 1440). Its health waits for the waiting time of its kind, unless the incident is shared. | 5 |
 | `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |

@@ -42,6 +42,12 @@ states and long-term statistics.
   (`ZWaveJSStatisticsSensorEntityDescription.entity_registry_enabled_default
   = False`). A Z-Wave device has no connection, so the radio is told by the
   platform `zwave_js` and the translation key.
+- **Zigbee2MQTT link quality** (#87): the table above, measured
+  2026-12-30, is all that is recorded: platform `mqtt`, unit `lqi`, no device
+  class, no device connection, disabled by default, state class
+  `measurement`. The radio is told by platform and unit. The device
+  identifiers Zigbee2MQTT registers are **not** recorded here, so they are not
+  read yet. Zigbee history exists only from 2026-12-30.
 - **Not a device's link quality:** Bermuda (distance tracking), `mobile_app`
   (a phone moves) and the Z-Wave controller's background noise. Leave them out.
 - **Entity ids do not tell the radio:** both `_rssi` and `_signal_strength`
