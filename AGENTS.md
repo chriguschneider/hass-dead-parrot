@@ -172,6 +172,7 @@ custom_components/dead_parrot/
 ├── defaults.py          # waiting time, level and value table of a check by kind (pure)
 ├── checks/              # one file per check: signal, offline, dropouts, battery, fault, value (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
+├── replacement.py       # was the battery changed: the rule of ADR-0011 (pure)
 ├── devices.py           # which devices there are: registry entries grouped
 ├── watcher.py           # follows the entities behind `offline`, minute timer
 ├── sources.py           # find signal sensors, tell the radio, read statistics
@@ -227,7 +228,8 @@ fill it in.
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
 - **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
-  `settings.py`, `messages.py`, `texts.py` and `checks/` import nothing from
+  `replacement.py`, `settings.py`, `messages.py`, `texts.py` and `checks/`
+  import nothing from
   Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
