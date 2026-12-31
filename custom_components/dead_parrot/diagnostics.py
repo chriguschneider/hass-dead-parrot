@@ -108,9 +108,22 @@ async def async_get_config_entry_diagnostics(
             "new": sum(d in coordinator.devices.new for d in coordinator.health),
             "unset": count_unset(coordinator.health.values()),
             "messages": _messages(entry),
+            "batteries": _batteries(coordinator),
         },
         TO_REDACT,
     )
+
+
+def _batteries(coordinator: IntegrationCoordinator) -> dict[str, int]:
+    """Counts only: a type, a note or a moment can name a device (#74)."""
+    found = coordinator.devices.batteries.devices.values()
+    return {
+        "devices": len(found),
+        "with_type": sum(b.type is not None for b in found),
+        "with_note": sum(b.note is not None for b in found),
+        "changes": sum(len(b.replaced) for b in found),
+        "deleted": sum(b.deleted is not None for b in found),
+    }
 
 
 def _by_integration(coordinator: IntegrationCoordinator) -> dict[str, dict[str, int]]:

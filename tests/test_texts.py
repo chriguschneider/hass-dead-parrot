@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -152,9 +152,41 @@ def test_the_examples_of_the_issue() -> None:
     assert title == "3 neue Probleme"
     assert text.splitlines() == [
         "Garden Sensor: seit 12 Stunden nicht erreichbar",
-        "Access Point Attic: Batterie schwach: 8 %",
-        "Front Door Lock: Batterie schwach: 9.5 %",
+        # The battery as #74 says it; without a type or a change, no more.
+        "Access Point Attic: Batterie 8 %",
+        "Front Door Lock: Batterie 9.5 %",
     ]
+
+
+def test_a_battery_says_what_is_needed() -> None:
+    """The example of #74; the parts that are unknown are left out."""
+    names = Names(
+        {"d": ("Garden Sensor", "zha"), "lock": ("Front Door Lock", "zwave_js")},
+        batteries={
+            "d": ("2× AAA", date(2026, 11, 3)),
+            "lock": ("", date(2025, 6, 1)),
+        },
+    )
+    low = Problem("d", BATTERY, Level.DAILY, "low", value=8.0)
+    assert render(Message(SUMMARY, problems=(low,)), EN, NOW, names)[1] == (
+        "Garden Sensor: battery 8 %, needs 2× AAA, last changed on 3 November"
+    )
+    assert render(Message(CRITICAL, "t", (low,)), DE, NOW, names)[1] == (
+        "Batterie 8 %, braucht 2× AAA, zuletzt gewechselt am 3. November."
+    )
+    assert render(Message(CRITICAL, "t", (low,)), EN, NOW, names)[1] == (
+        "Battery 8 %, needs 2× AAA, last changed on 3 November."
+    )
+    # No type, a change in another year, a binary sensor without a value.
+    binary = Problem("lock", BATTERY, Level.DAILY, "low")
+    assert texts.line(binary, DE, NOW, names) == (
+        "Front Door Lock: Batterie schwach, zuletzt gewechselt am 1. Juni 2025"
+    )
+    assert texts.line(binary, EN, NOW, names) == (
+        "Front Door Lock: battery low, last changed on 1 June 2025"
+    )
+    # Nothing known: the level alone.
+    assert texts.line(low, EN, NOW, NAMES) == "Garden Sensor: battery 8 %"
 
 
 def test_english() -> None:

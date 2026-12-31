@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, OWN, SIGNAL, VALUE
 from .checks.battery import LOW
@@ -63,13 +63,16 @@ class Names:
     `devices` maps a device registry id to its display name and integration,
     `entities` an entity id to the name of the sensor, `units` to its unit.
     `checks` maps the key of an own check to its name (#54); an own check
-    without a device is in `devices` under its key.
+    without a device is in `devices` under its key. `batteries` maps a
+    device to the battery it needs (`2× AAA`, empty when unknown) and the
+    local day it was last changed (#74).
     """
 
     devices: Mapping[str, tuple[str, str]] = field(default_factory=dict)
     entities: Mapping[str, str] = field(default_factory=dict)
     units: Mapping[str, str] = field(default_factory=dict)
     checks: Mapping[str, str] = field(default_factory=dict)
+    batteries: Mapping[str, tuple[str, date | None]] = field(default_factory=dict)
 
     def device(self, device_id: str) -> str:
         return self.devices.get(device_id, (device_id, ""))[0]
@@ -290,6 +293,65 @@ def _value_phrase(
     return _pick(texts, lang).format(v=_with_unit(problem.value, unit))
 
 
+_MONTHS = {
+    DE: (
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ),
+    EN: (
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ),
+}
+
+
+def day(value: date, lang: str, now: datetime) -> str:
+    """A day in words, with its year only when it is not this year:
+    "3. November", "3 November 2025"."""
+    month = _MONTHS[lang][value.month - 1]
+    text = f"{value.day}. {month}" if lang == DE else f"{value.day} {month}"
+    return text if value.year == now.year else f"{text} {value.year}"
+
+
+def _battery_phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
+    """What is needed: "battery 8 %, needs 2× AAA, last changed on 3
+    November"; the parts that are unknown are left out (#74)."""
+    de = lang == DE
+    if problem.value is None:
+        parts = [label(problem, lang, names)]
+    else:
+        parts = [f"{'Batterie' if de else 'battery'} {_number(problem.value)} %"]
+    kind, last = names.batteries.get(problem.device_id, ("", None))
+    if kind:
+        parts.append(f"braucht {kind}" if de else f"needs {kind}")
+    if last is not None:
+        when = day(last, lang, now)
+        parts.append(
+            f"zuletzt gewechselt am {when}" if de else f"last changed on {when}"
+        )
+    return ", ".join(parts)
+
+
 def phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
     """What, and since when: "seit 15 Minuten nicht erreichbar"."""
     de = lang == DE
@@ -302,8 +364,8 @@ def phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
             return f"fällt oft kurz aus: {n}-mal in der letzten Stunde"
         return f"keeps dropping out: {n} times in the last hour"
     text = label(problem, lang, names)
-    if what == (BATTERY, LOW) and problem.value is not None:
-        return f"{text}: {_number(problem.value)} %"
+    if what == (BATTERY, LOW):
+        return _battery_phrase(problem, lang, now, names)
     if what == (SIGNAL, WEAK) and problem.value is not None:
         return f"{text}: {_number(problem.value)} dBm"
     if problem.since is None:

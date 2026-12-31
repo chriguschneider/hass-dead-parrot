@@ -1,10 +1,12 @@
 """Actions `accept`, `confirm` and `get_devices`, and for administrators
 `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
-`test_message` (#52), `set_own_check` and `remove_own_check` (#54)."""
+`test_message` (#52), `set_own_check` and `remove_own_check` (#54),
+`set_battery` and `get_batteries` (#74)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -24,7 +26,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
-from . import settings
+from . import batteries, settings
 from .checks import (
     BATTERY,
     DROPOUTS,
@@ -80,6 +82,12 @@ ATTR_NAME = "name"
 ATTR_CONDITION = "condition"
 ATTR_STEPS = "steps"
 ATTR_VALUE = "value"
+SERVICE_SET_BATTERY = "set_battery"
+SERVICE_GET_BATTERIES = "get_batteries"
+ATTR_TYPE = "type"
+ATTR_QUANTITY = "quantity"
+ATTR_NOTE = "note"
+ATTR_REPLACED = "replaced"
 
 _TARGET = {
     vol.Required(ATTR_CHECK): cv.string,
@@ -169,6 +177,24 @@ SET_OWN_CHECK_SCHEMA = vol.Schema(
 
 REMOVE_OWN_CHECK_SCHEMA = vol.Schema({vol.Required(ATTR_CHECK): cv.string})
 
+# Null or an empty text takes a field back (#74).
+SET_BATTERY_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): cv.string,
+        vol.Optional(ATTR_TYPE): vol.Any(
+            None, vol.All(cv.string, vol.Length(max=batteries.MAX_TEXT))
+        ),
+        vol.Optional(ATTR_QUANTITY): vol.Any(
+            None,
+            vol.All(vol.Coerce(int), vol.Range(min=1, max=batteries.MAX_QUANTITY)),
+        ),
+        vol.Optional(ATTR_NOTE): vol.Any(
+            None, vol.All(cv.string, vol.Length(max=batteries.MAX_TEXT))
+        ),
+        vol.Optional(ATTR_REPLACED): vol.All(cv.ensure_list, [cv.datetime]),
+    }
+)
+
 ACCEPT_SCHEMA = vol.All(
     vol.Schema(
         {
@@ -239,6 +265,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_REMOVE_OWN_CHECK,
         _async_remove_own_check,
         REMOVE_OWN_CHECK_SCHEMA,
+    )
+    # Battery data, for administrators like the device page (#74).
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_BATTERY, _async_set_battery, SET_BATTERY_SCHEMA
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_GET_BATTERIES,
+        _async_get_batteries,
+        supports_response=SupportsResponse.ONLY,
     )
 
 
@@ -641,6 +678,88 @@ async def _async_remove_own_check(call: ServiceCall) -> None:
     if not coordinator.devices.settings.remove_own(key):
         raise _refused(Invalid("unknown_own_check", check=key))
     coordinator.async_settings_changed()
+
+
+def _battery_device(coordinator: IntegrationCoordinator, device_id: str) -> str:
+    """The main id of a device with a battery, its check on or off; raises
+    `Invalid`."""
+    main = coordinator.devices.main_of(device_id)
+    device = coordinator.devices.raw.get(main)
+    if device is None or not device.battery:
+        raise Invalid("no_battery", device_id=device_id)
+    return main
+
+
+def _text(value: str | None) -> str | None:
+    """A text as given; empty is none."""
+    return None if value is None or not value.strip() else value.strip()
+
+
+async def _async_set_battery(call: ServiceCall) -> None:
+    """Only the fields given are replaced; `replaced` replaces every change."""
+    coordinator = _coordinator(call.hass)
+    data = call.data
+    found = coordinator.devices.batteries
+    try:
+        given = {ATTR_TYPE, ATTR_QUANTITY, ATTR_NOTE, ATTR_REPLACED} & data.keys()
+        if not given:
+            raise Invalid("no_battery_field")
+        main = _battery_device(coordinator, data[ATTR_DEVICE_ID])
+        battery = found.get(main)
+        if ATTR_TYPE in data:
+            quantity, kind = batteries.parse(_text(data[ATTR_TYPE]))
+            battery = replace(battery, type=kind, quantity=quantity)
+        if ATTR_QUANTITY in data:
+            battery = replace(battery, quantity=data[ATTR_QUANTITY])
+        if ATTR_NOTE in data:
+            battery = replace(battery, note=_text(data[ATTR_NOTE]))
+        if ATTR_REPLACED in data:
+            battery = replace(
+                battery,
+                replaced=batteries.changes(data[ATTR_REPLACED], dt_util.utcnow()),
+            )
+    except (Invalid, batteries.Invalid) as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key=err.key,
+            translation_placeholders=err.placeholders or None,
+        ) from err
+    found.set(main, battery)
+    coordinator.devices.async_batteries_changed()
+    coordinator.async_update_listeners()
+
+
+async def _async_get_batteries(call: ServiceCall) -> ServiceResponse:
+    """Every device with a battery, its check on or off (#74)."""
+    hass = call.hass
+    coordinator = _coordinator(hass)
+    watcher = coordinator.devices
+    dev_reg = dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+    devices = []
+    for device_id, device in watcher.raw.items():
+        if not device.battery or (entry := dev_reg.async_get(device_id)) is None:
+            continue
+        area = None if entry.area_id is None else area_reg.async_get_area(entry.area_id)
+        result = coordinator.health.get(device_id, {}).get(BATTERY)
+        battery = watcher.batteries.get(device_id)
+        kind = watcher.battery_kind(device_id)
+        devices.append(
+            {
+                "device_id": device_id,
+                "name": entry.name_by_user or entry.name,
+                "area": None if area is None else area.name,
+                "level": None if result is None else result.value,
+                "type": None if kind is None else kind.type,
+                "quantity": None if kind is None else kind.quantity,
+                # null when entered, else where the type comes from.
+                "source": None if kind is None else kind.source,
+                "note": battery.note,
+                "replaced": [m.isoformat() for m in battery.replaced],
+            }
+        )
+    devices.sort(key=lambda d: (d["name"] or "", d["device_id"]))
+    return {"devices": devices}
 
 
 def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:

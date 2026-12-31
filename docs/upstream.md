@@ -103,6 +103,14 @@ Assistant shows them.
 
 - **Battery Notes** adds a sensor with translation key `battery_plus` to the
   device it describes, under its own config entry, in percent.
+- **Matter** adds a sensor with translation key `battery_replacement_description`
+  (the type, such as `AAA`). From Home Assistant **2026.12** it also adds a
+  sensor with translation key `battery_quantity` (`PowerSourceBatQuantity` in
+  `homeassistant/components/matter/sensor.py`, tag `2026.12.0`; diagnostic
+  category, not created when the device reports 0). The version in
+  `requirements_test.txt` (2026.10.4) does not have it, so it is read when it
+  is there. A quantity in the type text (`2x AAA`) wins over it; a quantity
+  that is missing, 0 or not a whole number leaves the type alone.
 - **No battery to change:** `huawei_solar` (house storage), `mobile_app`,
   `familylink`, `husqvarna_automower`, `dreame_vacuum` and `aiper` charge
   themselves.

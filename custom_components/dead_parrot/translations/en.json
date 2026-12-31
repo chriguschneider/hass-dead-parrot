@@ -72,6 +72,14 @@
     "button": {
       "accept_all": {
         "name": "Accept all"
+      },
+      "battery_replaced_now": {
+        "name": "Battery replaced now"
+      }
+    },
+    "date": {
+      "battery_replaced": {
+        "name": "Battery replaced"
       }
     },
     "event": {
@@ -129,6 +137,20 @@
         "state_attributes": {
           "until": {
             "name": "Until"
+          }
+        }
+      }
+    },
+    "text": {
+      "battery_type": {
+        "name": "Battery type",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "sensor": "The device",
+              "same_model": "Same model"
+            }
           }
         }
       }
@@ -254,6 +276,18 @@
     },
     "unreadable": {
       "message": "The steps are not readable: each one is an object with value, level and after."
+    },
+    "in_the_future": {
+      "message": "{moment} is in the future."
+    },
+    "needs_time_zone": {
+      "message": "{moment} has no time zone."
+    },
+    "no_battery": {
+      "message": "The device {device_id} has no battery."
+    },
+    "no_battery_field": {
+      "message": "Give at least one of type, quantity, note or replaced."
     }
   },
   "issues": {
@@ -444,6 +478,36 @@
           "description": "The key of the own check, such as own:3f2a9c1b."
         }
       }
+    },
+    "set_battery": {
+      "name": "Set battery",
+      "description": "Sets which battery a device needs and when it was changed, for example to move data from another integration. Only the fields given are replaced. For administrators.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "A device with a battery."
+        },
+        "type": {
+          "name": "Type",
+          "description": "Such as AAA, CR2032 or Rechargeable; 2x AAA sets the quantity too. Empty takes it back."
+        },
+        "quantity": {
+          "name": "Quantity",
+          "description": "How many batteries (1 to 100). Empty takes it back."
+        },
+        "note": {
+          "name": "Note",
+          "description": "Free text. Empty takes it back."
+        },
+        "replaced": {
+          "name": "Replaced",
+          "description": "One or several moments with a time zone, such as 2026-11-03T10:00:00+01:00. Replaces every change stored."
+        }
+      }
+    },
+    "get_batteries": {
+      "name": "Get batteries",
+      "description": "Returns every device with a battery: level, type, quantity, note and every change. For administrators."
     }
   }
 }

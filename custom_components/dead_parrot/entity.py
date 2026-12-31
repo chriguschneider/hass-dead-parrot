@@ -23,7 +23,7 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import incidents
+from . import batteries, incidents
 from .baseline import BETTER
 from .const import DOMAIN, signal_device_health
 from .coordinator import DeviceCheck, IntegrationConfigEntry, IntegrationCoordinator
@@ -120,6 +120,53 @@ class DeviceSettingEntity(CoordinatorEntity[IntegrationCoordinator]):
         """A setting changed: every device is judged again, and every entity
         that shows it is told."""
         self.coordinator.async_settings_changed()
+
+
+class BatteryEntity(DeviceSettingEntity):
+    """Battery data of one device with the check `battery` (#74).
+
+    Reads and writes the battery data of the watcher only.
+    """
+
+    def _shown(self) -> bool:
+        return self._device_id in self.coordinator.devices.with_battery
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._shown()
+
+    @property
+    def _battery(self) -> batteries.Battery:
+        return self.coordinator.devices.batteries.get(self._device_id)
+
+    def _store(self, battery: batteries.Battery) -> None:
+        devices = self.coordinator.devices
+        devices.batteries.set(self._device_id, battery)
+        devices.async_batteries_changed()
+        # Every device of the same model may show another type now.
+        self.coordinator.async_update_listeners()
+
+
+@callback
+def async_follow_battery_devices(
+    hass: HomeAssistant,
+    entry: IntegrationConfigEntry,
+    domain: str,
+    key: str,
+    make: Callable[[dr.DeviceEntry], Entity],
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """One entity on every device with the check `battery` (#74)."""
+    coordinator = entry.runtime_data.coordinator
+    async_follow_devices(
+        hass,
+        entry,
+        domain,
+        f"_{key}",
+        lambda: coordinator.devices.with_battery,
+        make,
+        async_add_entities,
+    )
 
 
 def _round(value: float | None) -> float | None:
@@ -308,24 +355,44 @@ def async_follow_devices(
     coordinator = entry.runtime_data.coordinator
     added: set[str] = set()
 
+    def _stale(watched: set[str]) -> list[er.RegistryEntry]:
+        ent_reg = er.async_get(hass)
+        dev_reg = dr.async_get(hass)
+        return [
+            entity
+            for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+            if entity.domain == domain
+            and entity.unique_id.endswith(suffix)
+            and entity.unique_id not in keep
+            and (device_id := entity.unique_id.removesuffix(suffix)) not in watched
+            # Home Assistant disables the entities of a disabled device and
+            # enables them with it; one removed now would come back disabled.
+            and not _is_disabled(dev_reg, device_id)
+        ]
+
+    async def _async_remove_later() -> None:
+        ent_reg = er.async_get(hass)
+        for entity in _stale(set(wanted())):
+            ent_reg.async_remove(entity.entity_id)
+
     @callback
     def _sync() -> None:
         watched = set(wanted())
         ent_reg = er.async_get(hass)
         dev_reg = dr.async_get(hass)
-        for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-            device_id = entity.unique_id.removesuffix(suffix)
-            if (
-                entity.domain == domain
-                and entity.unique_id.endswith(suffix)
-                and entity.unique_id not in keep
-                and device_id not in watched
-                # Home Assistant disables the entities of a disabled device and
-                # enables them with it; one removed now would come back
-                # disabled.
-                and not _is_disabled(dev_reg, device_id)
-            ):
+        later = False
+        for entity in _stale(watched):
+            on = entity.device_id
+            if on is None or dev_reg.async_get(on) is None:
+                # Its device was just deleted: Home Assistant takes the
+                # registry entries on it off the device one by one, and each
+                # entity handles that in a task of its own; an entry removed
+                # in between, by a run of the coordinator, is gone by then.
+                later = True
+            else:
                 ent_reg.async_remove(entity.entity_id)
+        if later:
+            entry.async_create_task(hass, _async_remove_later(), eager_start=False)
         added.intersection_update(watched)
 
         new = []

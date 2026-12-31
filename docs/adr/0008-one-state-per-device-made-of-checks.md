@@ -540,3 +540,12 @@ changed from the card or the device page, by administrators only. A mute may
 have no end.
 
 Decided by: owner (#73, ADR-0009).
+
+## Amendment 2026-12-31: battery type and changes (#74)
+
+Section 6 is amended by ADR-0009 section 4: every device with the check
+`battery` also gets a `text` for its battery type, a `date` and a `button`
+for its changes, of category `config`. They are data the user entered, not
+results of a check, which stay attributes of Health. `battery` still reads
+Battery Notes first and the device's own sensor next; when the first goes, the
+second answers without a message.

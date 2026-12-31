@@ -23,12 +23,18 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import (
+    ATTR_RESTORED,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+)
 from homeassistant.core import (
     CALLBACK_TYPE,
     CoreState,
     Event,
     HomeAssistant,
+    State,
     callback,
 )
 from homeassistant.helpers import device_registry as dr
@@ -42,7 +48,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import settings
+from . import batteries, settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
 from .checks import (
     BATTERY,
@@ -58,7 +64,7 @@ from .const import DOMAIN
 from .devices import Device, async_discover
 from .levels import Answer, CheckResult, Level
 from .settings import OwnCheck, Setting, Settings
-from .store import DeviceRecords, DeviceStore, SettingsStore
+from .store import BatteryStore, DeviceRecords, DeviceStore, SettingsStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -136,6 +142,11 @@ class DeviceWatcher:
         self._records = DeviceRecords()
         self._settings_store = SettingsStore(hass)
         self.settings = Settings()
+        # Battery type and changes, by main id; they move and leave like the
+        # settings, but a deleted device keeps them for 30 days (#74).
+        self._battery_store = BatteryStore(hass)
+        self.batteries = batteries.Batteries()
+        self._models: dict[tuple[str, str], batteries.Kind] = {}
         # The devices as found, with their built-in defaults.
         self.raw: dict[str, Device] = {}
         # Devices of `raw` per config entry: an entry with one device is that
@@ -149,6 +160,8 @@ class DeviceWatcher:
         self._names: dict[str, str] = {}
         # The devices after the settings.
         self.devices: dict[str, Device] = {}
+        # Main ids of the devices with the check `battery` (#74).
+        self.with_battery: frozenset[str] = frozenset()
         # The watcher's checks of every checked device, by main registry id.
         self.results: dict[str, dict[str, CheckResult]] = {}
         # What each device hangs on: main ids of its bridges and access point.
@@ -215,11 +228,48 @@ class DeviceWatcher:
         """Read the stored records and settings; never fails the setup."""
         self._records = await self._store.async_load()
         self.settings = await self._settings_store.async_load()
+        self.batteries = await self._battery_store.async_load()
 
     async def async_save_now(self) -> None:
         """Write the records at once, e.g. before the entry unloads."""
         await self._store.async_save(self._records)
         await self._settings_store.async_save(self.settings)
+        await self._battery_store.async_save(self.batteries)
+
+    @callback
+    def async_batteries_changed(self) -> None:
+        """Battery data were entered: save them, and the types of the same
+        model follow."""
+        self._battery_store.async_delay_save(self.batteries)
+        self._update_models()
+
+    @callback
+    def _update_models(self) -> None:
+        self._models = batteries.same_model(
+            {device_id: d.model for device_id, d in self.raw.items()}, self.batteries
+        )
+
+    def battery_kind(self, device_id: str) -> batteries.Kind | None:
+        """The battery type of a device: entered, named by the device, or
+        that of the same model in this house (#74)."""
+        device = self.raw.get(device_id)
+        sensor = None
+        if device is not None and device.battery_type is not None:
+            state = self.hass.states.get(device.battery_type)
+            if state is not None and _known(state.state):
+                sensor = state.state
+        quantity = None
+        if device is not None and device.battery_quantity is not None:
+            state = self.hass.states.get(device.battery_quantity)
+            if state is not None and _known(state.state):
+                quantity = state.state
+        return batteries.kind_of(
+            self.batteries.get(device_id),
+            sensor,
+            None if device is None else device.model,
+            self._models,
+            quantity,
+        )
 
     @callback
     def async_settings_changed(self) -> None:
@@ -319,6 +369,7 @@ class DeviceWatcher:
         self.left_out = found.left_out
         self._names = found.names
         self.raw = found.devices
+        self._update_models()
         self._per_entry = Counter(d.config_entry_id for d in self.raw.values())
         devices = {device_id: self._applied(d) for device_id, d in self.raw.items()}
         changed = devices != self.devices
@@ -327,6 +378,7 @@ class DeviceWatcher:
         if changed:
             self._carry(self.devices, devices, now)
             self.devices = devices
+            self.with_battery = frozenset(d.id for d in devices.values() if d.battery)
             self._main_of = {m: d.id for d in devices.values() for m in d.members}
             self._by_entity = {
                 e: d.id for d in devices.values() if d.checked for e in d.watched
@@ -586,19 +638,27 @@ class DeviceWatcher:
         self._store.async_delay_save(self._records)
         if self.settings.move(old, new):
             self._settings_store.async_delay_save(self.settings)
+        if self.batteries.move(old, new):
+            self._battery_store.async_delay_save(self.batteries)
         self.moves.append((old, new))
 
     @callback
     def _forget_deleted(self) -> None:
         """Settings and mutes leave with a deleted device or sensor, not with
-        a disabled one (#50)."""
+        a disabled one (#50); battery data 30 days later (#74)."""
         dev_reg = dr.async_get(self.hass)
         entities = er.async_get(self.hass).entities
+
+        def exists(device_id: str) -> bool:
+            return dev_reg.async_get(device_id) is not None
+
         if self.settings.forget(
-            lambda device_id: dev_reg.async_get(device_id) is not None,
+            exists,
             lambda registry_id: entities.get_entry(registry_id) is not None,
         ):
             self._settings_store.async_delay_save(self.settings)
+        if self.batteries.forget(exists, dt_util.utcnow()):
+            self._battery_store.async_delay_save(self.batteries)
 
     def _applied(self, device: Device) -> Device:
         """The device after the settings (#50)."""
@@ -623,11 +683,12 @@ class DeviceWatcher:
             if dropouts_rule is not None and setting.urgent:
                 urgent.add(DROPOUTS)
         battery_ids, battery_rule = device.battery, device.battery_rule
+        battery_sources = device.battery_sources
         if device.battery:
             setting = resolve(BATTERY, BATTERY)
             rule = settings.battery_rule(setting)
             if rule is None:
-                battery_ids = ()
+                battery_ids, battery_sources = (), ()
             else:
                 battery_rule = rule
                 if setting.urgent:
@@ -657,7 +718,7 @@ class DeviceWatcher:
             default=default,
             dropouts_rule=dropouts_rule,
             battery=battery_ids,
-            battery_binary=device.battery_binary and bool(battery_ids),
+            battery_sources=battery_sources,
             battery_rule=battery_rule,
             faults=tuple(faults),
             values=tuple(values),
@@ -940,12 +1001,34 @@ class DeviceWatcher:
         return results
 
     @callback
+    def _battery_source(self, device: Device) -> tuple[list[State | None], bool]:
+        """The states of the first battery source that is there, and whether
+        it is binary.
+
+        A source is there while one of its entities is provided: it has a
+        state other than the `unavailable` Home Assistant writes for an
+        entity that nobody provides (`restored`). So when Battery Notes goes
+        away the device's own sensor answers at once, without a gap, and
+        when it comes back it answers again (#74).
+        """
+        for entity_ids, binary in device.battery_sources:
+            states = [self.hass.states.get(e) for e in entity_ids]
+            if any(
+                s is not None and not s.attributes.get(ATTR_RESTORED) for s in states
+            ):
+                return states, binary
+        if not device.battery_sources:
+            return [], False
+        entity_ids, binary = device.battery_sources[0]
+        return [self.hass.states.get(e) for e in entity_ids], binary
+
+    @callback
     def _battery(self, device: Device) -> CheckResult:
         """`battery` of one device; keeps the last result that had a value."""
-        states = [self.hass.states.get(e) for e in device.battery]
+        states, binary = self._battery_source(device)
         known = [s.state for s in states if s is not None and fault.known(s.state)]
         value = low = None
-        if device.battery_binary:
+        if binary:
             if known:
                 low = STATE_ON in known
         else:

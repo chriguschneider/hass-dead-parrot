@@ -34,6 +34,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from . import messages, texts
+from .checks import BATTERY
 from .const import (
     CONF_LANGUAGE,
     CONF_SAY_WHEN_OVER,
@@ -302,7 +303,16 @@ class Notifier:
                 if isinstance(unit, str):
                     units[problem.entity] = unit
         checks = {p.check: own[p.check].name for p in problems if p.check in own}
-        return texts.Names(devices, entities, units, checks)
+        watcher = self._coordinator.devices
+        found = {}
+        for device_id in {p.device_id for p in problems if p.check == BATTERY}:
+            kind = watcher.battery_kind(device_id)
+            last = watcher.batteries.get(device_id).last
+            found[device_id] = (
+                "" if kind is None else kind.text,
+                None if last is None else dt_util.as_local(last).date(),
+            )
+        return texts.Names(devices, entities, units, checks, found)
 
     @callback
     def _async_send_message(self, message: Message, now: datetime) -> None:

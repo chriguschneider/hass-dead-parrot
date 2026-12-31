@@ -156,3 +156,27 @@ remove_own_check:
       example: "own:3f2a9c1b"
       selector:
         text:
+set_battery:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+    type:
+      example: "2x AAA"
+      selector:
+        text:
+    quantity:
+      example: 2
+      selector:
+        number:
+          min: 1
+          max: 100
+    note:
+      selector:
+        text:
+    replaced:
+      example: '["2026-03-14T09:30:00+01:00", "2026-11-03T10:00:00+01:00"]'
+      selector:
+        object:
+get_batteries:

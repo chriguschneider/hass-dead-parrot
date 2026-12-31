@@ -42,6 +42,32 @@ option, or another level, switches the check on again and brings Health and
 *Muted* back. Waiting times, battery limits and mutes with a date are changed
 with the actions.
 
+## Battery type and changes
+
+Every device with the check `battery` has three more controls under
+*Configuration*, for administrators:
+
+- **Battery type** (`text.<device>_battery_type`): `2× AAA`, `CR2032`,
+  `Rechargeable`. `AAA`, `2x AAA`, `2 x AAA` and `2×AAA` are read as quantity
+  and type, any other text as the type; an empty text takes it back. A
+  quantity of 1 is shown as the type alone. Until one is entered it shows
+  what the device names itself (Matter, `source: sensor`), else the type
+  entered for another device of the same manufacturer and model in the house
+  (`source: same_model`).
+- **Battery replaced** (`date.<device>_battery_replaced`): the day of the last
+  change. A date set here corrects the last change, or is the first one.
+- **Battery replaced now** (`button.<device>_battery_replaced_now`): a change
+  now. Every change is kept, none is overwritten.
+
+`dead_parrot.set_battery` sets `type`, `quantity`, `note` and every change
+(`replaced`, moments with a time zone, none in the future; replaces those
+stored) of one device. To move the data from Battery Notes, call it once per
+device with the values of that device; `dead_parrot.get_batteries` lists every
+device with its level, type, quantity, note and changes to check the result.
+The data are in `.storage/dead_parrot.batteries`, move with the device like
+the settings (#59) and stay for 30 days after the device is deleted, as long
+as Home Assistant gives a device that is added again its old id.
+
 ## Changing a check
 
 Every built-in check can be changed for one fault or value sensor, one device

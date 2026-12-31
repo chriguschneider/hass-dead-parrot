@@ -72,6 +72,14 @@
     "button": {
       "accept_all": {
         "name": "Alle akzeptieren"
+      },
+      "battery_replaced_now": {
+        "name": "Batterie jetzt gewechselt"
+      }
+    },
+    "date": {
+      "battery_replaced": {
+        "name": "Batterie gewechselt"
       }
     },
     "event": {
@@ -129,6 +137,20 @@
         "state_attributes": {
           "until": {
             "name": "Bis"
+          }
+        }
+      }
+    },
+    "text": {
+      "battery_type": {
+        "name": "Batterietyp",
+        "state_attributes": {
+          "source": {
+            "name": "Quelle",
+            "state": {
+              "sensor": "Das Gerät",
+              "same_model": "Gleiches Modell"
+            }
           }
         }
       }
@@ -254,6 +276,18 @@
     },
     "unreadable": {
       "message": "Die Stufen sind nicht lesbar: jede ist ein Objekt mit value, level und after."
+    },
+    "in_the_future": {
+      "message": "{moment} liegt in der Zukunft."
+    },
+    "needs_time_zone": {
+      "message": "{moment} hat keine Zeitzone."
+    },
+    "no_battery": {
+      "message": "Das Gerät {device_id} hat keine Batterie."
+    },
+    "no_battery_field": {
+      "message": "Gib mindestens eines von type, quantity, note oder replaced an."
     }
   },
   "issues": {
@@ -444,6 +478,36 @@
           "description": "Der Schlüssel der eigenen Prüfung, etwa own:3f2a9c1b."
         }
       }
+    },
+    "set_battery": {
+      "name": "Batterie setzen",
+      "description": "Setzt, welche Batterie ein Gerät braucht und wann sie gewechselt wurde, zum Beispiel um Daten aus einer anderen Integration zu übernehmen. Ersetzt nur die angegebenen Felder. Nur für Administratoren.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Ein Gerät mit Batterie."
+        },
+        "type": {
+          "name": "Typ",
+          "description": "Zum Beispiel AAA, CR2032 oder Akku; 2x AAA setzt auch die Anzahl. Leer nimmt ihn zurück."
+        },
+        "quantity": {
+          "name": "Anzahl",
+          "description": "Wie viele Batterien (1 bis 100). Leer nimmt sie zurück."
+        },
+        "note": {
+          "name": "Notiz",
+          "description": "Freier Text. Leer nimmt sie zurück."
+        },
+        "replaced": {
+          "name": "Gewechselt",
+          "description": "Ein oder mehrere Zeitpunkte mit Zeitzone, zum Beispiel 2026-11-03T10:00:00+01:00. Ersetzt alle gespeicherten Wechsel."
+        }
+      }
+    },
+    "get_batteries": {
+      "name": "Batterien abrufen",
+      "description": "Liefert jedes Gerät mit Batterie: Stand, Typ, Anzahl, Notiz und jeden Wechsel. Nur für Administratoren."
     }
   }
 }

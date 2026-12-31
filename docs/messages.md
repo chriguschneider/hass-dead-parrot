@@ -22,6 +22,8 @@ app's action `notify.mobile_app_<phone>` gets everything below; any other
   first 5 by name and the number of the others. An access point says how many
   devices hang on it: *Keeps dropping out: 7 times in the last hour. 12 devices
   are affected.* Each problem comes once.
+  A low battery says what is needed when that is known: *Battery 8 %, needs
+  2× AAA, last changed on 3 November.* Parts that are unknown are left out.
 - **When it is over**, the same notification is replaced by *OK again: Front
   Door Lock* / *Was offline for 2 hours.* (option `say_when_over`). A problem
   you mute, switch off, or whose device you delete is only removed from the

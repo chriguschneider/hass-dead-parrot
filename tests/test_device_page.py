@@ -415,6 +415,31 @@ async def test_they_move_with_a_new_main_entry(
     assert _switch(hass, other).attributes["until"] is None
 
 
+async def test_a_main_entry_with_a_sensor_hands_them_on_cleanly(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """A removed sensor starts a run of the coordinator at once, while Home
+    Assistant is still taking the entries of the removed device off it; the
+    controls of that device must not be removed before they have handled it
+    (#74). Before, Home Assistant failed an assertion in the entity."""
+    freezer.move_to(T0)
+    main = _loaded(
+        hass, add_device(hass, "hue", (LIGHT, LIGHT, ("sensor", None)), mac=MAC)
+    )
+    freezer.tick(1)
+    other = _loaded(hass, add_device(hass, "esphome", (LIGHT,), mac=MAC))
+    freezer.move_to(T0)
+    await _setup(hass, config_entry)
+    await _choose(hass, main, "critical")
+
+    dr.async_get(hass).async_remove_device(main.id)
+    await _at(hass, freezer, timedelta(seconds=10))
+
+    assert _entity_id(hass, "select", main) is None
+    assert _entity_id(hass, "switch", main) is None
+    assert _select(hass, other).state == "critical"
+
+
 async def test_they_go_with_a_device_left_out(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:

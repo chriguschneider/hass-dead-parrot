@@ -104,7 +104,7 @@ All attributes are in the [reference](docs/reference.md#health).
 |---|---|---|
 | `offline` | every device | all its entities are `unavailable` for longer than its kind allows: 15 minutes for locks and UniFi network equipment, 12 hours for most others |
 | `dropouts` | UniFi network equipment | it drops out 5 times within an hour |
-| `battery` | devices with a battery | below 30 % (`info`) or 10 % (`daily`) |
+| `battery` | devices with a battery | below 30 % (`info`) or 10 % (`daily`); the device page keeps its battery type and changes, [in place of Battery Notes](docs/settings.md#battery-type-and-changes) |
 | `fault:<key>` | smoke, gas, problem and other fault sensors | the sensor reports a fault for long enough |
 | `value:<key>` | disk, memory, processor, backup and a few more | a value is past its limit |
 | `signal` | Wi-Fi and Bluetooth devices with a signal sensor | it is clearly weaker than usual, or gone |
