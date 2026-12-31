@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -348,7 +349,8 @@ class Notifier:
                 )
             else:
                 return False
-        except (HomeAssistantError, ValueError) as err:
+        # A target that refuses the data raises vol.Invalid.
+        except (HomeAssistantError, vol.Invalid, ValueError) as err:
             _LOGGER.debug("Sending to %s failed: %s", target, err)
             return False
         return True
