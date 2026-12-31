@@ -45,3 +45,9 @@ written as external statistics into Home Assistant's own recorder, not into
 One action of another integration may be called: sending a message to the
 notify targets chosen in the options. None is chosen by default. Decided by:
 ADR-0008.
+
+Built in #52: `notify.py` is the only file that calls such an action, a
+`notify.<name>` action or `notify.send_message` for a notify entity, and only
+for the targets in the options. What was sent is kept in
+`.storage/dead_parrot.messages` so that a restart repeats nothing; it is no
+history of states. Decided by: ADR-0008, amendment of the sixth step.

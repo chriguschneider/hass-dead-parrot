@@ -200,7 +200,7 @@ count, not those of helpers. The first matching row counts:
 | `synology_dsm` | `status` (advice on settings, not a defect) | `info` | 1 hour |
 | `brother` | all | `info` | 1 hour |
 | `miele` | `notification_active` | not watched, it also says that a programme has finished | |
-| `miele`, `vzug`, `solar_twin`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | class `problem` | `daily` | 5 minutes |
+| `miele`, `vzug`, `bright_side`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | class `problem` | `daily` | 5 minutes |
 | `dreame_vacuum`, `husqvarna_automower` | sensor `error`, anything but `no_error` (and `wait_updating` for the mower) | `daily` | 5 minutes |
 | `huawei_solar` | sensors `alarm`, `alarms`, anything but `None` | `daily` | 5 minutes |
 | any | class `moisture` | no default: a leak, or just rain | |
@@ -262,7 +262,7 @@ all devices.
 | `after` | `offline`, `fault:…` | Minutes until it is a problem (0 to 20160, 14 days). |
 | `limits` | `battery` | Percent per level, replaces the table above; a level that is missing is not used. Not together with `level`, except `off`; `level` alone gives every step that level. |
 | `count` | `dropouts` | Dropouts within one hour (2 to 100). |
-| `urgent` | all but `signal` | A critical problem should break through a silent phone; stored and shown now, used by the messages later. |
+| `urgent` | all but `signal` | A critical problem breaks through a silent phone (see [Messages](#messages)). |
 
 - `check` is `offline`, `dropouts`, `battery`, `signal`, or `fault:<key>` as
   the Health sensor lists it, without an appended registry id. `entity_id` is
@@ -418,6 +418,7 @@ no longer counts.
 | `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment. |
 | `dead_parrot.unmute` | Administrators: end a mute earlier; without `check` every mute of the device. |
 | `dead_parrot.get_settings` | Administrators: returns every setting and mute, and the built-in defaults. |
+| `dead_parrot.test_message` | Administrators: sends one test message, clearly marked, to every message target; with `urgent: true` as an urgent one. The answer lists the targets that `failed`. |
 
 A wrong combination (an unknown check, `after` for `battery`, a moment in the
 past, a sensor of another check) is refused with a message that says what is
@@ -434,6 +435,61 @@ reloads the integration; open incidents stay.
 | `excluded_devices` | Devices to leave out, from every check. | none |
 | `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone in an incident (1 to 1440). Its health waits for the waiting time of its kind, unless the incident is shared. | 5 |
 | `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |
+| `targets` | Section *Messages*: where messages go, any number of `notify` actions (such as `notify.mobile_app_<phone>`) and notify entities. | none: no messages |
+| `summary_time` | Section *Messages*: time of the daily summary. | 08:00 |
+| `urgent_breaks_through` | Section *Messages*: checks marked `urgent` break through a silent phone. | on |
+| `say_when_over` | Section *Messages*: replace a critical message by one that says it is over and how long it lasted. Off: it is only removed. | on |
+
+## Messages
+
+Dead Parrot can send messages to your phone. It is off until you choose a
+target: Settings → Devices & services → Dead Parrot → **Configure**, section
+**Messages**, **Targets**. The companion app's action
+`notify.mobile_app_<phone>` gets everything below; any other `notify` action
+or notify entity gets title and text only. Then try it with
+`dead_parrot.test_message`.
+
+What arrives when:
+
+- **At once**, for a `critical` problem that is not muted and not explained by
+  what the device hangs on: the device, its area, what is wrong and since when,
+  such as *Front Door Lock* / *Offline for 15 minutes.* Problems that come up
+  within 30 seconds are one message; with more than 5 devices it names the
+  first 5 by name and the number of the others. An access point says how many
+  devices hang on it: *Keeps dropping out: 7 times in the last hour. 12 devices
+  are affected.* Each problem comes once.
+- **When it is over**, the same notification is replaced by *OK again: Front
+  Door Lock* / *Was offline for 2 hours.* (option `say_when_over`). A problem
+  you mute, switch off, or whose device you delete is only removed from the
+  phone.
+- **Once a day** at `summary_time`, only if a `daily` or `critical` problem is
+  there that no summary has named yet: the new ones first, then how many known
+  ones are still open, and the integrations that are not loaded. Five or more
+  devices with the same problem in one integration are one line. The same
+  broken lamp is in one summary, not in every one. If Home Assistant was not
+  running at that time, the summary comes after the start, until 4 hours
+  after `summary_time`; otherwise the next day.
+- **Never** for `info`, muted problems and devices explained by a cause, and
+  nothing in the first ten minutes after Home Assistant started. A restart
+  sends nothing twice. When you choose a target for the first time, the open
+  critical problems are sent once.
+
+**A silent phone.** A critical message arrives at once but a silent phone
+stays silent, unless the check is `urgent`: by default smoke, gas, carbon
+monoxide, overheating and overpowering. Change it per sensor, device or for
+all with `dead_parrot.set_check` and `urgent`, or switch it off for all with
+`urgent_breaks_through`. On Android, critical messages use their own
+notification channel *dead_parrot_critical*, the summary
+*dead_parrot_summary*, and urgent ones *alarm_stream*: change sound and
+importance of each on the phone. On iOS an urgent message is a critical alert.
+
+A target that fails does not stop the others: a critical message is tried
+again every minute for 30 minutes, a summary for an hour, then the log says
+so. A target that no longer exists shows up under Settings → Repairs.
+
+Texts are in German when Home Assistant is set to German, otherwise in
+English. If you prefer to build your own messages, the event
+`event.dead_parrot_incident` and the Health sensors stay as they are.
 
 ## What to do with an incident
 

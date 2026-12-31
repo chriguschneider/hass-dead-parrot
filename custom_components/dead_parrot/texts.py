@@ -1,0 +1,401 @@
+"""The texts of the messages, in German and English (#52).
+
+Pure Python on purpose: nothing here imports Home Assistant. Plain facts, no
+jokes (ADR-0008 section 7): what, where, since when. German uses Swiss
+spelling: "ss", never the sharp s. Any other language gets English.
+
+A phrase is written as it stands after a device's name ("Garden Sensor:
+seit 12 Stunden nicht erreichbar"), German nouns capitalized; a sentence
+capitalizes its first letter.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, SIGNAL
+from .checks.battery import LOW
+from .checks.offline import GONE
+from .checks.signal import WEAK, WEAKER
+from .messages import CRITICAL, OVER, SUMMARY, Ended, Message, Problem
+
+DE = "de"
+EN = "en"
+LANGUAGES = (DE, EN)
+
+# A critical message names this many devices, a summary this many lines
+# (#52).
+MAX_DEVICES = 5
+MAX_LINES = 8
+# This many devices with the same check, reason and integration are one line
+# of the summary, with two of them as examples (#52).
+GROUP_MIN = 5
+EXAMPLES = 2
+
+# Shelly adds this to the key of a protection with a channel (#48).
+_CHANNEL_SUFFIX = "_with_channel_name"
+
+
+def language(code: str | None) -> str:
+    """German for any German, English for everything else."""
+    if code and code.replace("_", "-").split("-")[0].lower() == DE:
+        return DE
+    return EN
+
+
+def display_name(name: str, area: str | None) -> str:
+    """The name as the user set it, with its area unless it names it."""
+    if area and area.casefold() not in name.casefold():
+        return f"{name} ({area})"
+    return name
+
+
+def _capitalized(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+@dataclass(frozen=True, slots=True)
+class Names:
+    """What the texts need to know beyond the problems.
+
+    `devices` maps a device registry id to its display name and integration,
+    `entities` an entity id to the name of the sensor.
+    """
+
+    devices: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    entities: Mapping[str, str] = field(default_factory=dict)
+
+    def device(self, device_id: str) -> str:
+        return self.devices.get(device_id, (device_id, ""))[0]
+
+    def integration(self, device_id: str) -> str:
+        return self.devices.get(device_id, ("", ""))[1]
+
+    def sort_key(self, device_id: str) -> tuple[str, str]:
+        return (self.device(device_id).casefold(), device_id)
+
+
+# --- durations --------------------------------------------------------------
+
+# unit: (singular, plural, plural after German "seit")
+_UNITS = {
+    DE: {
+        "minute": ("Minute", "Minuten", "Minuten"),
+        "hour": ("Stunde", "Stunden", "Stunden"),
+        "day": ("Tag", "Tage", "Tagen"),
+    },
+    EN: {
+        "minute": ("minute", "minutes", "minutes"),
+        "hour": ("hour", "hours", "hours"),
+        "day": ("day", "days", "days"),
+    },
+}
+
+
+def duration(delta: timedelta, lang: str, *, since: bool = False) -> str:
+    """A duration in words, rounded down: minutes below an hour, hours below
+    two days, then days. `since` gives the German dative ("seit 2 Tagen")."""
+    minutes = max(1, int(delta.total_seconds() // 60))
+    if minutes < 60:
+        count, unit = minutes, "minute"
+    elif minutes < 48 * 60:
+        count, unit = minutes // 60, "hour"
+    else:
+        count, unit = minutes // (24 * 60), "day"
+    one, many, many_since = _UNITS[lang][unit]
+    return f"{count} {one if count == 1 else (many_since if since else many)}"
+
+
+# --- what a problem is ------------------------------------------------------
+
+# The fault keys of the table in `defaults.py` (#48) and the device classes of
+# fault sensors, as (German, English). A lock without a translation key or
+# device class gets the key `lock`.
+FAULTS: Mapping[str, tuple[str, str]] = {
+    "smoke": ("Rauch erkannt", "smoke detected"),
+    "smoke_alarm_detected": ("Rauch erkannt", "smoke detected"),
+    "gas": ("Gas erkannt", "gas detected"),
+    "carbon_monoxide": ("Kohlenmonoxid erkannt", "carbon monoxide detected"),
+    "co_alarm_detected": ("Kohlenmonoxid erkannt", "carbon monoxide detected"),
+    "heat": ("Hitze erkannt", "heat detected"),
+    "moisture": ("Feuchtigkeit erkannt", "moisture detected"),
+    "problem": ("meldet eine Störung", "reports a problem"),
+    "safety": ("meldet ein Sicherheitsproblem", "reports a safety problem"),
+    "overheating": ("überhitzt", "overheating"),
+    "overpowering": ("überlastet", "overloaded"),
+    "overcurrent": ("Überstrom", "overcurrent"),
+    "overvoltage": ("Überspannung", "overvoltage"),
+    "restart_required": ("Neustart nötig", "restart required"),
+    "lock": ("klemmt", "jammed"),
+    "disk_exceed_bad_sector_thr": (
+        "Festplatte mit zu vielen defekten Sektoren",
+        "disk with too many bad sectors",
+    ),
+    "disk_below_remain_life_thr": (
+        "Festplatte am Ende ihrer Lebensdauer",
+        "disk near the end of its life",
+    ),
+    "status": ("meldet einen Sicherheitshinweis", "reports security advice"),
+    "error": ("meldet einen Fehler", "reports an error"),
+    "alarm": ("meldet einen Alarm", "reports an alarm"),
+    "alarms": ("meldet einen Alarm", "reports an alarm"),
+    "weak_panel": ("meldet ein schwaches Modul", "reports a weak panel"),
+}
+
+# What a check found, without a time, by (check, reason).
+LABELS: Mapping[tuple[str, str], tuple[str, str]] = {
+    (OFFLINE, GONE): ("nicht erreichbar", "offline"),
+    (DROPOUTS, DROPOUTS): ("fällt oft kurz aus", "keeps dropping out"),
+    (BATTERY, LOW): ("Batterie schwach", "battery low"),
+    (SIGNAL, WEAKER): ("Signal schwächer als üblich", "signal weaker than usual"),
+    (SIGNAL, WEAK): ("Signal schwach", "signal weak"),
+}
+_UNKNOWN = ("Problem", "problem")
+
+
+def fault_key(check: str) -> str | None:
+    """The key of a `fault:<key>` check, without a registry id or channel."""
+    kind, _, rest = check.partition(":")
+    if kind != FAULT or not rest:
+        return None
+    return rest.split(":")[0].removesuffix(_CHANNEL_SUFFIX)
+
+
+def _pick(pair: tuple[str, str], lang: str) -> str:
+    return pair[0] if lang == DE else pair[1]
+
+
+def label(problem: Problem, lang: str, names: Names) -> str:
+    """What the problem is, without a time: "Batterie schwach"."""
+    if (key := fault_key(problem.check)) is not None:
+        if key in FAULTS:
+            return _pick(FAULTS[key], lang)
+        # An unknown fault key: the name of its sensor.
+        if problem.entity is not None:
+            return names.entities.get(problem.entity, problem.entity)
+        return key
+    if problem.reason is None:
+        return _pick(_UNKNOWN, lang)
+    return _pick(LABELS.get((problem.check, problem.reason), _UNKNOWN), lang)
+
+
+def _number(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else f"{value:.1f}"
+
+
+def phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
+    """What, and since when: "seit 15 Minuten nicht erreichbar"."""
+    de = lang == DE
+    what = (problem.check, problem.reason)
+    if what == (DROPOUTS, DROPOUTS) and problem.value is not None:
+        n = _number(problem.value)
+        if de:
+            return f"fällt oft kurz aus: {n}-mal in der letzten Stunde"
+        return f"keeps dropping out: {n} times in the last hour"
+    text = label(problem, lang, names)
+    if what == (BATTERY, LOW) and problem.value is not None:
+        return f"{text}: {_number(problem.value)} %"
+    if what == (SIGNAL, WEAK) and problem.value is not None:
+        return f"{text}: {_number(problem.value)} dBm"
+    if problem.since is None:
+        return text
+    d = duration(now - problem.since, lang, since=True)
+    if what == (OFFLINE, GONE):
+        return f"seit {d} nicht erreichbar" if de else f"offline for {d}"
+    return f"{text}, seit {d}" if de else f"{text}, for {d}"
+
+
+def _affected(count: int, lang: str, *, verb: bool) -> str:
+    if lang == DE:
+        noun = "1 Gerät" if count == 1 else f"{count} Geräte"
+        return (
+            f"{noun} {'ist' if count == 1 else 'sind'} betroffen"
+            if verb
+            else (f"{noun} betroffen")
+        )
+    noun = "1 device" if count == 1 else f"{count} devices"
+    return (
+        f"{noun} {'is' if count == 1 else 'are'} affected"
+        if verb
+        else (f"{noun} affected")
+    )
+
+
+def sentence(problem: Problem, lang: str, now: datetime, names: Names) -> str:
+    """The problem as a sentence, with the devices it affects."""
+    text = f"{_capitalized(phrase(problem, lang, now, names))}."
+    if problem.affected:
+        text += f" {_affected(problem.affected, lang, verb=True)}."
+    return text
+
+
+def _in_line(problem: Problem, lang: str, now: datetime, names: Names) -> str:
+    text = phrase(problem, lang, now, names)
+    if problem.affected:
+        text += f", {_affected(problem.affected, lang, verb=False)}"
+    return text
+
+
+def line(problem: Problem, lang: str, now: datetime, names: Names) -> str:
+    """One line: "Garden Sensor: seit 12 Stunden nicht erreichbar"."""
+    return f"{names.device(problem.device_id)}: {_in_line(problem, lang, now, names)}"
+
+
+def over_text(ended: Ended, lang: str, names: Names) -> str:
+    """How long a problem that is over lasted: "war 2 Stunden nicht erreichbar"."""
+    problem = ended.problem
+    de = lang == DE
+    what = (problem.check, problem.reason)
+    if what == (DROPOUTS, DROPOUTS):
+        text = "fiel oft kurz aus" if de else "kept dropping out"
+    else:
+        text = label(problem, lang, names)
+    if problem.since is None:
+        return text
+    d = duration(ended.end - problem.since, lang)
+    if what == (OFFLINE, GONE):
+        return f"war {d} nicht erreichbar" if de else f"was offline for {d}"
+    return f"{text}, {d} lang" if de else f"{text} for {d}"
+
+
+# --- whole messages ---------------------------------------------------------
+
+
+def _more(count: int, lang: str, *, devices: bool) -> str:
+    if lang == DE:
+        if devices:
+            return (
+                "und 1 weiteres Gerät" if count == 1 else f"und {count} weitere Geräte"
+            )
+        return "und 1 weiteres" if count == 1 else f"und {count} weitere"
+    if devices:
+        return "and 1 more device" if count == 1 else f"and {count} more devices"
+    return f"and {count} more"
+
+
+def _critical(
+    message: Message, lang: str, now: datetime, names: Names
+) -> tuple[str, str]:
+    if len(message.problems) == 1:
+        problem = message.problems[0]
+        return names.device(problem.device_id), sentence(problem, lang, now, names)
+    by_device: dict[str, list[Problem]] = {}
+    for problem in message.problems:
+        by_device.setdefault(problem.device_id, []).append(problem)
+    devices = sorted(by_device, key=names.sort_key)
+    count = len(message.problems)
+    title = (
+        f"{count} kritische Probleme" if lang == DE else f"{count} critical problems"
+    )
+    lines = [
+        f"{names.device(device_id)}: "
+        + "; ".join(_in_line(p, lang, now, names) for p in by_device[device_id])
+        for device_id in devices[:MAX_DEVICES]
+    ]
+    if len(devices) > MAX_DEVICES:
+        lines.append(_more(len(devices) - MAX_DEVICES, lang, devices=True))
+    return title, "\n".join(lines)
+
+
+def _over(message: Message, lang: str, names: Names) -> tuple[str, str]:
+    by_device: dict[str, list[Ended]] = {}
+    for ended in message.ended:
+        by_device.setdefault(ended.problem.device_id, []).append(ended)
+    devices = sorted(by_device, key=names.sort_key)
+    again = "Wieder in Ordnung" if lang == DE else "OK again"
+    if len(devices) == 1:
+        texts = [over_text(e, lang, names) for e in by_device[devices[0]]]
+        title = f"{again}: {names.device(devices[0])}"
+        return title, " ".join(f"{_capitalized(t)}." for t in texts)
+    count = len(devices)
+    title = f"{again}: {count} Geräte" if lang == DE else f"{again}: {count} devices"
+    lines = [
+        f"{names.device(device_id)}: "
+        + "; ".join(over_text(e, lang, names) for e in by_device[device_id])
+        for device_id in devices[:MAX_DEVICES]
+    ]
+    if count > MAX_DEVICES:
+        lines.append(_more(count - MAX_DEVICES, lang, devices=True))
+    return title, "\n".join(lines)
+
+
+def _group_key(problem: Problem, names: Names) -> tuple[str, str | None, str]:
+    check = fault_key(problem.check) or problem.check
+    return (check, problem.reason, names.integration(problem.device_id))
+
+
+def _summary(
+    message: Message, lang: str, now: datetime, names: Names
+) -> tuple[str, str]:
+    new = message.problems
+    count = len(new)
+    if lang == DE:
+        title = "1 neues Problem" if count == 1 else f"{count} neue Probleme"
+    else:
+        title = "1 new problem" if count == 1 else f"{count} new problems"
+    groups: dict[tuple[str, str | None, str], set[str]] = {}
+    for problem in new:
+        groups.setdefault(_group_key(problem, names), set()).add(problem.device_id)
+    lines: list[str] = []
+    done: set[tuple[str, str | None, str]] = set()
+    for problem in new:
+        key = _group_key(problem, names)
+        devices = sorted(groups[key], key=names.sort_key)
+        if len(devices) < GROUP_MIN:
+            lines.append(line(problem, lang, now, names))
+            continue
+        if key in done:
+            continue
+        done.add(key)
+        examples = ", ".join(names.device(d) for d in devices[:EXAMPLES])
+        what = label(problem, lang, names)
+        n = len(devices)
+        if lang == DE:
+            lines.append(f"{n} Geräte ({key[2]}): {what}, z. B. {examples}")
+        else:
+            lines.append(f"{n} devices ({key[2]}): {what}, e.g. {examples}")
+    tail = []
+    if message.integrations:
+        domains = ", ".join(domain for domain, _ in message.integrations)
+        tail.append(
+            f"Nicht geladen: {domains}" if lang == DE else f"Not loaded: {domains}"
+        )
+    if message.known:
+        k = message.known
+        if lang == DE:
+            known = "1 bekanntes Problem" if k == 1 else f"{k} bekannte Probleme"
+            tail.append(f"Weiterhin offen: {known}")
+        else:
+            known = "1 known problem" if k == 1 else f"{k} known problems"
+            tail.append(f"Still open: {known}")
+    room = MAX_LINES - len(tail)
+    if len(lines) > room:
+        cut = len(lines) - (room - 1)
+        lines = [*lines[: room - 1], _more(cut, lang, devices=False)]
+    return title, "\n".join(lines + tail)
+
+
+def render(message: Message, lang: str, now: datetime, names: Names) -> tuple[str, str]:
+    """Title and text of a message; a message that only clears has none."""
+    if message.kind == CRITICAL:
+        return _critical(message, lang, now, names)
+    if message.kind == OVER:
+        return _over(message, lang, names)
+    if message.kind == SUMMARY:
+        return _summary(message, lang, now, names)
+    return "", ""
+
+
+def for_test_message(lang: str, *, urgent: bool) -> tuple[str, str]:
+    """The text of the action `test_message`, clearly marked as a test."""
+    if lang == DE:
+        text = "Dies ist eine Testnachricht von Dead Parrot. Es ist nichts kaputt."
+        if urgent:
+            text += " Sie ist dringend und kommt auch auf ein stummes Telefon."
+        return "Dead Parrot: Testnachricht", text
+    text = "This is a test message from Dead Parrot. Nothing is broken."
+    if urgent:
+        text += " It is urgent and also reaches a silent phone."
+    return "Dead Parrot: test message", text

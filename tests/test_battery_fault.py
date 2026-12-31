@@ -365,7 +365,12 @@ async def test_services_only_when_a_fault_row_covers_them(
 ) -> None:
     freezer.move_to(T0)
     service = dr.DeviceEntryType.SERVICE
-    twin = add_device(hass, "solar_twin", (PROBLEM, BATTERY), entry_type=service)
+    twin = add_device(
+        hass,
+        "bright_side",
+        (("binary_sensor", "weak_panel", "problem"), BATTERY),
+        entry_type=service,
+    )
     other = add_device(hass, "backup", (PROBLEM,), entry_type=service)
     # Not watched for offline: a fault sensor is enough for a Health sensor.
     cast = add_device(hass, "cast", (("media_player", None), BATTERY))
@@ -374,7 +379,7 @@ async def test_services_only_when_a_fault_row_covers_them(
 
     assert _health_id(hass, other) is None
     # Only its fault sensors: no offline, no battery.
-    assert set(_checks(hass, twin)) == {"fault:problem"}
+    assert set(_checks(hass, twin)) == {"fault:weak_panel"}
     hass.states.async_set(_ids(hass, twin)[0], "on")
     await _at(hass, freezer, timedelta(minutes=5))
     assert _health(hass, twin).state == "daily"

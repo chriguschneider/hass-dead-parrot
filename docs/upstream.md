@@ -113,6 +113,43 @@ Assistant shows them.
   `co_alarm_detected`.
 - **`solar_twin`** registers its device as a service (`entry_type: service`)
   and has binary sensors of class `problem`.
+- **Correction 2026-12-31 (#52):** the integration above is registered as
+  **`bright_side`**; `solar_twin` does not exist. Its fault sensors have device
+  class `problem` and translation key `weak_panel`, on `service` devices.
+
+## Messages to the companion app
+
+Entered 2026-12-31 (#52). What the companion app reads in `data` of its notify
+action `notify.mobile_app_<device>`; Home Assistant itself only passes `data`
+on (`homeassistant/components/mobile_app/notify.py`, read 2026-12-31, source
+of the Home Assistant version in `requirements_test.txt`).
+
+- **Set by the owner in #52:** Android `ttl: 0`, `priority: high`,
+  `channel: alarm_stream` to break through a silent phone; iOS
+  `push.sound.critical: 1`. All other critical messages `ttl: 0`,
+  `priority: high` and a channel of their own, the summary another one.
+- **Read in the companion documentation on 2026-12-31**
+  (<https://companion.home-assistant.io/docs/notifications/critical-notifications>,
+  <https://companion.home-assistant.io/docs/notifications/notifications-basic>):
+  - Android: `ttl: 0`, `priority: high` and `channel: alarm_stream` directly in
+    `data` ring on a phone set to vibrate or silent. The page does not say
+    that `alarm_stream` also breaks through Do Not Disturb.
+  - iOS: `push: {sound: {name: default, critical: 1, volume: 1.0}}`. iOS does
+    not replace or group critical notifications.
+  - `tag` replaces the notification with the same tag, `group` groups them;
+    on Android the same tag must not be used in another group.
+  - `clickAction` (Android) and `url` (iOS) take a path of Home Assistant that
+    starts with `/`.
+  - The message `clear_notification` with `data.tag` removes a notification.
+  - `importance` of an Android channel counts when the channel is created;
+    later it can only be lowered, and a choice of the user stays.
+- **iOS `push`:** Home Assistant's own timers send
+  `push: {interruption-level: time-sensitive}` in `data`
+  (`homeassistant/components/mobile_app/timers.py`), so `push` is the key for
+  iOS options. Read 2026-12-31.
+- **Notify entities** take `title` and `message` through
+  `notify.send_message` (`homeassistant/components/notify/const.py`,
+  `SERVICE_SEND_MESSAGE`, `ATTR_TITLE`, `ATTR_MESSAGE`). Read 2026-12-31.
 
 ## Long-term statistics
 

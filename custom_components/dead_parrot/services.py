@@ -1,5 +1,6 @@
 """Actions `accept`, `confirm` and `get_devices`, and for administrators
-`set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50)."""
+`set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50) and
+`test_message` (#52)."""
 
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ from . import settings
 from .baseline import BETTER
 from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, SIGNAL, battery, dropouts
 from .const import DOMAIN
-from .coordinator import IntegrationCoordinator
+from .coordinator import IntegrationCoordinator, IntegrationData
 from .defaults import OTHER
 from .devices import Device, FaultSensor
 from .entity import device_attributes
@@ -55,6 +56,7 @@ SERVICE_RESET_CHECK = "reset_check"
 SERVICE_MUTE = "mute"
 SERVICE_UNMUTE = "unmute"
 SERVICE_GET_SETTINGS = "get_settings"
+SERVICE_TEST_MESSAGE = "test_message"
 ATTR_INCIDENT_ID = "incident_id"
 ATTR_DEVICE_ID = "device_id"
 ATTR_ENTITY_ID = "entity_id"
@@ -121,6 +123,8 @@ ACCEPT_SCHEMA = vol.All(
 
 CONFIRM_SCHEMA = vol.Schema({vol.Optional(ATTR_DEVICE_ID): cv.string})
 
+TEST_MESSAGE_SCHEMA = vol.Schema({vol.Optional(URGENT, default=False): cv.boolean})
+
 
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
@@ -155,15 +159,37 @@ def async_setup_services(hass: HomeAssistant) -> None:
         _async_get_settings,
         supports_response=SupportsResponse.ONLY,
     )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_TEST_MESSAGE,
+        _async_test_message,
+        TEST_MESSAGE_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
 
 
-def _coordinator(hass: HomeAssistant) -> IntegrationCoordinator:
+def _data(hass: HomeAssistant) -> IntegrationData:
     entry = next(iter(hass.config_entries.async_loaded_entries(DOMAIN)), None)
     if entry is None:
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="not_loaded"
         )
-    return entry.runtime_data.coordinator
+    return entry.runtime_data
+
+
+def _coordinator(hass: HomeAssistant) -> IntegrationCoordinator:
+    return _data(hass).coordinator
+
+
+async def _async_test_message(call: ServiceCall) -> ServiceResponse:
+    notifier = _data(call.hass).notifier
+    if not notifier.targets:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="no_target"
+        )
+    failed = await notifier.async_test_message(call.data[URGENT])
+    return {"failed": failed}
 
 
 async def _async_accept(call: ServiceCall) -> None:

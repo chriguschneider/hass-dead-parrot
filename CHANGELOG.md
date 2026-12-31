@@ -70,6 +70,16 @@ release notes.
   has an integration entry of its own and no power while Home Assistant starts
   is now simply offline, with its usual waiting time and level, instead of an
   integration that does not load. Requires restart.
+- **Messages to your phone.** Choose one or more targets in the new section
+  *Messages* of the options (nothing is sent until you do): a `critical`
+  problem arrives at once, says where and since when, and is replaced by "OK
+  again" with how long it lasted when it is over; everything else comes at
+  most once a day in a summary at 08:00, and only when something new is in it.
+  Smoke, gas, carbon monoxide, overheating and overpowering break through a
+  silent phone with the companion app; change that per check with `urgent`.
+  German or English, as Home Assistant is set. Try it with the new action
+  `dead_parrot.test_message`. A target that no longer exists shows up under
+  Repairs. Requires restart.
 
 - **Health on every device.** Each watched device gets a sensor *Health* on
   its own device page: `ok`, `info`, `daily`, `critical`, or unknown while

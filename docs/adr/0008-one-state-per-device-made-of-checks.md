@@ -319,3 +319,52 @@ Decided by: owner (#48).
 - Incidents and messages do not change.
 
 Decided by: owner (#50).
+
+## Amendment 2026-12-31: sixth step, messages (#52, amends section 7)
+
+- **Messages come from the checks, not from the incidents.** A problem is one
+  check of one device as its Health shows it, with `cause`, `affected` and
+  mutes. The incidents, their event and the card stay as they are and still
+  cover the wireless devices only. One source for state and message.
+- **At once:** a `critical` problem that is not muted and not explained by a
+  cause, once per (device, check); problems that come up within 30 seconds are
+  one message, more than 5 devices are named as the first 5 by name and the
+  number of the others; a cause names how many devices it affects. When every
+  problem of a message is over, the same notification (`tag`) is replaced by
+  one that says how long it lasted; a muted, switched off or explained problem,
+  or one whose device is gone, is only cleared.
+- **Once a day,** at a time of the options (08:00), only if a `daily` or
+  `critical` problem is there that no summary has named yet; the new ones
+  first, then the number of known ones still open, more than 8 lines cut with a
+  number, 5 or more devices with the same check, reason and integration one
+  line with two examples, integrations that are not loaded a line of their own.
+  A problem that ended and comes back is new. `info`, muted and affected
+  devices are never in it. A summary missed while Home Assistant was not
+  running is sent after the start until 4 hours after its time (12:00),
+  otherwise the next day.
+- Nothing is sent during the startup grace of ten minutes. What was sent is
+  kept in `.storage/dead_parrot.messages` (open problems per notification,
+  what summaries named, the last day of a summary), so a restart repeats
+  nothing and does not lose "is over"; it is removed with the integration.
+  Without a target nothing is decided or kept, so the critical problems open
+  when a target is first chosen are sent once.
+- **Breaking through a silent phone** is the field `urgent` of `set_check`
+  (#50), default as in the fault table, and a switch in the options. Only the
+  companion app's own notify actions (`notify.mobile_app_*`) get `data`: tag,
+  group, a link to the device page, and for critical messages `ttl: 0`,
+  `priority: high` and a channel of their own, `alarm_stream` and an iOS
+  critical sound when urgent (docs/upstream.md, "Messages to the companion
+  app"). Other notify actions and notify entities get title and text only.
+- A failing target does not stop the others: critical messages are tried
+  again every minute for 30 minutes, a summary for one hour, then one warning
+  in the log. A chosen target that does not exist is a repair issue, removed
+  when it is back or no longer chosen.
+- `notify.py` is the only file that calls an action of another integration;
+  `messages.py` and `texts.py` import nothing from Home Assistant. Texts are
+  German (Swiss spelling) or English, by the language of Home Assistant.
+- New public option section *Messages* (`targets`, `summary_time`,
+  `urgent_breaks_through`, `say_when_over`); stored options without it stay
+  valid. New admin action `test_message`. Diagnostics count targets and
+  messages without names.
+
+Decided by: owner (#52).

@@ -26,6 +26,24 @@
           "excluded_devices": "Ausgelassene Geräte werden nicht beobachtet. Ein offenes Problem eines solchen Geräts endet ohne eigenes Ereignis «closed».",
           "gone_after": "Wie lange ein Signalsensor nicht verfügbar sein muss (1 bis 1440).",
           "shared_min_devices": "Geräte einer Funkart, die innert 24 Stunden schlecht werden, sind ab dieser Zahl ein Vorfall (2 bis 50)."
+        },
+        "sections": {
+          "messages": {
+            "name": "Meldungen",
+            "description": "Kritische Probleme kommen sofort, die übrigen höchstens einmal am Tag. Ohne Ziel wird nichts gesendet.",
+            "data": {
+              "targets": "Ziele",
+              "summary_time": "Zeit der täglichen Zusammenfassung",
+              "urgent_breaks_through": "Dringende Prüfungen durchbrechen ein stummes Telefon",
+              "say_when_over": "Melden, wenn es vorbei ist"
+            },
+            "data_description": {
+              "targets": "notify-Aktionen (etwa die der Companion-App) und notify-Entitäten. Leer lassen für keine Meldungen.",
+              "summary_time": "Eine Zusammenfassung, die verpasst wurde, weil Home Assistant nicht lief, kommt bis 4 Stunden nach dieser Zeit.",
+              "urgent_breaks_through": "Nur Prüfungen, die als dringend markiert sind: standardmässig Rauch, Gas, Kohlenmonoxid, Überhitzung und Überlast. Nur Companion-App.",
+              "say_when_over": "Ersetzt eine kritische Meldung durch eine, die sagt, wie lange es gedauert hat. Aus: die Meldung wird nur entfernt."
+            }
+          }
         }
       }
     },
@@ -134,6 +152,15 @@
     },
     "in_the_past": {
       "message": "{until} liegt nicht in der Zukunft."
+    },
+    "no_target": {
+      "message": "In den Optionen von Dead Parrot ist kein Ziel für Meldungen gewählt."
+    }
+  },
+  "issues": {
+    "missing_target": {
+      "title": "Meldungsziel {target} gibt es nicht",
+      "description": "Dead Parrot soll Meldungen an {target} senden, aber es gibt keine solche notify-Aktion oder -Entität. Wähle in den Optionen von Dead Parrot ein anderes Ziel oder richte das fehlende ein. Dieser Hinweis verschwindet von selbst."
     }
   },
   "services": {
@@ -199,7 +226,7 @@
         },
         "urgent": {
           "name": "Dringend",
-          "description": "Ein kritisches Problem soll ein stummes Telefon durchbrechen. Wird von den Meldungen einer späteren Version verwendet."
+          "description": "Ein kritisches Problem durchbricht ein stummes Telefon (Companion-App), wenn die Option der Meldungen es erlaubt."
         }
       }
     },
@@ -256,6 +283,16 @@
     "get_settings": {
       "name": "Einstellungen abrufen",
       "description": "Liefert jede Einstellung und Stummschaltung mit Registry-IDs, Namen und Entity-IDs sowie die eingebauten Vorgaben. Nur für Administratoren."
+    },
+    "test_message": {
+      "name": "Testmeldung",
+      "description": "Sendet eine Testmeldung, klar als solche erkennbar, an jedes Ziel der Meldungen. Die Antwort nennt die Ziele, bei denen es nicht ging. Nur für Administratoren.",
+      "fields": {
+        "urgent": {
+          "name": "Dringend",
+          "description": "Als dringende Meldung senden, die ein stummes Telefon durchbricht (Companion-App)."
+        }
+      }
     }
   }
 }

@@ -153,7 +153,7 @@ Helfern. Es gilt die erste passende Zeile:
 | `synology_dsm` | `status` (Rat zu Einstellungen, kein Defekt) | `info` | 1 Stunde |
 | `brother` | alle | `info` | 1 Stunde |
 | `miele` | `notification_active` | nicht überwacht, meldet auch ein beendetes Programm | |
-| `miele`, `vzug`, `solar_twin`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | Klasse `problem` | `daily` | 5 Minuten |
+| `miele`, `vzug`, `bright_side`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | Klasse `problem` | `daily` | 5 Minuten |
 | `dreame_vacuum`, `husqvarna_automower` | Sensor `error`, alles ausser `no_error` (und `wait_updating` beim Mäher) | `daily` | 5 Minuten |
 | `huawei_solar` | Sensoren `alarm`, `alarms`, alles ausser `None` | `daily` | 5 Minuten |
 | jede | Klasse `moisture` | kein Standard: ein Leck oder einfach Regen | |
@@ -219,7 +219,7 @@ Stufe, die für alle Geräte gesetzt ist.
 | `after` | `offline`, `fault:…` | Minuten, bis es ein Problem ist (0 bis 20160, 14 Tage). |
 | `limits` | `battery` | Prozent pro Stufe, ersetzt die Tabelle oben; eine fehlende Stufe wird nicht verwendet. Nicht zusammen mit `level`, ausser `off`; `level` allein gibt jeder Stufe diese Stufe. |
 | `count` | `dropouts` | Aussetzer innerhalb einer Stunde (2 bis 100). |
-| `urgent` | alle ausser `signal` | Ein kritisches Problem soll ein stummes Telefon durchbrechen; jetzt gespeichert und angezeigt, später von den Meldungen verwendet. |
+| `urgent` | alle ausser `signal` | Ein kritisches Problem durchbricht ein stummes Telefon (siehe [Meldungen](#meldungen)). |
 
 - `check` ist `offline`, `dropouts`, `battery`, `signal` oder `fault:<key>`,
   wie es der Health-Sensor aufführt, ohne angehängte Registry-ID.
@@ -387,6 +387,7 @@ nicht mehr.
 | `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt. |
 | `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden; ohne `check` jede des Geräts. |
 | `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung und Stummschaltung zurück, dazu die eingebauten Standards. |
+| `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
 
 Eine falsche Kombination (eine unbekannte Prüfung, `after` für `battery`, ein
 Zeitpunkt in der Vergangenheit, ein Sensor einer anderen Prüfung) wird mit
@@ -403,6 +404,65 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 | `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. | keine |
 | `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät in einem Vorfall als weg gilt (1 bis 1440). Sein Zustand wartet die Wartezeit seiner Art ab, ausser der Vorfall ist gemeinsam. | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
+| `targets` | Abschnitt *Meldungen*: wohin Meldungen gehen, beliebig viele `notify`-Aktionen (etwa `notify.mobile_app_<telefon>`) und notify-Entitäten. | keine: keine Meldungen |
+| `summary_time` | Abschnitt *Meldungen*: Zeit der täglichen Zusammenfassung. | 08:00 |
+| `urgent_breaks_through` | Abschnitt *Meldungen*: Prüfungen mit `urgent` durchbrechen ein stummes Telefon. | ein |
+| `say_when_over` | Abschnitt *Meldungen*: eine kritische Meldung durch eine ersetzen, die sagt, dass es vorbei ist und wie lange es dauerte. Aus: sie wird nur entfernt. | ein |
+
+## Meldungen
+
+Dead Parrot kann Meldungen auf Ihr Telefon senden. Das ist aus, bis Sie ein
+Ziel wählen: Einstellungen → Geräte & Dienste → Dead Parrot →
+**Konfigurieren**, Abschnitt **Meldungen**, **Ziele**. Die Aktion der
+Companion-App `notify.mobile_app_<telefon>` erhält alles, was unten steht;
+jede andere `notify`-Aktion oder notify-Entität nur Titel und Text. Probieren
+Sie es danach mit `dead_parrot.test_message` aus.
+
+Was wann kommt:
+
+- **Sofort**, bei einem `critical`-Problem, das nicht stummgeschaltet ist und
+  nicht durch das erklärt wird, woran das Gerät hängt: das Gerät, sein Bereich,
+  was nicht stimmt und seit wann, etwa *Front Door Lock* / *Seit 15 Minuten
+  nicht erreichbar.* Probleme, die innert 30 Sekunden auftreten, sind eine
+  Meldung; bei mehr als 5 Geräten nennt sie die ersten 5 nach Namen und die
+  Zahl der übrigen. Ein Access Point sagt, wie viele Geräte an ihm hängen:
+  *Fällt oft kurz aus: 7-mal in der letzten Stunde. 12 Geräte sind betroffen.*
+  Jedes Problem kommt einmal.
+- **Wenn es vorbei ist**, wird dieselbe Mitteilung ersetzt durch *Wieder in
+  Ordnung: Front Door Lock* / *War 2 Stunden nicht erreichbar.* (Option
+  `say_when_over`). Ein Problem, das Sie stummschalten oder ausschalten oder
+  dessen Gerät Sie löschen, wird nur vom Telefon entfernt.
+- **Einmal am Tag** um `summary_time`, nur wenn ein `daily`- oder
+  `critical`-Problem da ist, das noch keine Zusammenfassung genannt hat: zuerst
+  die neuen, dann wie viele bekannte noch offen sind, und die Integrationen,
+  die nicht geladen sind. Fünf oder mehr Geräte mit demselben Problem in einer
+  Integration sind eine Zeile. Dieselbe kaputte Lampe steht in einer
+  Zusammenfassung, nicht in jeder. Lief Home Assistant zu dieser Zeit nicht,
+  kommt die Zusammenfassung nach dem Start, bis 4 Stunden nach `summary_time`;
+  sonst am nächsten Tag.
+- **Nie** bei `info`, stummgeschalteten Problemen und Geräten, die durch eine
+  Ursache erklärt sind, und nichts in den ersten zehn Minuten nach dem Start
+  von Home Assistant. Ein Neustart sendet nichts doppelt. Wählen Sie zum
+  ersten Mal ein Ziel, werden die offenen kritischen Probleme einmal gesendet.
+
+**Ein stummes Telefon.** Eine kritische Meldung kommt sofort, aber ein
+stummes Telefon bleibt still, ausser die Prüfung ist `urgent`: standardmässig
+Rauch, Gas, Kohlenmonoxid, Überhitzung und Überlast. Ändern Sie das pro
+Sensor, Gerät oder für alle mit `dead_parrot.set_check` und `urgent`, oder
+schalten Sie es mit `urgent_breaks_through` für alle aus. Auf Android haben
+kritische Meldungen einen eigenen Benachrichtigungskanal
+*dead_parrot_critical*, die Zusammenfassung *dead_parrot_summary* und
+dringende *alarm_stream*: Ton und Wichtigkeit stellen Sie für jeden auf dem
+Telefon ein. Auf iOS ist eine dringende Meldung ein kritischer Hinweis.
+
+Ein Ziel, bei dem es nicht geht, hält die anderen nicht auf: Eine kritische
+Meldung wird 30 Minuten lang jede Minute wieder versucht, eine
+Zusammenfassung eine Stunde lang, danach steht es im Log. Ein Ziel, das es
+nicht mehr gibt, erscheint unter Einstellungen → Reparaturen.
+
+Die Texte sind deutsch, wenn Home Assistant auf Deutsch eingestellt ist, sonst
+englisch. Wer eigene Meldungen bauen will: das Ereignis
+`event.dead_parrot_incident` und die Zustandssensoren bleiben, wie sie sind.
 
 ## Was tun bei einem Vorfall
 
