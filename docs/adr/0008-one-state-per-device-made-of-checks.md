@@ -434,3 +434,25 @@ Decided by: owner (#54).
   a new name, level, waiting time or `urgent` keeps them, each with its step.
 
 Decided by: owner (#56).
+
+## Amendment 2026-12-31: identity and check names stay (#59)
+
+- **The main entry of a device is chosen once** (amends the second step,
+  #44): the rule (not a network client, most entities of its own, oldest)
+  chooses when a device is first seen. The chosen entry is kept while it
+  exists and is eligible, also over a restart; the registry ids of its group
+  are kept in `.storage/dead_parrot.devices`. When it is gone or no longer
+  eligible the rule chooses again, and the records, settings, mutes and what
+  was sent of the old main entry move to the new one: the same device, not
+  `new`.
+- **Fault and value check names stay** (amends the fourth step, #48, and the
+  seventh, #54): the first sensor with a key has the plain name
+  (`fault:smoke`), later ones get their entity registry id appended, and a
+  name once given does not change. Of several found at once, the oldest
+  entity gets the plain name. The names are kept by entity registry id in
+  `.storage/dead_parrot.devices` while the sensor exists.
+- **"Devices to leave out" means the whole device:** any registry entry of a
+  device leaves out every entry of its group, for the checks, the signal and
+  the incidents.
+
+Decided by: owner (#59).

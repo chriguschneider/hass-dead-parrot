@@ -20,8 +20,8 @@ release notes.
   purpose are not checked. While the waiting time runs the check says
   `waiting`, and the start of an outage survives a restart. A Wi-Fi device
   that also appears as a UniFi client is one device. Phones, services and
-  disabled devices are left out, and so is everything in "Devices to leave
-  out". Incidents, events and the card are unchanged. Requires restart.
+  disabled devices are left out, and so is every device in "Devices to leave
+  out", whichever of its entries you picked. Incidents, events and the card are unchanged. Requires restart.
 - **New devices.** A device that turns up later is marked `new` on its Health
   sensor and counted in `sensor.dead_parrot_health` until you confirm it
   with the new action `dead_parrot.confirm`; everything present when you

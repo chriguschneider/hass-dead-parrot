@@ -137,8 +137,10 @@ geprüft.
 
 Jeder Störungssensor eines Geräts erhält eine eigene Prüfung namens
 `fault:<Übersetzungsschlüssel oder Geräteklasse>` (zum Beispiel
-`fault:smoke`), mit der Entitäts-ID des Sensors als `entity`; zwei Sensoren
-mit demselben Namen erhalten ihre Registry-ID angehängt. Störungssensoren sind
+`fault:smoke`), mit der Entitäts-ID des Sensors als `entity`. Hat ein Gerät
+zwei Sensoren mit demselben Namen, behält der erste den einfachen Namen, die
+späteren erhalten ihre Registry-ID angehängt; ein einmal vergebener Name
+ändert sich nicht. Störungssensoren sind
 binäre Sensoren mit Geräteklasse `problem`, `safety`, `smoke`, `gas`,
 `carbon_monoxide`, `heat` oder `moisture` sowie das, was die Tabelle nennt. Es
 zählen nur Sensoren der eigenen Integration des Geräts, nicht solche von
@@ -193,8 +195,8 @@ die höchste Stufe, die gilt; der Wert muss die ganze Wartezeit lang gelten.
 | `dreame_vacuum` | `detergent_status` | `value:detergent` | `low_detergent` | | 1 Stunde |
 
 - Eine Festplatte ist ein Einhängepunkt: Jeder Sensor `disk_use_percent` ist
-  eine eigene Prüfung, und zwei Sensoren mit demselben Schlüssel an einem
-  Gerät erhalten ihre Registry-ID angehängt, wie Störungssensoren.
+  eine eigene Prüfung; ein zweiter Sensor mit demselben Schlüssel an einem
+  Gerät erhält seine Registry-ID angehängt, wie bei Störungssensoren.
 - `above` und `below` enden erst 2 % der Grenze auf der anderen Seite
   (mindestens 0.1): Eine Festplatte über 85 % ist bei 83.3 % oder weniger
   wieder in Ordnung.
@@ -536,7 +538,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 | Option | Bedeutung | Standard |
 |---|---|---|
 | `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth. Mindestens eine. Offline wird bei jedem Gerät geprüft. | beide |
-| `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. | keine |
+| `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. Jeder Registry-Eintrag eines Geräts lässt das ganze Gerät aus. | keine |
 | `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät in einem Vorfall als weg gilt (1 bis 1440). Sein Zustand wartet die Wartezeit seiner Art ab, ausser der Vorfall ist gemeinsam. | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
 | `targets` | Abschnitt *Meldungen*: wohin Meldungen gehen, beliebig viele `notify`-Aktionen (etwa `notify.mobile_app_<telefon>`) und notify-Entitäten. | keine: keine Meldungen |
