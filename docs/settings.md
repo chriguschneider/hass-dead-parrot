@@ -44,16 +44,22 @@ with the actions.
 
 ## Battery type and changes
 
-Every device with the check `battery` has three more controls under
+Every device with the check `battery` has four more controls under
 *Configuration*, for administrators:
 
-- **Battery type** (`text.<device>_battery_type`): `2× AAA`, `CR2032`,
-  `Rechargeable`. `AAA`, `2x AAA`, `2 x AAA` and `2×AAA` are read as quantity
-  and type, any other text as the type; an empty text takes it back. A
-  quantity of 1 is shown as the type alone. Until one is entered it shows
-  what the device names itself (Matter, `source: sensor`), else the type
-  entered for another device of the same manufacturer and model in the house
-  (`source: same_model`).
+- **Battery type** (`select.<device>_battery_type`): one of the usual types
+  (`AAA`, `AA`, `C`, `D`, `9V`, `CR2032`, `CR2450`, `CR2477`, `CR123A`, `CR2`,
+  `CR1632`, `CR2430`, `LR44`, `18650`), `Rechargeable`, every other type
+  stored or named by a device in the house, and `not_entered`, which takes
+  back the type and the quantity entered. A type that is not in the list is
+  entered with `dead_parrot.set_battery` and is an option from then on. Until
+  one is entered it shows what the device names itself (Matter,
+  `source: sensor`), else the type entered for another device of the same
+  manufacturer and model in the house (`source: same_model`), else unknown.
+- **Battery quantity** (`number.<device>_battery_quantity`): how many, a whole
+  number from 1 to 100. Choosing a type keeps the quantity shown, and the
+  other way round. Until one is entered it comes with the type, with the same
+  `source`.
 - **Battery replaced** (`date.<device>_battery_replaced`): the day of the last
   change. A date set here corrects the last change, or is the first one.
 - **Battery replaced now** (`button.<device>_battery_replaced_now`): a change
