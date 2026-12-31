@@ -12,3 +12,7 @@ DROPOUTS = "dropouts"
 FAULT = "fault"
 OFFLINE = "offline"
 SIGNAL = "signal"
+# One result per value sensor of the built-in table: `value:<key>` (#54).
+VALUE = "value"
+# One result per own check, `own:<id>` (#54).
+OWN = "own"

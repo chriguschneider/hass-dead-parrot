@@ -322,12 +322,22 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
                 results[OFFLINE] = worse(own[OFFLINE], from_signal)
         elif from_signal is not None and (device is None or device.default is not None):
             results[OFFLINE] = from_signal
+        # The user's own checks of this device, or of none (#54).
+        results |= self.devices.own_results.get(device_id, {})
         return results
 
     def _health(self) -> dict[str, dict[str, CheckResult]]:
         """The checks of every device, those explained by a cause at `info`,
-        each marked when adjusted, urgent or muted (#50)."""
-        ids = self._signal_health.keys() | self.devices.results.keys()
+        each marked when adjusted, urgent or muted (#50).
+
+        An own check of a sensor without a device is listed under its own key,
+        as a device of its own (#54).
+        """
+        ids = (
+            self._signal_health.keys()
+            | self.devices.results.keys()
+            | self.devices.own_results.keys()
+        )
         merged = {
             device_id: results
             for device_id in sorted(ids)
@@ -360,14 +370,19 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         device = self.devices.devices.get(device_id)
         marked = {}
         for name, result in results.items():
+            own = found.own.get(name)
             if name == SIGNAL:
                 adjusted = found.adjusted(SIGNAL, device_id)
             else:
                 adjusted = device is not None and name in device.adjusted
+            if own is not None:
+                urgent = own.rule.urgent
+            else:
+                urgent = device is not None and name in device.urgent
             marked[name] = replace(
                 result,
                 adjusted=adjusted,
-                urgent=device is not None and name in device.urgent,
+                urgent=urgent,
                 muted_until=found.muted_until(device_id, name, now),
             )
         return marked

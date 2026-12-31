@@ -16,10 +16,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .checks import fault
+from .checks import VALUE, fault
 from .checks.battery import Rule as BatteryRule
 from .checks.dropouts import Rule as DropoutsRule
 from .checks.offline import NEVER_UNAVAILABLE
+from .checks.value import Rule as ValueRule
 from .const import DOMAIN
 from .defaults import (
     BINARY_SENSOR,
@@ -32,6 +33,7 @@ from .defaults import (
     fault_default,
     is_network_equipment,
     offline_default,
+    value_default,
 )
 
 # Integrations that register a device for every network client they see,
@@ -75,6 +77,19 @@ class FaultSensor:
 
 
 @dataclass(frozen=True, slots=True)
+class ValueSensor:
+    """One sensor of the built-in value table (#54), named like a fault
+    sensor: `value:<key>`, with the registry id appended when two sensors of
+    the device share the key. `key` is the check name a setting uses."""
+
+    name: str
+    entity_id: str
+    registry_id: str
+    rule: ValueRule
+    key: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class Device:
     """One device: the main registry entry of its group and what tells.
 
@@ -88,7 +103,8 @@ class Device:
     formatted, by which an access point is found.
 
     `battery` are the entity ids of its battery source, `battery_binary` True
-    when that is a binary sensor; `faults` its fault sensors (#48).
+    when that is a binary sensor; `faults` its fault sensors (#48), `values`
+    its sensors of the built-in value table (#54).
 
     The rules of `dropouts` and `battery` are the built-in ones until the
     watcher applies the settings (#50): then `default`, `battery` and
@@ -110,6 +126,7 @@ class Device:
     battery: tuple[str, ...] = ()
     battery_binary: bool = False
     faults: tuple[FaultSensor, ...] = ()
+    values: tuple[ValueSensor, ...] = ()
     dropouts_rule: DropoutsRule | None = DropoutsRule()
     battery_rule: BatteryRule = BatteryRule()
     adjusted: frozenset[str] = frozenset()
@@ -137,7 +154,7 @@ class Device:
         return (
             self.default is not None
             or self.has_dropouts
-            or bool(self.battery or self.faults)
+            or bool(self.battery or self.faults or self.values)
         )
 
     @property
@@ -150,6 +167,7 @@ class Device:
         ids = list(self.followed) if followed else []
         ids += self.battery
         ids += (f.entity_id for f in self.faults)
+        ids += (v.entity_id for v in self.values)
         return tuple(dict.fromkeys(ids))
 
 
@@ -183,7 +201,8 @@ def async_discover(hass: HomeAssistant, excluded: Collection[str]) -> dict[str, 
     own integration, groups of network clients only, phones and trackers, and
     the devices in `excluded`. A device whose `offline` is not checked is kept
     with `default` None. A service is kept only when a fault sensor of it has
-    a default, and then only for its fault sensors (#48).
+    a default or a row of the value table matches one of its sensors, and
+    then only for those (#48, #54).
     """
     candidates = _candidates(hass)
     devices: dict[str, Device] = {}
@@ -192,7 +211,11 @@ def async_discover(hass: HomeAssistant, excluded: Collection[str]) -> dict[str, 
         if main is None or main.device.id in excluded:
             continue
         device = _device(main, group)
-        if main.is_service and not any(f.fault.level for f in device.faults):
+        if (
+            main.is_service
+            and not any(f.fault.level for f in device.faults)
+            and not device.values
+        ):
             continue
         devices[main.device.id] = device
     return devices
@@ -311,6 +334,7 @@ def _device(main: _Candidate, group: list[_Candidate]) -> Device:
         battery=battery,
         battery_binary=battery_binary,
         faults=_faults(group),
+        values=_values(group),
     )
 
 
@@ -386,3 +410,44 @@ def _faults(group: list[_Candidate]) -> tuple[FaultSensor, ...]:
             key=lambda s: s.name,
         )
     )
+
+
+def _values(group: list[_Candidate]) -> tuple[ValueSensor, ...]:
+    """The sensors of the value table of the device's own integrations (#54).
+
+    Named `value:<key>`; sensors that share a key, such as the disks of two
+    mount points, get their registry id appended, as fault sensors do.
+    """
+    found: list[tuple[str, er.RegistryEntry, ValueRule]] = []
+    for entity in (e for c in group for e in c.own):
+        default = value_default(
+            Entity(
+                entity.platform,
+                entity.domain,
+                _device_class(entity),
+                entity.translation_key,
+            )
+        )
+        if default is not None:
+            found.append((default[0], entity, default[1]))
+    keys = [key for key, _, _ in found]
+    return tuple(
+        sorted(
+            (
+                ValueSensor(
+                    value_name(key if keys.count(key) == 1 else f"{key}:{entity.id}"),
+                    entity.entity_id,
+                    entity.id,
+                    rule,
+                    value_name(key),
+                )
+                for key, entity, rule in found
+            ),
+            key=lambda s: s.name,
+        )
+    )
+
+
+def value_name(key: str) -> str:
+    """The name of the result of a value sensor with this key."""
+    return f"{VALUE}:{key}"

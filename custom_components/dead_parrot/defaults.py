@@ -1,19 +1,21 @@
-"""Defaults by kind of device and sensor (ADR-0008, #44, #48).
+"""Defaults by kind of device and sensor (ADR-0008, #44, #48, #54).
 
 Pure Python on purpose: nothing here imports Home Assistant. A default is
 chosen by integration, entity domain, device class or translation key, never
 by an entity id or a name (ADR-0008). The `offline` table and its numbers were
 set by the owner in #44, the fault table and the batteries not to change in
-#48; the measurements behind them are in docs/upstream.md, "Devices" and
-"Batteries and faults".
+#48, the value table in #54; the measurements behind them are in
+docs/upstream.md, "Devices", "Batteries and faults" and "System and value
+sensors".
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 
+from .checks import value
 from .levels import Level
 
 
@@ -275,3 +277,83 @@ def fault_default(entity: Entity) -> Fault | None:
         if matches(entity):
             return default
     return None
+
+
+def _above(daily: float, critical: float, after: timedelta) -> value.Rule:
+    return value.Rule(
+        value.ABOVE,
+        (
+            value.Step(Level.DAILY, daily, after),
+            value.Step(Level.CRITICAL, critical, after),
+        ),
+    )
+
+
+_TEN_MINUTES = timedelta(minutes=10)
+_DREAME_LEFT = (
+    "main_brush_left",
+    "side_brush_left",
+    "filter_left",
+    "sensor_dirty_left",
+    "wheel_dirty_left",
+)
+
+# (integration, translation key) -> (key of `value:<key>`, rule). Set by the
+# owner in #54; the keys are read in docs/upstream.md, "System and value
+# sensors".
+VALUE_RULES: Mapping[tuple[str, str], tuple[str, value.Rule]] = {
+    ("systemmonitor", "disk_use_percent"): ("disk", _above(85, 90, _FIVE_MINUTES)),
+    ("systemmonitor", "memory_use_percent"): ("memory", _above(90, 95, _FIVE_MINUTES)),
+    ("systemmonitor", "processor_temperature"): (
+        "temperature",
+        _above(75, 82, _FIVE_MINUTES),
+    ),
+    ("systemmonitor", "memory_pressure_some_avg60"): (
+        "memory_pressure",
+        _above(10, 20, _FIVE_MINUTES),
+    ),
+    ("systemmonitor", "io_pressure_some_avg60"): (
+        "io_pressure",
+        _above(30, 50, _TEN_MINUTES),
+    ),
+    ("systemmonitor", "cpu_pressure_some_avg60"): (
+        "cpu_pressure",
+        _above(30, 50, _TEN_MINUTES),
+    ),
+    ("smlight", "zigbee_temperature"): (
+        "chip_temperature",
+        _above(75, 85, _FIVE_MINUTES),
+    ),
+    ("backup", "last_successful_automatic_backup"): (
+        "backup",
+        value.Rule(
+            value.OLDER_THAN,
+            (value.Step(Level.DAILY, 36), value.Step(Level.CRITICAL, 72)),
+        ),
+    ),
+    **{
+        ("dreame_vacuum", key): (
+            key,
+            value.Rule(value.BELOW, (value.Step(Level.DAILY, 1, _HOUR),)),
+        )
+        for key in _DREAME_LEFT
+    },
+    ("dreame_vacuum", "detergent_status"): (
+        "detergent",
+        value.Rule(
+            value.EQUAL, (value.Step(Level.DAILY, ("low_detergent",), _HOUR),)
+        ),
+    ),
+}
+
+# The condition of each built-in value check, by its key.
+VALUE_CONDITIONS: Mapping[str, str] = {
+    key: rule.condition for key, rule in VALUE_RULES.values()
+}
+
+
+def value_default(entity: Entity) -> tuple[str, value.Rule] | None:
+    """The key and rule of a built-in value check; None when there is none."""
+    if entity.domain != "sensor" or entity.translation_key is None:
+        return None
+    return VALUE_RULES.get((entity.integration, entity.translation_key))
