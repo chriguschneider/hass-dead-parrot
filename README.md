@@ -114,6 +114,8 @@ Every limit, waiting time and exception is in [checks.md](docs/checks.md);
 how "usual" is learned is in [signal.md](docs/signal.md). Each check can be
 changed per sensor, per device or for all, a known problem can be muted until
 a date, and you can add checks of your own: [settings.md](docs/settings.md).
+The device page of every watched device shows its level when offline and a
+switch to mute it, for administrators.
 
 ## Messages
 

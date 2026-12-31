@@ -4,12 +4,38 @@ Change a check, mute what is known, and make checks of your own. Back to the
 [README](../README.md); a German version is in the
 [Anleitung](de/anleitung.md). Every action here is for administrators only.
 
+- [On the device page](#on-the-device-page)
 - [Changing a check](#changing-a-check)
 - [Muting what is known](#muting-what-is-known)
 - [Own checks](#own-checks)
 
 The built-in defaults are in [checks.md](checks.md); every action and its
 fields are listed in [reference.md](reference.md#actions).
+
+## On the device page
+
+Every device with a Health sensor has two controls under *Configuration* on
+its device page, for administrators only. They show and change the same
+settings as the actions below: a change by action shows there at once, and
+the other way round.
+
+- **When offline** (`select.<device>_when_offline`): the level of `offline`.
+  The first option is the default and says what it is, for example
+  *Default: daily*; it follows a setting for all devices. Then `critical`,
+  `daily`, `info` and `off`. Choosing a level is `dead_parrot.set_check`
+  with `check: offline`, this device and that `level`; choosing the default
+  takes back the level only. A waiting time set with `dead_parrot.set_check`
+  stays either way; the attribute `after` shows the one that applies now, in
+  minutes.
+- **Muted** (`switch.<device>_muted`): on mutes the whole device until you
+  switch it off. A mute with a date (`dead_parrot.mute` with `until`) turns
+  it on too, with the attribute `until`, and it goes off by itself when that
+  mute ends. Off ends the mute of the device; a mute of a single check is not
+  shown here and stays.
+
+A device whose only check is switched off has no Health sensor, and so no
+controls either; `dead_parrot.reset_check` brings them back. Waiting times,
+battery limits and mutes with a date are changed with the actions.
 
 ## Changing a check
 
@@ -51,7 +77,8 @@ only changes its waiting time keeps the level set for all devices.
   applies again.
 - `dead_parrot.get_settings` returns every setting with its registry id,
   name and entity id and the built-in default it replaces, and every mute
-  with its device id, name, check and end. Under `defaults` it lists the
+  with its device id, name, check and end (`until`, null without an end).
+  Under `defaults` it lists the
   built-in defaults for all devices of `offline` (the row "everything else"),
   `dropouts`, `battery` and `signal`, and the waiting time of a fault sensor
   without a default. The fault and value tables and the other rows of the
@@ -100,7 +127,8 @@ data:
 
 `dead_parrot.mute` mutes a whole device, or one of its checks (`check`, as the
 Health sensor lists it), until a date (the start of that day, local time) or a
-date and time in the future. **A muted problem stays visible:** the Health of
+date and time in the future; without `until` until it is unmuted, with
+`muted_until: null`. **A muted problem stays visible:** the Health of
 the device does not change and the check gets `muted_until`. Only
 `sensor.dead_parrot_health` leaves it out: a muted problem counts under no
 level and does not decide its state, and the attribute `muted` counts the

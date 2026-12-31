@@ -261,6 +261,33 @@ Ein später gesehenes Gerät erhält sofort seine Standardwerte und hat auf
 seinem Sensor Zustand `new: true`, bis Sie es mit `dead_parrot.confirm`
 bestätigen.
 
+### Auf der Geräteseite
+
+Jedes Gerät mit einem Zustandssensor hat auf seiner Geräteseite unter
+*Konfiguration* zwei Bedienelemente, nur für Administratoren. Sie zeigen und
+ändern dieselben Einstellungen wie die Aktionen unten: Eine Änderung per
+Aktion zeigt sich dort sofort, und umgekehrt.
+
+- **Wenn offline** (`select.<device>_when_offline`): die Stufe von `offline`.
+  Die erste Auswahl ist der Standard und sagt, welcher es ist, etwa
+  *Vorgabe: morgen*; sie folgt einer Einstellung für alle Geräte. Dann
+  `critical`, `daily`, `info` und `off`. Eine Stufe zu wählen ist
+  `dead_parrot.set_check` mit `check: offline`, diesem Gerät und dieser
+  Stufe als `level`; der Standard nimmt nur die Stufe zurück. Eine mit
+  `dead_parrot.set_check` gesetzte Wartezeit bleibt in beiden Fällen; das
+  Attribut `after` zeigt die, die jetzt gilt, in Minuten.
+- **Stummgeschaltet** (`switch.<device>_muted`): Ein schaltet das ganze Gerät
+  stumm, bis Sie es wieder ausschalten. Eine Stummschaltung mit Datum
+  (`dead_parrot.mute` mit `until`) schaltet ihn auch ein, mit dem Attribut
+  `until`, und er geht von selbst aus, wenn sie endet. Aus beendet die
+  Stummschaltung des Geräts; die einer einzelnen Prüfung zeigt er nicht, und
+  sie bleibt.
+
+Ein Gerät, dessen einzige Prüfung ausgeschaltet ist, hat keinen
+Zustandssensor und damit auch keine Bedienelemente; `dead_parrot.reset_check`
+bringt sie zurück. Wartezeiten, Batteriegrenzen und Stummschaltungen mit Datum
+ändern die Aktionen.
+
 ### Eine Prüfung ändern
 
 Jede eingebaute Prüfung lässt sich für einen Störungs- oder Wertsensor, ein
@@ -305,7 +332,8 @@ Stufe, die für alle Geräte gesetzt ist.
   Gerät oder alle: Was darunter liegt, gilt wieder.
 - `dead_parrot.get_settings` liefert jede Einstellung mit Registry-ID, Name
   und Entity-ID und dem eingebauten Standard, den sie ersetzt, und jede
-  Stummschaltung mit Geräte-ID, Name, Prüfung und Ende. Unter `defaults`
+  Stummschaltung mit Geräte-ID, Name, Prüfung und Ende (`until`, null ohne
+  Ende). Unter `defaults`
   stehen die eingebauten Standards für alle Geräte von `offline` (die Zeile
   «alles andere»), `dropouts`, `battery` und `signal` sowie die Wartezeit
   eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle und
@@ -355,7 +383,8 @@ data:
 
 `dead_parrot.mute` schaltet ein ganzes Gerät oder eine seiner Prüfungen
 (`check`, wie es der Health-Sensor aufführt) stumm, bis zu einem Datum (der
-Beginn dieses Tages, Ortszeit) oder einem Datum mit Uhrzeit in der Zukunft.
+Beginn dieses Tages, Ortszeit) oder einem Datum mit Uhrzeit in der Zukunft;
+ohne `until`, bis die Stummschaltung beendet wird, mit `muted_until: null`.
 **Ein stummes Problem bleibt sichtbar:** Der Zustand des Geräts ändert sich
 nicht, und die Prüfung erhält `muted_until`. Nur `sensor.dead_parrot_health`
 lässt es weg: Ein stummes Problem zählt unter keiner Stufe und bestimmt
@@ -528,12 +557,13 @@ Prozent, die Zahl einer Wertprüfung oder das Alter eines Zeitpunkts in
 Stunden) und `since`, dazu `cause`, wenn das Problem durch das erklärt ist,
 woran das Gerät hängt, und `entity` bei einer Störungs-, Wert- oder eigenen
 Prüfung; `adjusted: true`, wenn eine Einstellung gilt,
-`urgent: true`, wenn es dringend ist, und `muted_until`, solange es stumm ist.
+`urgent: true`, wenn es dringend ist, und `muted_until`, solange es stumm ist
+(null, solange es ohne Ende stumm ist).
 Es wird nicht in der Datenbank gespeichert. Ein neuer `value` allein
 aktualisiert den Sensor höchstens einmal pro Stunde, jede andere Änderung
 sofort. Das Attribut `new` ist bei einem
 neuen Gerät `true`, bis es bestätigt ist, `muted_until` ist da, solange das
-ganze Gerät stumm ist. Ein
+ganze Gerät stumm ist, null ohne Ende. Ein
 Gerät, das nicht
 mehr überwacht wird, verliert den Sensor; ein Sensor, den Sie deaktiviert
 haben, bleibt deaktiviert.
@@ -550,13 +580,16 @@ und es löst kein Ereignis aus.
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
+| `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`, nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
+| `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
 
 Ein Vorfall, der 14 Tage offen ist, bleibt in der Liste (`ongoing`), zählt aber
 nicht mehr.
 
 Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
-und die ID eines Zustandssensors endet auf `_health`; die angezeigten Namen
-sind übersetzt.
+und die IDs des Zustandssensors und der Bedienelemente eines Geräts enden nach
+dem Namen des Geräts auf `_health`, `_when_offline` und `_muted`; die
+angezeigten Namen sind übersetzt.
 
 ## Aktionen
 
@@ -564,12 +597,12 @@ sind übersetzt.
 |---|---|
 | `dead_parrot.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
 | `dead_parrot.confirm` | «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. |
-| `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted_until` und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current` und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
+| `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted` (`true`, solange das ganze Gerät stumm ist), `muted_until` (null, wenn es nicht oder ohne Ende stumm ist) und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current` und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
 | `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungs- oder Wertsensor (`entity_id`), ein Gerät (`device_id`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`. Ersetzt nur die angegebenen Felder. |
 | `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät oder alle entfernen. |
-| `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. |
+| `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt, ohne `until` bis zum Beenden; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. |
 | `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden; ohne `check` jede des Geräts. |
-| `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung mit dem eingebauten Standard zurück, den sie ersetzt, jede Stummschaltung, die eigenen Prüfungen (`own`, wenn es eine gibt) und unter `defaults` die eingebauten Standards für alle Geräte von `offline` (die Zeile «alles andere»), `dropouts`, `battery`, `signal` und die Wartezeit eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle stehen nicht in `defaults`, sondern oben. |
+| `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung mit dem eingebauten Standard zurück, den sie ersetzt, jede Stummschaltung (`until` null ohne Ende), die eigenen Prüfungen (`own`, wenn es eine gibt) und unter `defaults` die eingebauten Standards für alle Geräte von `offline` (die Zeile «alles andere»), `dropouts`, `battery`, `signal` und die Wartezeit eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle stehen nicht in `defaults`, sondern oben. |
 | `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende, solange `urgent_breaks_through` eingeschaltet ist. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
 | `dead_parrot.set_own_check` | Administratoren: eine eigene Prüfung anlegen (`name`, `entity_id`, `condition`, `value`, `level`, `after` oder `steps`, `urgent`) oder mit `check` eine ändern. Die Antwort nennt ihr `check`. |
 | `dead_parrot.remove_own_check` | Administratoren: eine eigene Prüfung (`check`) samt ihren Stummschaltungen entfernen. |

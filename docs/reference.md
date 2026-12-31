@@ -34,10 +34,10 @@ hour, battery in percent, the number of a value check, or the age in hours of
 a point in time) and `since`, `cause` when the problem is explained by what
 the device hangs on, and `entity` for a fault, value or own check;
 `adjusted: true` when a setting applies, `urgent: true` when it is urgent, and
-`muted_until` while it is muted. It is not written to the recorder. A new
+`muted_until` while it is muted (null while muted without an end). It is not written to the recorder. A new
 `value` alone updates the sensor at most once an hour; any other change at
 once. The attribute `new` is `true` for a new device until it is confirmed,
-`muted_until` is there while the whole device is muted. A device that is no
+`muted_until` is there while the whole device is muted, null without an end. A device that is no
 longer watched loses the sensor; one you disabled stays disabled.
 
 "Weak" is a fixed limit on purpose: it says that coverage is thin there, not
@@ -51,13 +51,16 @@ that something changed. It is never an incident and sends no event.
 | `sensor.dead_parrot_incidents` | Number of open incidents that are not ongoing. The attribute `incidents` lists every open incident, the ongoing ones too (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` with `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` lists devices that connect clearly better than usual for less than 14 days (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), largest improvement first; it never counts and sends no event. `normal` and `learning` count the wireless devices as usual and still learning; `watched` counts them all: `normal` + `learning` + those in `better` + those with an open problem. The lists are not written to the recorder. |
 | `event.dead_parrot_incident` | One event per step of an incident: `opened`, `grown`, `closed`, `accepted`. The incident comes with it as attributes. Use it in automations. |
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
+| `select.<device>_when_offline` | On the device page of every device with a Health sensor, under *Configuration*: the level of `offline`. The default for this device (`default_critical`, `default_daily`, `default_info` or `default_off`, after a setting for all devices), then `critical`, `daily`, `info`, `off`. The attribute `after` is the waiting time that applies now, in minutes, null while it is off. Administrators only; see [settings.md](settings.md#on-the-device-page). |
+| `switch.<device>_muted` | On the device page of every device with a Health sensor, under *Configuration*: on while the whole device is muted, with the attribute `until` (null without an end). On mutes it until switched off; off ends the mute of the device, not those of its checks. Administrators only. |
 
 An incident that has been open for 14 days stays on the list (`ongoing`) but
 no longer counts.
 
 The entity ids are the English ones above in every language of Home
-Assistant, and a Health sensor's id ends in `_health`; the names shown are
-translated.
+Assistant, and the ids of a device's Health sensor and controls end in
+`_health`, `_when_offline` and `_muted` after the device's name; the names
+shown are translated.
 
 ## Actions
 
@@ -65,12 +68,12 @@ translated.
 |---|---|
 | `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
 | `dead_parrot.confirm` | "I know this device": one new device (`device_id`), or every new device without one. |
-| `dead_parrot.get_devices` | Returns every watched device with `device_id`, `name`, `area`, `health` (the state of its Health sensor, `null` for unknown), `new`, `muted_until` and `checks` as on the Health sensor. A device with a signal sensor also has `signal`: `radio`, `entity`, `usual`, `spread`, `current` and `status` (`normal`, `better`, `weaker`, `gone`, `learning`, as the incidents sensor counts it). |
+| `dead_parrot.get_devices` | Returns every watched device with `device_id`, `name`, `area`, `health` (the state of its Health sensor, `null` for unknown), `new`, `muted` (`true` while the whole device is muted), `muted_until` (null when not muted or muted without an end) and `checks` as on the Health sensor. A device with a signal sensor also has `signal`: `radio`, `entity`, `usual`, `spread`, `current` and `status` (`normal`, `better`, `weaker`, `gone`, `learning`, as the incidents sensor counts it). |
 | `dead_parrot.set_check` | Administrators: change a check (`check`) for one fault or value sensor (`entity_id`), one device (`device_id`) or all, with `level`, `after`, `limits`, `count`, `urgent`. Replaces only the fields given. |
 | `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault or value sensor, one device or all. |
-| `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment; an own check without a device by its `check` alone. |
+| `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment, without `until` until unmuted; an own check without a device by its `check` alone. |
 | `dead_parrot.unmute` | Administrators: end a mute earlier; without `check` every mute of the device. |
-| `dead_parrot.get_settings` | Administrators: returns every setting, each with the built-in default it replaces, every mute, the own checks (`own`, when there is one) and under `defaults` the built-in defaults for all devices of `offline` (the row "everything else"), `dropouts`, `battery`, `signal` and the waiting time of a fault sensor without a default. The fault and value tables are not in `defaults`; they are in [checks.md](checks.md). |
+| `dead_parrot.get_settings` | Administrators: returns every setting, each with the built-in default it replaces, every mute (`until` null without an end), the own checks (`own`, when there is one) and under `defaults` the built-in defaults for all devices of `offline` (the row "everything else"), `dropouts`, `battery`, `signal` and the waiting time of a fault sensor without a default. The fault and value tables are not in `defaults`; they are in [checks.md](checks.md). |
 | `dead_parrot.test_message` | Administrators: sends one test message, clearly marked, to every message target; with `urgent: true` as an urgent one while `urgent_breaks_through` is on. The answer lists the targets that `failed`. |
 | `dead_parrot.set_own_check` | Administrators: make an own check (`name`, `entity_id`, `condition`, `value`, `level`, `after` or `steps`, `urgent`), or change one with `check`. The answer has its `check`. |
 | `dead_parrot.remove_own_check` | Administrators: remove an own check (`check`) and its mutes. |

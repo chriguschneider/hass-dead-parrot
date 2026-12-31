@@ -49,3 +49,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0006 — Measure Bluetooth at the strongest scanner](0006-measure-bluetooth-at-the-strongest-scanner.md)
 - [0007 — A bundled card, grouped by change](0007-bundled-card-grouped-by-change.md)
 - [0008 — One state per device, made of checks](0008-one-state-per-device-made-of-checks.md)
+- [0009 — Settings and battery details on the device page](0009-settings-and-battery-details-on-the-device-page.md)
