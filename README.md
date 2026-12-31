@@ -526,7 +526,8 @@ hour, battery in percent, the number of a value check, or the age in hours of
 a point in time) and `since`, `cause` when the problem is explained by what
 the device hangs on, and `entity` for a fault, value or own check; `adjusted: true` when a
 setting applies, `urgent: true` when it is urgent, and `muted_until` while it
-is muted. It is not written to the recorder. The attribute `new` is
+is muted. It is not written to the recorder. A new `value` alone updates the
+sensor at most once an hour; any other change at once. The attribute `new` is
 `true` for a new device until it is confirmed, `muted_until` is there while the
 whole device is muted. A device that is no longer
 watched loses the sensor; one you disabled stays disabled.
