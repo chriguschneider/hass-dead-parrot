@@ -670,7 +670,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 
 | Option | Bedeutung | Standard |
 |---|---|---|
-| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth, Z-Wave. Mindestens eine. Ein Gerät einer ausgeschalteten Funkart behält Zustand, `offline`, `battery` und Meldungen; nur sein Signal wird nicht verglichen. Gespeichert wird `radios_off`, die ausgeschalteten Funkarten, damit eine Funkart, die eine spätere Version dazubringt, eingeschaltet ist. | beide |
+| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth, Z-Wave. Mindestens eine. Ein Gerät einer ausgeschalteten Funkart behält Zustand, `offline`, `battery` und Meldungen; nur sein Signal wird nicht verglichen. Gespeichert wird `radios_off`, die ausgeschalteten Funkarten, damit eine Funkart, die eine spätere Version dazubringt, eingeschaltet ist. | alle |
 | `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. Jeder Registry-Eintrag eines Geräts lässt das ganze Gerät aus. | keine |
 | `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät in einem Vorfall als weg gilt (1 bis 1440). Sein Zustand wartet die Wartezeit seiner Art ab, ausser der Vorfall ist gemeinsam. | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
