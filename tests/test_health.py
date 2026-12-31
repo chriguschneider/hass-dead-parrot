@@ -89,13 +89,16 @@ async def test_health_sits_on_the_existing_device(
     assert entity.device_id == sensor.device_id
     assert entity.config_entry_id == config_entry.entry_id
     # Our config entry is not added to the device, and no second device is
-    # made; the only new device is the service device of the entry.
+    # made; the only new devices are the service device of the entry and
+    # the one of the device's group below it (ADR-0010).
     device = dev_reg.async_get(sensor.device_id)
     assert device.config_entry_id == sensor.config_entry_id
-    new = {d.id for d in dev_reg.devices} - devices_before
-    assert [dev_reg.async_get(d).entry_type for d in new] == [
-        dr.DeviceEntryType.SERVICE
-    ]
+    new = [d for d in dev_reg.devices if d.id not in devices_before]
+    assert {d.entry_type for d in new} == {dr.DeviceEntryType.SERVICE}
+    main = dev_reg.async_get_device_by_identifier(
+        (DOMAIN, config_entry.entry_id), config_entry.entry_id
+    )
+    assert sorted(d.via_device_id or "" for d in new) == ["", main.id]
 
     state = hass.states.get(entity_id)
     assert state.state == "ok"

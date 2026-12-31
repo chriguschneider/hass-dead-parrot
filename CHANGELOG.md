@@ -14,8 +14,12 @@ release notes.
 - **Z-Wave signal.** A Z-Wave node whose *Signal strength* sensor you enabled is compared with its own usual level, like a Wi-Fi device; the controller's background noise is left out. Z-Wave is on by itself and can be switched off under *radios* in the options. Requires restart.
 - **Offline after, on the device page.** Next to *When offline* every device shows how many minutes it may be offline before it is a problem, and you can change it there for this device. It is unavailable while the check is off. *Requires restart.*
 - **Zigbee link quality, learned.** For a Zigbee2MQTT device whose *Linkquality* sensor you enabled, the usual level and spread are learned and shown in `dead_parrot.get_devices` with the unit `lqi`. It never warns yet: its `signal` check answers `unknown` (`learning_rule`) and leaves the device's Health alone. Requires restart.
+- **Groups of devices, each with its own page.** Every device is in one automatic group by its kind (pets, often off, network, locks, solar, Bluetooth, Matter, Z-Wave, Zigbee, Wi-Fi, other). Each group that has a device appears below the Dead Parrot device with *When offline* and *Offline after*, which change the level and waiting time for all its devices at once, and a count of its devices. A setting of a single device still wins; `dead_parrot.set_check` and `reset_check` take `group_id`. Changing a group does not restart the quiet ten minutes. *Requires restart.*
 
 ### Changed
+
+- **SMLIGHT Zigbee and Thread radios are network equipment.** When one is offline it is critical after 15 minutes, like an access point, instead of daily after one hour: it takes all its devices with it. *Requires restart.*
+- **The default option of *When offline* names the level of the device's group**, after a setting for the group or for all devices. *Requires restart.*
 
 - **Critical is quick.** A device set to *critical* when offline, on its page or with `dead_parrot.set_check`, without a waiting time of its own now reports after at most 15 minutes instead of its default (12 hours for most devices). A waiting time you set with it still wins. *Requires restart.*
 - **The default option of *When offline* takes back the waiting time too.** Choosing *Default: …* returns the device to the default level and waiting time; before, a waiting time set for the device stayed. *Requires restart.*

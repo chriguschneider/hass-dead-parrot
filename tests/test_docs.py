@@ -37,14 +37,29 @@ def _read(path: Path) -> str:
 # as `select.<device>_when_offline`. Of the buttons only these do (#74).
 DEVICE_PLATFORMS = ("date", "number", "select", "switch")
 DEVICE_BUTTONS = ("battery_replaced_now",)
+# Entities on the page of each group (ADR-0010), named after the key of the
+# group: the sensor of its own, and the two settings the device page has too.
+GROUP_SENSORS = ("devices",)
+GROUP_SETTINGS = frozenset(
+    {
+        "select.dead_parrot_<group>_when_offline",
+        "number.dead_parrot_<group>_offline_after",
+    }
+)
+
+
+def _entity(domain: str, key: str) -> str:
+    if domain == "sensor" and key in GROUP_SENSORS:
+        return f"{domain}.dead_parrot_<group>_{key}"
+    if domain in DEVICE_PLATFORMS or key in DEVICE_BUTTONS:
+        return f"{domain}.<device>_{key}"
+    return f"{domain}.dead_parrot_{key}"
 
 
 def _entities() -> set[str]:
     strings = json.loads(_read(COMPONENT / "strings.json"))
-    return {
-        f"{domain}.<device>_{key}"
-        if domain in DEVICE_PLATFORMS or key in DEVICE_BUTTONS
-        else f"{domain}.dead_parrot_{key}"
+    return GROUP_SETTINGS | {
+        _entity(domain, key)
         for domain, items in strings["entity"].items()
         for key in items
     }

@@ -511,8 +511,9 @@ def _needs_level(
     coordinator: IntegrationCoordinator, key: Key, changed: settings.Settings
 ) -> None:
     """A check that is not there by default needs a level on its device or
-    sensor: `offline` of a device not checked by default, an `unset` fault."""
-    if key.id is None:
+    sensor: `offline` of a device not checked by default, an `unset` fault.
+    A group may stay without one: its level is that of its devices."""
+    if key.id is None or key.scope == GROUP:
         return
     raw = coordinator.devices.raw
     if key.scope == SENSOR:

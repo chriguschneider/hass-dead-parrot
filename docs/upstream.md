@@ -93,6 +93,15 @@ states and long-term statistics.
   Parrot skips a child device whose signal sensor it finds (`isinstance(device,
   dr.DeviceEntry)`, which also holds where children do not exist yet);
   everything else it reads from a registry entry is on both kinds.
+- **A device below another** (#84): `DeviceInfo` has `via_device_id`, a device
+  registry id, and no `via_device` key; `async_get_or_create(via_device=…)`
+  logs a deprecation ("2027.8.0", `_DEPRECATED_DEVICE_INFO_PARAMETERS`), and
+  `DeviceRegistry.async_get_device` raises in tests, because identifiers are
+  unique within one config entry only
+  (`async_get_device_by_identifier(identifier, config_entry_id)`). Read
+  2026-12-31, `homeassistant/helpers/device_registry.py` of the Home Assistant
+  version in `requirements_test.txt`. The group devices name the Dead Parrot
+  device by its id.
 - **The same device twice:** a Wi-Fi device that UniFi also sees as a network
   client has one registry entry of its own integration and one of `unifi`,
   with the same `mac` connection. Measured by the owner on one live system

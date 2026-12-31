@@ -442,15 +442,23 @@ class GroupEntity(CoordinatorEntity[IntegrationCoordinator]):
         self._group_id = subentry.subentry_id
         self._group_key: str = subentry.data[groups.KEY]
         self._attr_translation_key = key
-        self._attr_unique_id = f"{subentry.subentry_id}_{key}"
+        # Not `<id>_<key>`: the device page follows its entities by that
+        # ending, and would take these for its own.
+        self._attr_unique_id = f"{subentry.subentry_id}-group-{key}"
         # The same in every language (#62); only suggested.
         self.entity_id = f"{platform}.{DOMAIN}_{self._group_key}_{key}"
+        # `via_device` by identifier is deprecated: identifiers are unique
+        # within a config entry only (docs/upstream.md, "Devices").
+        main = dr.async_get(coordinator.hass).async_get_device_by_identifier(
+            (DOMAIN, entry.entry_id), entry.entry_id
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, subentry.subentry_id)},
             entry_type=DeviceEntryType.SERVICE,
             name=subentry.title,
-            via_device=(DOMAIN, entry.entry_id),
         )
+        if main is not None:
+            self._attr_device_info["via_device_id"] = main.id
 
     @property
     def _group(self) -> Group:

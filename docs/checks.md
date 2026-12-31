@@ -52,21 +52,31 @@ its state sensor says `disconnected`, `heartbeat_missed`, `isolated` or
 and the answer is unknown.
 
 How long a device may be offline, and how urgent it is then, depends on its
-kind. The first matching row counts:
+group. Every device is in exactly one automatic group, by its kind; the first
+matching row counts:
 
-| Device | Offline is a problem | Level |
-|---|---|---|
-| `cast`, `androidtv_remote`, `samsungtv`, `samsungtv_smart`, `music_assistant`, `prusalink`, `wake_on_lan` | not checked, switched off on purpose most of the day | - |
-| `surepetcare` | after 1 hour | `daily` |
-| UniFi network equipment (router, switch, access point) | after 15 minutes | `critical` |
-| a device with a `lock` entity | after 15 minutes | `critical` |
-| `huawei_solar` | after 20 hours; the modules sleep at night | `daily` |
-| `smlight` | after 1 hour | `daily` |
-| everything else | after 12 hours | `daily` |
+| Group | Devices | Offline is a problem | Level |
+|---|---|---|---|
+| `pets` | `surepetcare`, a cat flap with a lock too | after 1 hour | `daily` |
+| `often_off` | `cast`, `androidtv_remote`, `samsungtv`, `samsungtv_smart`, `music_assistant`, `prusalink`, `wake_on_lan` | not checked (`off`), switched off on purpose most of the day; after 12 hours once a level is set | - |
+| `network` | UniFi network equipment (router, switch, access point), `smlight` | after 15 minutes | `critical` |
+| `locks` | a device with a `lock` entity | after 15 minutes | `critical` |
+| `solar` | `huawei_solar` | after 20 hours; the modules sleep at night | `daily` |
+| `bluetooth` | `bthome` | after 12 hours | `daily` |
+| `matter` | `matter` | after 12 hours | `daily` |
+| `zwave` | `zwave_js` | after 12 hours | `daily` |
+| `zigbee` | `zha`, `deconz`, and the `mqtt` devices of Zigbee2MQTT (not its bridge or groups) | after 12 hours | `daily` |
+| `wifi` | `shelly`, `esphome`, `localtuya`, `tasmota`, `wled`, `tplink` | after 12 hours | `daily` |
+| `other` | everything else | after 12 hours | `daily` |
 
 Why 12 hours: with one hour, 6 of 10 days had something new, mostly lamps
 without power for a while; with 12 hours two real outages were left in 10
-days. A device with no check at all has no Health sensor.
+days. A Zigbee or Thread radio (`smlight`) takes all its devices with it, like
+an access point. A device with no check at all has no Health sensor.
+
+Each group that has a device has a page of its own below the Dead Parrot
+device, where its level and waiting time are changed for all its devices; see
+[settings.md](settings.md#groups).
 
 The waiting time that applies shows on the device page as *Offline after* and
 is changed there or with `dead_parrot.set_check`. A device set to `critical`
