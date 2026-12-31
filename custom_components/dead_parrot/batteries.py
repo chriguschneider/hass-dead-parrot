@@ -29,6 +29,26 @@ SAME_MODEL = "same_model"
 MAX_QUANTITY = 100
 MAX_TEXT = 255
 
+# The types the select offers in any house, as the owner listed them (#82,
+# ADR-0009 amendment); every other type stored or named by a sensor follows.
+USUAL = (
+    "AAA",
+    "AA",
+    "C",
+    "D",
+    "9V",
+    "CR2032",
+    "CR2450",
+    "CR2477",
+    "CR123A",
+    "CR2",
+    "CR1632",
+    "CR2430",
+    "LR44",
+    "18650",
+)
+RECHARGEABLE = "Rechargeable"
+
 # `AAA`, `2x AAA`, `2 x AAA`, `2×AAA`: a number, an `x` or `×`, the type.
 _WITH_QUANTITY = re.compile(r"^\s*(\d+)\s*[x×X]\s*(\S.*?)\s*$")
 
@@ -285,15 +305,26 @@ def kind_of(
 ) -> Kind | None:
     """The type of a device: entered, else the state of its own battery type
     sensor (with its quantity sensor), else that of another device of the same
-    model; None when unknown."""
+    model; None when unknown. A quantity entered without a type goes with the
+    type found (#82)."""
     if battery.type is not None:
         return Kind(battery.type, battery.quantity)
+    found: Kind | None = None
     if sensor is not None:
         quantity, kind = parse(sensor)
         if kind is not None:
             if quantity is None:
                 quantity = _whole(sensor_quantity)
-            return Kind(kind, quantity, SENSOR)
-    if model is not None and (found := models.get(model)) is not None:
-        return found
-    return None
+            found = Kind(kind, quantity, SENSOR)
+    if found is None and model is not None:
+        found = models.get(model)
+    if found is not None and battery.quantity is not None:
+        return replace(found, quantity=battery.quantity)
+    return found
+
+
+def options(types: Iterable[str]) -> list[str]:
+    """The usual types, then every other type of this house by name."""
+    usual = (*USUAL, RECHARGEABLE)
+    others = {kind for kind in types if kind not in usual}
+    return [*usual, *sorted(others, key=lambda kind: (kind.casefold(), kind))]

@@ -297,17 +297,24 @@ Wartezeiten, Batteriegrenzen und Stummschaltungen mit Datum
 
 ### Batterietyp und Wechsel
 
-Jedes Gerät mit der Prüfung `battery` hat drei weitere Bedienelemente unter
+Jedes Gerät mit der Prüfung `battery` hat vier weitere Bedienelemente unter
 *Konfiguration*, nur für Administratoren. Sie ersetzen, wofür viele Battery
 Notes brauchen.
 
-- **Batterietyp** (`text.<device>_battery_type`): etwa `2× AAA`, `CR2032`
-  oder `Akku`; leer, solange er unbekannt ist. `AAA`, `2x AAA`, `2 x AAA` und
-  `2×AAA` werden als Anzahl und Typ gelesen, jeder andere Text als Typ; ein
-  leerer Text nimmt ihn zurück. Solange nichts eingetragen ist, zeigt er,
+- **Batterietyp** (`select.<device>_battery_type`): einer der üblichen Typen
+  (`AAA`, `AA`, `C`, `D`, `9V`, `CR2032`, `CR2450`, `CR2477`, `CR123A`, `CR2`,
+  `CR1632`, `CR2430`, `LR44`, `18650`), `Rechargeable` (Akku), jeder andere
+  Typ, der im Haus gespeichert ist oder von einem Gerät genannt wird, und
+  `not_entered` (*Nicht eingetragen*), das Typ und Anzahl zurücknimmt. Einen
+  Typ, der nicht in der Liste steht, tragen Sie mit `dead_parrot.set_battery`
+  ein; danach ist er eine Option. Solange nichts eingetragen ist, zeigt er,
   was das Gerät selbst nennt (Matter), sonst den Typ, der bei einem anderen
   Gerät desselben Herstellers und Modells im Haus eingetragen ist; dann hat er
-  das Attribut `source` (`sensor` oder `same_model`).
+  das Attribut `source` (`sensor` oder `same_model`). Sonst ist er unbekannt.
+- **Batterieanzahl** (`number.<device>_battery_quantity`): wie viele, eine
+  ganze Zahl von 1 bis 100. Ein gewählter Typ behält die angezeigte Anzahl
+  und umgekehrt. Solange nichts eingetragen ist, kommt sie mit dem Typ, mit
+  derselben `source`.
 - **Batterie gewechselt** (`date.<device>_battery_replaced`): der Tag des
   letzten Wechsels. Ein Datum hier korrigiert den letzten Wechsel, oder ist
   der erste.
@@ -628,7 +635,8 @@ und es löst kein Ereignis aus.
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 | `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`, nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
-| `text.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: die Batterie, die es braucht, etwa `2× AAA`; leer, solange unbekannt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor` oder `same_model`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
+| `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor` oder `same_model`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
+| `number.<device>_battery_quantity` | Auf denselben Geräten: wie viele Batterien, 1 bis 100; unbekannt, solange nichts eine Anzahl nennt. Eine nicht eingetragene Anzahl kommt mit dem Typ und hat dieselbe `source`. Nur Administratoren. |
 | `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel. Nur Administratoren. |
 | `button.<device>_battery_replaced_now` | Auf denselben Geräten: ein Batteriewechsel jetzt. Jeder Wechsel bleibt. Nur Administratoren. |
 
@@ -638,7 +646,8 @@ nicht mehr.
 Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
 und die IDs des Zustandssensors und der Bedienelemente eines Geräts enden nach
 dem Namen des Geräts auf `_health`, `_when_offline`, `_muted`,
-`_battery_type`, `_battery_replaced` und `_battery_replaced_now`; die
+`_battery_type`, `_battery_quantity`, `_battery_replaced` und
+`_battery_replaced_now`; die
 angezeigten Namen sind übersetzt.
 
 ## Aktionen

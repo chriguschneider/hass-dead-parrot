@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from homeassistant.components.select import DOMAIN as SELECT_DOMAIN
@@ -11,14 +12,24 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from . import batteries
 from .checks import OFFLINE
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
-from .entity import DeviceSettingEntity, async_follow_devices, async_require_admin
+from .entity import (
+    BatteryEntity,
+    DeviceSettingEntity,
+    async_follow_battery_devices,
+    async_follow_devices,
+    async_require_admin,
+)
 from .settings import DEVICE, LEVELS, OFF, Invalid, Key, Setting
 
 PARALLEL_UPDATES = 0
 
+BATTERY_TYPE = "battery_type"
+# Takes back the type and quantity that were entered (#82).
+NOT_ENTERED = "not_entered"
 WHEN_OFFLINE = "when_offline"
 _SUFFIX = f"_{WHEN_OFFLINE}"
 # The default is an option of its own per level, so that it says what it
@@ -45,6 +56,14 @@ async def async_setup_entry(
         _SUFFIX,
         lambda: coordinator.devices.raw.keys(),
         lambda device: WhenOfflineSelect(coordinator, device),
+        async_add_entities,
+    )
+    async_follow_battery_devices(
+        hass,
+        entry,
+        SELECT_DOMAIN,
+        BATTERY_TYPE,
+        lambda device: BatteryTypeSelect(coordinator, device),
         async_add_entities,
     )
 
@@ -126,3 +145,58 @@ class WhenOfflineSelect(DeviceSettingEntity, SelectEntity):
                 ) from err
             self.coordinator.devices.settings = changed
         self._async_changed()
+
+
+class BatteryTypeSelect(BatteryEntity, SelectEntity):
+    """The battery type a device needs; unknown when nothing names one (#82).
+
+    A type that was not entered comes from the device itself or from another
+    device of the same model, and has the attribute `source`. The options are
+    the usual types and every type of this house, so that none is lost.
+    """
+
+    def __init__(
+        self, coordinator: IntegrationCoordinator, device: dr.DeviceEntry
+    ) -> None:
+        super().__init__(coordinator, device, BATTERY_TYPE)
+
+    @property
+    def options(self) -> list[str]:
+        return [
+            *batteries.options(self.coordinator.devices.battery_types()),
+            NOT_ENTERED,
+        ]
+
+    @property
+    def current_option(self) -> str | None:
+        kind = self.coordinator.devices.battery_kind(self._device_id)
+        return None if kind is None else kind.type
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        kind = self.coordinator.devices.battery_kind(self._device_id)
+        # Only on a type that was not entered.
+        if kind is None or kind.source is None:
+            return {}
+        return {"source": kind.source}
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (
+            self.available,
+            self.options,
+            self.current_option,
+            self.extra_state_attributes,
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        """A type keeps the quantity shown; `not_entered` takes back both."""
+        await async_require_admin(self.hass, self._context)
+        battery = self._battery
+        if option == NOT_ENTERED:
+            self._store(replace(battery, type=None, quantity=None))
+            return
+        quantity = battery.quantity
+        if quantity is None:
+            kind = self.coordinator.devices.battery_kind(self._device_id)
+            quantity = None if kind is None else kind.quantity
+        self._store(replace(battery, type=option, quantity=quantity))

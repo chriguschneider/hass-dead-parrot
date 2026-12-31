@@ -116,6 +116,21 @@
             "name": "Wartezeit"
           }
         }
+      },
+      "battery_type": {
+        "name": "Batterietyp",
+        "state": {
+          "not_entered": "Nicht eingetragen"
+        },
+        "state_attributes": {
+          "source": {
+            "name": "Quelle",
+            "state": {
+              "sensor": "Das Gerät",
+              "same_model": "Gleiches Modell"
+            }
+          }
+        }
       }
     },
     "sensor": {
@@ -142,9 +157,9 @@
         }
       }
     },
-    "text": {
-      "battery_type": {
-        "name": "Batterietyp",
+    "number": {
+      "battery_quantity": {
+        "name": "Batterieanzahl",
         "state_attributes": {
           "source": {
             "name": "Quelle",
@@ -280,6 +295,9 @@
     },
     "in_the_future": {
       "message": "{moment} liegt in der Zukunft."
+    },
+    "quantity_not_whole": {
+      "message": "Die Batterieanzahl muss eine ganze Zahl sein, nicht {value}."
     },
     "needs_time_zone": {
       "message": "{moment} hat keine Zeitzone."

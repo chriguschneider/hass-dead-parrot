@@ -13,6 +13,9 @@
     "select": {
       "when_offline": {
         "default": "mdi:lan-disconnect"
+      },
+      "battery_type": {
+        "default": "mdi:battery-outline"
       }
     },
     "switch": {
@@ -35,6 +38,11 @@
       },
       "incidents": {
         "default": "mdi:wifi-alert"
+      }
+    },
+    "number": {
+      "battery_quantity": {
+        "default": "mdi:counter"
       }
     }
   },

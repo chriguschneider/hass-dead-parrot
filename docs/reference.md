@@ -53,7 +53,8 @@ that something changed. It is never an incident and sends no event.
 | `button.dead_parrot_accept_all` | "This is normal now" for every open incident. |
 | `select.<device>_when_offline` | On the device page of every device that is not left out, with or without a Health sensor, under *Configuration*: the level of `offline`. The default for this device (`default_critical`, `default_daily`, `default_info` or `default_off`, after a setting for all devices), then `critical`, `daily`, `info`, `off`. The attribute `after` is the waiting time that applies now, in minutes, null while it is off. Administrators only; see [settings.md](settings.md#on-the-device-page). |
 | `switch.<device>_muted` | On the device page of every device with a Health sensor, under *Configuration*: on while the whole device is muted, with the attribute `until` (null without an end). On mutes it until switched off; off ends the mute of the device, not those of its checks. Administrators only. |
-| `text.<device>_battery_type` | On the device page of every device with the check `battery`, under *Configuration*: the battery it needs, such as `2× AAA`, `CR2032` or `Rechargeable`; empty when unknown. `AAA`, `2x AAA`, `2 x AAA` and `2×AAA` are read as quantity and type, any other text as the type; an empty text takes it back. A type that was not entered comes from the device itself (`source: sensor`) or from another device of the same manufacturer and model in the house (`source: same_model`). Administrators only. |
+| `select.<device>_battery_type` | On the device page of every device with the check `battery`, under *Configuration*: the battery type it needs, unknown when nothing names one. Options: the usual types (`AAA`, `AA`, `C`, `D`, `9V`, `CR2032`, `CR2450`, `CR2477`, `CR123A`, `CR2`, `CR1632`, `CR2430`, `LR44`, `18650`), `Rechargeable`, every other type stored or named by a device in the house, and `not_entered`, which takes back the type and quantity entered. A type that was not entered comes from the device itself (`source: sensor`) or from another device of the same manufacturer and model in the house (`source: same_model`). Choosing a type keeps the quantity shown. Administrators only; see [settings.md](settings.md#battery-type-and-changes). |
+| `number.<device>_battery_quantity` | On the same devices: how many batteries, 1 to 100, unknown when nothing says. A quantity that was not entered comes with the type and has the same `source`. Setting it keeps the type. Administrators only. |
 | `date.<device>_battery_replaced` | On the same devices: the day of the last battery change, unknown without one. A date set here corrects the last change, or is the first one; the changes before it stay. Administrators only. |
 | `button.<device>_battery_replaced_now` | On the same devices: a battery change now. Every change is kept. Administrators only. |
 
@@ -62,8 +63,8 @@ no longer counts.
 
 The entity ids are the English ones above in every language of Home
 Assistant, and the ids of a device's Health sensor and controls end in
-`_health`, `_when_offline`, `_muted`, `_battery_type`, `_battery_replaced` and
-`_battery_replaced_now` after the device's name; the names shown are
+`_health`, `_when_offline`, `_muted`, `_battery_type`, `_battery_quantity`,
+`_battery_replaced` and `_battery_replaced_now` after the device's name; the names shown are
 translated.
 
 ## Actions

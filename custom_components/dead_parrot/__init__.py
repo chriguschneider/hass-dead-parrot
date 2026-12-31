@@ -9,6 +9,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
@@ -29,10 +30,10 @@ PLATFORMS: list[Platform] = [
     Platform.BUTTON,
     Platform.DATE,
     Platform.EVENT,
+    Platform.NUMBER,
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
-    Platform.TEXT,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -71,6 +72,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     notifier.async_start()
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    _remove_battery_type_texts(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # The steps of the first check wait until the event entity listens, and
     # during a restart until Home Assistant has started: it arms automation
@@ -104,6 +106,17 @@ async def async_remove_entry(
     await MessagesStore(hass).async_remove()
     remove_issues(hass)
     await async_clear_measured(hass)
+
+
+def _remove_battery_type_texts(
+    hass: HomeAssistant, entry: IntegrationConfigEntry
+) -> None:
+    """The text "Battery type" of 0.1.0-beta.2 is a select and a number now
+    (#82); the stored data did not change."""
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == Platform.TEXT:
+            registry.async_remove(entity.entity_id)
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:

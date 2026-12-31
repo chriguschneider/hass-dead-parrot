@@ -116,6 +116,21 @@
             "name": "Waiting time"
           }
         }
+      },
+      "battery_type": {
+        "name": "Battery type",
+        "state": {
+          "not_entered": "Not entered"
+        },
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "sensor": "The device",
+              "same_model": "Same model"
+            }
+          }
+        }
       }
     },
     "sensor": {
@@ -142,9 +157,9 @@
         }
       }
     },
-    "text": {
-      "battery_type": {
-        "name": "Battery type",
+    "number": {
+      "battery_quantity": {
+        "name": "Battery quantity",
         "state_attributes": {
           "source": {
             "name": "Source",
@@ -280,6 +295,9 @@
     },
     "in_the_future": {
       "message": "{moment} is in the future."
+    },
+    "quantity_not_whole": {
+      "message": "The battery quantity must be a whole number, not {value}."
     },
     "needs_time_zone": {
       "message": "{moment} has no time zone."
