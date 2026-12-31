@@ -33,7 +33,14 @@ def signal_device_health(device_id: str) -> str:
 
 RADIO_WIFI = "wifi"
 RADIO_BLUETOOTH = "bluetooth"
-RADIOS = (RADIO_WIFI, RADIO_BLUETOOTH)
+RADIO_ZWAVE = "zwave"
+RADIOS = (RADIO_WIFI, RADIO_BLUETOOTH, RADIO_ZWAVE)
+
+# docs/upstream.md, "Signal sensors in the registries": the RSSI sensor of a
+# Z-Wave node. The controller's background noise has other translation keys
+# (`signal_noise`, `avg_signal_noise`) and is left out.
+ZWAVE_PLATFORM = "zwave_js"
+ZWAVE_NODE_SIGNAL_KEY = "signal_strength"
 
 # Option keys (ADR-0005, amendment). The rule for "weaker than usual" has no
 # option on purpose (ADR-0003).
@@ -65,6 +72,5 @@ DEFAULT_SHARED_MIN_DEVICES = 5
 SHARED_MIN_DEVICES_RANGE = (2, 50)
 
 # docs/upstream.md, "Not a device's link quality": Bermuda tracks distance and
-# a phone (mobile_app) moves. The Z-Wave controller's noise sensors have no
-# `bluetooth` or `mac` connection and are never picked up.
+# a phone (mobile_app) moves.
 EXCLUDED_PLATFORMS = frozenset({"bermuda", "mobile_app"})

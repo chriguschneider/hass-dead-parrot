@@ -31,7 +31,15 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EXCLUDED_PLATFORMS, RADIO_BLUETOOTH, RADIO_WIFI
+from .const import (
+    DOMAIN,
+    EXCLUDED_PLATFORMS,
+    RADIO_BLUETOOTH,
+    RADIO_WIFI,
+    RADIO_ZWAVE,
+    ZWAVE_NODE_SIGNAL_KEY,
+    ZWAVE_PLATFORM,
+)
 
 BLUETOOTH_DOMAIN = "bluetooth"
 
@@ -41,8 +49,8 @@ class SignalSensor:
     """The one signal sensor chosen for a device.
 
     ``statistic_id`` is where its history is read: the sensor's own statistics
-    for Wi-Fi, the one this integration writes for Bluetooth (ADR-0006).
-    ``address`` is the device's Bluetooth address, None for Wi-Fi.
+    for Wi-Fi and Z-Wave, the one this integration writes for Bluetooth
+    (ADR-0006). ``address`` is the device's Bluetooth address, else None.
     """
 
     registry_id: str
@@ -73,6 +81,14 @@ def radio_of(connections: Iterable[tuple[str, str]]) -> str | None:
     if dr.CONNECTION_NETWORK_MAC in kinds:
         return RADIO_WIFI
     return None
+
+
+def _radio_of_sensor(entry: er.RegistryEntry, device: dr.DeviceEntry) -> str | None:
+    # A Z-Wave node has no connection; it is told by the platform and the
+    # translation key of its RSSI sensor, never by the entity id.
+    if entry.platform == ZWAVE_PLATFORM:
+        return RADIO_ZWAVE if entry.translation_key == ZWAVE_NODE_SIGNAL_KEY else None
+    return radio_of(device.connections)
 
 
 def _bluetooth_address(connections: Iterable[tuple[str, str]]) -> str | None:
@@ -109,7 +125,7 @@ def async_discover(hass: HomeAssistant) -> dict[str, SignalSensor]:
         # registry has none, every device is a `DeviceEntry`.
         if not isinstance(device, dr.DeviceEntry):
             continue
-        if (radio := radio_of(device.connections)) is None:
+        if (radio := _radio_of_sensor(entry, device)) is None:
             continue
         chosen = by_device.get(device.id)
         # The registry id is stable across renames, so the choice is too.

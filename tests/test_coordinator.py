@@ -25,7 +25,11 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 
 from custom_components.dead_parrot import sources
 from custom_components.dead_parrot.baseline import LEARNING, NORMAL, WEAKER
-from custom_components.dead_parrot.const import RADIO_BLUETOOTH, RADIO_WIFI
+from custom_components.dead_parrot.const import (
+    RADIO_BLUETOOTH,
+    RADIO_WIFI,
+    RADIO_ZWAVE,
+)
 
 from .helpers import BLUETOOTH, add_signal_sensor, bluetooth_address, import_means
 
@@ -135,6 +139,58 @@ async def test_what_is_left_out(
     assert list(data) == [no_stats.id]
     assert data[no_stats.id].result.status == LEARNING
     assert data[no_stats.id].current is None
+
+
+async def test_zwave_node_rssi_only(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """The RSSI sensor of a node counts where the user enabled it; the
+    controller's background noise never does (docs/upstream.md)."""
+    freezer.move_to(_local(2026, 12, 10, 23, 40))
+    node = add_signal_sensor(
+        hass,
+        "zwave_node_1",
+        platform="zwave_js",
+        connection=None,
+        translation_key="signal_strength",
+    )
+    add_signal_sensor(
+        hass,
+        "zwave_node_off_1",
+        platform="zwave_js",
+        connection=None,
+        translation_key="signal_strength",
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    noise = add_signal_sensor(
+        hass,
+        "zwave_noise_1",
+        platform="zwave_js",
+        connection=None,
+        translation_key="signal_noise",
+    )
+    er.async_get(hass).async_get_or_create(
+        "sensor",
+        "zwave_js",
+        "zwave_avg_noise_1",
+        device_id=noise.device_id,
+        original_device_class="signal_strength",
+        unit_of_measurement="dBm",
+        capabilities={"state_class": "measurement"},
+        translation_key="avg_signal_noise",
+    )
+    # The node's own long-term statistics, as for Wi-Fi; the series only
+    # proves that they are read.
+    _import_fixture(hass, node.entity_id, "wifi_drop_1", DAY_DROP_WIFI)
+    hass.states.async_set(node.entity_id, str(DEVICES["wifi_drop_1"][DAY_DROP_WIFI]))
+    await async_wait_recording_done(hass)
+
+    data = (await _setup(hass, config_entry)).data
+
+    assert list(data) == [node.id]
+    assert data[node.id].radio == RADIO_ZWAVE
+    assert sources.async_discover(hass)[node.id].statistic_id == node.entity_id
+    assert data[node.id].result.status == WEAKER
 
 
 async def test_one_sensor_per_device(
