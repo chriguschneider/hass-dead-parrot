@@ -160,9 +160,9 @@ _PROBLEM_AFTER_FIVE_MINUTES = frozenset(
     {
         "aquaforte_dm_vario_local",
         "bora_dryer",
+        "bright_side",
         "miele",
         "rpi_power",
-        "solar_twin",
         "unifiprotect",
         "vzug",
     }

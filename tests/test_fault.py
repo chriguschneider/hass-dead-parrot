@@ -100,7 +100,7 @@ ROWS = [
         for integration in (
             "miele",
             "vzug",
-            "solar_twin",
+            "bright_side",
             "bora_dryer",
             "rpi_power",
             "aquaforte_dm_vario_local",

@@ -113,6 +113,9 @@ Assistant shows them.
   `co_alarm_detected`.
 - **`solar_twin`** registers its device as a service (`entry_type: service`)
   and has binary sensors of class `problem`.
+- **Correction 2026-12-31 (#52):** the integration above is registered as
+  **`bright_side`**; `solar_twin` does not exist. Its fault sensors have device
+  class `problem` and translation key `weak_panel`, on `service` devices.
 
 ## Long-term statistics
 

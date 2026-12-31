@@ -200,7 +200,7 @@ count, not those of helpers. The first matching row counts:
 | `synology_dsm` | `status` (advice on settings, not a defect) | `info` | 1 hour |
 | `brother` | all | `info` | 1 hour |
 | `miele` | `notification_active` | not watched, it also says that a programme has finished | |
-| `miele`, `vzug`, `solar_twin`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | class `problem` | `daily` | 5 minutes |
+| `miele`, `vzug`, `bright_side`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | class `problem` | `daily` | 5 minutes |
 | `dreame_vacuum`, `husqvarna_automower` | sensor `error`, anything but `no_error` (and `wait_updating` for the mower) | `daily` | 5 minutes |
 | `huawei_solar` | sensors `alarm`, `alarms`, anything but `None` | `daily` | 5 minutes |
 | any | class `moisture` | no default: a leak, or just rain | |

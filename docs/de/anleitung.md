@@ -153,7 +153,7 @@ Helfern. Es gilt die erste passende Zeile:
 | `synology_dsm` | `status` (Rat zu Einstellungen, kein Defekt) | `info` | 1 Stunde |
 | `brother` | alle | `info` | 1 Stunde |
 | `miele` | `notification_active` | nicht überwacht, meldet auch ein beendetes Programm | |
-| `miele`, `vzug`, `solar_twin`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | Klasse `problem` | `daily` | 5 Minuten |
+| `miele`, `vzug`, `bright_side`, `bora_dryer`, `rpi_power`, `aquaforte_dm_vario_local`, `unifiprotect` | Klasse `problem` | `daily` | 5 Minuten |
 | `dreame_vacuum`, `husqvarna_automower` | Sensor `error`, alles ausser `no_error` (und `wait_updating` beim Mäher) | `daily` | 5 Minuten |
 | `huawei_solar` | Sensoren `alarm`, `alarms`, alles ausser `None` | `daily` | 5 Minuten |
 | jede | Klasse `moisture` | kein Standard: ein Leck oder einfach Regen | |
