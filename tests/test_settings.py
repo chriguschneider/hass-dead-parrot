@@ -47,6 +47,27 @@ VALUES = {
 }
 
 
+def test_move_hands_settings_and_mutes_to_the_new_main_id() -> None:
+    """#59: a setting the new id already has stays."""
+    found = Settings(
+        checks={
+            Key("offline", DEVICE, "old"): Setting(level="info"),
+            Key("battery", DEVICE, "old"): Setting(level="daily"),
+            Key("battery", DEVICE, "new"): Setting(level="critical"),
+            Key("offline", ALL): Setting(level="daily"),
+        },
+        mutes={("old", None): NOW, ("old", FAULT): NOW, ("other", None): NOW},
+    )
+    assert found.move("old", "new") is True
+    assert found.checks == {
+        Key("offline", DEVICE, "new"): Setting(level="info"),
+        Key("battery", DEVICE, "new"): Setting(level="critical"),
+        Key("offline", ALL): Setting(level="daily"),
+    }
+    assert set(found.mutes) == {("new", None), ("new", FAULT), ("other", None)}
+    assert found.move("old", "new") is False
+
+
 def _settings(name: str, scopes: str) -> Settings:
     """`name` set on the scopes in `scopes` (`a`, `d`, `s`)."""
     found = Settings()
