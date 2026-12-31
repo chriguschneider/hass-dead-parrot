@@ -58,7 +58,8 @@
       "options": {
         "wifi": "Wi-Fi",
         "bluetooth": "Bluetooth",
-        "zwave": "Z-Wave"
+        "zwave": "Z-Wave",
+        "zigbee": "Zigbee"
       }
     },
     "language": {

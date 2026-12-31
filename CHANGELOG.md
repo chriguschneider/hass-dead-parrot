@@ -12,6 +12,7 @@ release notes.
 ### Added
 
 - **Z-Wave signal.** A Z-Wave node whose *Signal strength* sensor you enabled is compared with its own usual level, like a Wi-Fi device; the controller's background noise is left out. Z-Wave is on by itself and can be switched off under *radios* in the options. Requires restart.
+- **Zigbee link quality, learned.** For a Zigbee2MQTT device whose *Linkquality* sensor you enabled, the usual level and spread are learned and shown in `dead_parrot.get_devices` with the unit `lqi`. It never warns yet: its `signal` check answers `unknown` (`learning_rule`) and leaves the device's Health alone. Requires restart.
 
 ### Changed
 

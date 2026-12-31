@@ -345,6 +345,7 @@ async def test_get_devices(
                     "usual": -50.0,
                     "spread": 0.0,
                     "current": -50.0,
+                    "unit": "dBm",
                     "status": "normal",
                 },
             },

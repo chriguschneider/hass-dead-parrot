@@ -56,6 +56,15 @@ strength*), with the same rule and from its own history, as for Wi-Fi. The
 background noise sensors of the controller are not a device's signal and are
 left out. Z-Wave JS ships the node sensor disabled.
 
+A **Zigbee** device of Zigbee2MQTT has its link quality learned (`lqi`, 0 to
+255): usual level and spread are shown with the unit `lqi` in
+`dead_parrot.get_devices`. There is no rule for it yet, so its `signal`
+check always answers `unknown` with the reason `learning_rule`, whatever the
+value: no incident, no event, no message, no "better than usual", and the
+device's Health is not changed by it. The rule comes once it is measured on
+real history (ADR-0003, amendment 2026-12-31). Zigbee2MQTT ships the sensor
+disabled. ZHA and deCONZ are not read yet.
+
 Many integrations ship their signal sensor **disabled**. To watch such a
 device, open its page in Home Assistant, choose the disabled signal entity,
 open its settings and turn **Enabled** on. Dead Parrot picks it up

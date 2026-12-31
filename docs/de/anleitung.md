@@ -555,6 +555,15 @@ Verlauf wie bei WLAN. Die Sensoren für das Grundrauschen des Controllers sind
 nicht das Signal eines Geräts und werden ausgelassen. Z-Wave JS liefert den
 Sensor des Knotens deaktiviert aus.
 
+Bei einem **Zigbee**-Gerät von Zigbee2MQTT wird die Verbindungsqualität
+(`lqi`, 0 bis 255) gelernt: übliches Niveau und Streuung stehen mit der
+Einheit `lqi` in `dead_parrot.get_devices`. Eine Regel dafür gibt es noch
+nicht. Die Prüfung `signal` sagt darum immer `unknown` mit dem Grund
+`learning_rule`, was auch immer der Wert ist: kein Vorfall, kein Ereignis,
+keine Meldung, kein «besser als üblich», und der Zustand des Geräts bleibt
+davon unberührt. Zigbee2MQTT liefert den Sensor deaktiviert aus. ZHA und
+deCONZ werden noch nicht gelesen.
+
 Viele Integrationen liefern ihren Signalsensor **deaktiviert** aus. Um ein
 solches Gerät zu überwachen, öffnen Sie dessen Seite in Home Assistant, wählen
 die deaktivierte Signal-Entität, öffnen deren Einstellungen und schalten
@@ -602,10 +611,10 @@ Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
 `checks` listet sie auf (`signal`, `offline`, `dropouts`, `battery`,
 `fault:…`, `value:…`, `own:…`), je mit `answer` (`problem`, `ok`, `unknown`,
 oder `unset` für einen Störungssensor ohne Standard), `level`, `reason`
-(`weaker`, `weak`, `gone`, `waiting`, `dropouts`, `integration`, `low`,
+(`weaker`, `weak`, `learning_rule`, `gone`, `waiting`, `dropouts`, `integration`, `low`,
 `fault`, `missing` oder die Bedingung einer Wert- oder eigenen Prüfung:
 `above`, `below`, `on`, `off`, `equal`, `not_equal`, `older_than`,
-`not_reported`), `value` (dBm, Aussetzer der letzten Stunde, Batterie in
+`not_reported`), `value` (dBm, `lqi` bei Zigbee, Aussetzer der letzten Stunde, Batterie in
 Prozent, die Zahl einer Wertprüfung oder das Alter eines Zeitpunkts in
 Stunden) und `since`, dazu `cause`, wenn das Problem durch das erklärt ist,
 woran das Gerät hängt, und `entity` bei einer Störungs-, Wert- oder eigenen
@@ -656,7 +665,7 @@ angezeigten Namen sind übersetzt.
 |---|---|
 | `dead_parrot.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
 | `dead_parrot.confirm` | «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. |
-| `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted` (`true`, solange das ganze Gerät stumm ist), `muted_until` (null, wenn es nicht oder ohne Ende stumm ist) und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current` und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
+| `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted` (`true`, solange das ganze Gerät stumm ist), `muted_until` (null, wenn es nicht oder ohne Ende stumm ist) und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current`, `unit` (`dBm`, oder `lqi` bei Zigbee) und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
 | `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungs- oder Wertsensor (`entity_id`), ein Gerät (`device_id`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`. Ersetzt nur die angegebenen Felder. |
 | `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät oder alle entfernen. |
 | `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt, ohne `until` bis zum Beenden; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. |
@@ -679,7 +688,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 
 | Option | Bedeutung | Standard |
 |---|---|---|
-| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth, Z-Wave. Mindestens eine. Ein Gerät einer ausgeschalteten Funkart behält Zustand, `offline`, `battery` und Meldungen; nur sein Signal wird nicht verglichen. Gespeichert wird `radios_off`, die ausgeschalteten Funkarten, damit eine Funkart, die eine spätere Version dazubringt, eingeschaltet ist. | alle |
+| `radios` | Funkarten, deren Signal verglichen wird: WLAN, Bluetooth, Z-Wave, Zigbee (nur gelernt und gezeigt, siehe [Signal](#signal)). Mindestens eine. Ein Gerät einer ausgeschalteten Funkart behält Zustand, `offline`, `battery` und Meldungen; nur sein Signal wird nicht verglichen. Gespeichert wird `radios_off`, die ausgeschalteten Funkarten, damit eine Funkart, die eine spätere Version dazubringt, eingeschaltet ist. | alle |
 | `excluded_devices` | Geräte, die bei allen Prüfungen ausgelassen werden. Jeder Registry-Eintrag eines Geräts lässt das ganze Gerät aus. | keine |
 | `gone_after` | Minuten, die ein Signalsensor nicht verfügbar sein muss, bis das Gerät in einem Vorfall als weg gilt (1 bis 1440). Sein Zustand wartet die Wartezeit seiner Art ab, ausser der Vorfall ist gemeinsam. | 5 |
 | `shared_min_devices` | Ab dieser Zahl von Geräten einer Funkart, die innert 24 Stunden schlecht werden, entsteht ein gemeinsamer Vorfall (2 bis 50). | 5 |
@@ -809,7 +818,8 @@ Geräten, dem üblichen und dem aktuellen Wert auflistet.
 - Aussetzer werden nur bei Netzwerkgeräten von UniFi gezählt. Eine Ursache
   wird eine Stufe weiter oben gesucht: eine Bridge oder der Access Point eines
   UniFi-Clients.
-- Das Signal nur von WLAN-, Bluetooth- und Z-Wave-Geräten. Zigbee- und
+- Das Signal nur von WLAN-, Bluetooth- und Z-Wave-Geräten. Bei Zigbee2MQTT
+  wird die Verbindungsqualität nur gelernt und gezeigt; ZHA-, deCONZ- und
   Thread-Geräte werden auf offline geprüft, nicht auf ihr Signal.
 - Ein Gerät braucht 7 Tage Verlauf, bevor sein Signal beurteilt wird.
   Bluetooth-Geräte und neu aktivierte Signalsensoren lernen immer zuerst 7

@@ -63,6 +63,7 @@ from .const import (
     DOMAIN,
     RADIO_BLUETOOTH,
     RADIOS,
+    RULE_LEARNING_RADIOS,
     SIGNAL_HEALTH,
     SIGNAL_STEP,
     STARTUP_GRACE,
@@ -603,7 +604,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
                 current,
                 None if member is None else _day_index(series, today, member.start),
             )
-            if self._is_gone(registry_id, sensor, state):
+            if sensor.radio in RULE_LEARNING_RADIOS:
+                # Learned and shown, never a problem yet: no incident, no
+                # event, no message, no better (ADR-0003, amendment).
+                status = incidents.LEARNING
+            elif self._is_gone(registry_id, sensor, state):
                 status = incidents.GONE
             elif current is None:
                 # No value says nothing: leave an open problem as it is.
@@ -616,7 +621,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             else:
                 status = incidents.WEAKER
             better_since = None
-            if member is None and is_better(result, mean_24h, current):
+            if (
+                member is None
+                and sensor.radio not in RULE_LEARNING_RADIOS
+                and is_better(result, mean_24h, current)
+            ):
                 days = better_days(series, result)
                 if days < BETTER_NEWS_DAYS:
                     better_since = today - timedelta(days=days)
@@ -674,6 +683,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
                 mean_24h=check.mean_24h,
                 weaker_since=since(incidents.WEAKER),
                 shared=incident is not None and incident.shared,
+                rule_learning=sensor.radio in RULE_LEARNING_RADIOS,
             ),
             OFFLINE: offline.check(
                 gone_since=since(incidents.GONE),
