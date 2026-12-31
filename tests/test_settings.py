@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -304,6 +305,10 @@ def test_unreadable_parts_are_dropped_one_by_one(caplog) -> None:
     assert caplog.text.count("Dropping an unreadable") == 12
     assert settings.from_json(None) == Settings()
     assert settings.from_json({"checks": "x", "mutes": 3}) == Settings()
+
+
+def test_imports_nothing_from_home_assistant() -> None:
+    assert "homeassistant" not in Path(settings.__file__).read_text(encoding="utf-8")
 
 
 def _problem(level: Level, **kwargs) -> CheckResult:

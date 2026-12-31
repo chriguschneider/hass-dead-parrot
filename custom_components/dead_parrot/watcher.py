@@ -6,7 +6,8 @@ one timer a minute for the running waiting times (ADR-0008 section 9). There
 is no loop over all states and no template. The start of an outage, the
 dropouts of the last 3 hours, the last access point of a client, the last
 battery result, the start of a fault and the new devices are kept in
-`.storage/dead_parrot.devices`.
+`.storage/dead_parrot.devices`. The settings and mutes of #50 are kept in
+`.storage/dead_parrot.settings` and applied to every device here.
 """
 
 from __future__ import annotations
@@ -65,7 +66,8 @@ class DeviceWatcher:
     hangs on.
 
     `count_from(config_entry_id)` is the moment from which an outage of a
-    device of that config entry may start, None while it is not loaded.
+    device of that config entry may start, None while it is not loaded;
+    `grace_end()` the end of the startup grace.
     `on_change(device_ids)` is called with the main ids whose result or `new`
     changed outside the coordinator's run; None stands for all of them.
     """

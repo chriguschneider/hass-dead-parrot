@@ -167,7 +167,8 @@ custom_components/dead_parrot/
 ├── devices.py           # which devices there are: registry entries grouped
 ├── watcher.py           # follows the entities behind `offline`, minute timer
 ├── sources.py           # find signal sensors, tell the radio, read statistics
-├── store.py             # incidents, accepted levels, outages, new devices
+├── settings.py          # changed checks per sensor, device, all; mutes (pure)
+├── store.py             # incidents, accepted levels, outages, new devices, settings
 ├── coordinator.py       # runs the check, typed ConfigEntry + runtime_data
 ├── sensor.py / event.py / button.py   # entities (Health on each device)
 ├── services.py / services.yaml        # actions
@@ -214,8 +215,8 @@ fill it in.
 - **One cause, one incident** (ADR-0004).
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
-- **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py` and `checks/`
-  import nothing from Home Assistant,** so
+- **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
+  `settings.py` and `checks/` import nothing from Home Assistant,** so
   they are tested without a running instance.
 - **Diagnostics never contain device, area or entity names** (ADR-0002).
 
