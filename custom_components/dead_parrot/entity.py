@@ -7,21 +7,28 @@ renamed device shows up without a reload (ADR-0005).
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EntityCategory
+from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.exceptions import Unauthorized, UnknownUser
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import incidents
 from .baseline import BETTER
-from .const import DOMAIN
-from .coordinator import DeviceCheck, IntegrationConfigEntry
+from .const import DOMAIN, signal_device_health
+from .coordinator import DeviceCheck, IntegrationConfigEntry, IntegrationCoordinator
 from .levels import Answer, CheckResult, Level
+from .settings import until_to_json
 
 
 class DeadParrotEntity(Entity):
@@ -41,6 +48,74 @@ class DeadParrotEntity(Entity):
             entry_type=DeviceEntryType.SERVICE,
             name="Dead Parrot",
         )
+
+
+class DeviceSettingEntity(CoordinatorEntity[IntegrationCoordinator]):
+    """A setting of one watched device on its device page (ADR-0009).
+
+    Reads and writes `settings.py` only: nothing is kept in the entity, so a
+    change by action shows here at once and the other way round. Writes a
+    state only when it changed: the coordinator tells every entity on each
+    run, and 450 devices have 900 of these.
+    """
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _written: tuple[Any, ...] | None = None
+
+    def __init__(
+        self, coordinator: IntegrationCoordinator, device: dr.DeviceEntry, key: str
+    ) -> None:
+        super().__init__(coordinator)
+        self.device_entry = device
+        self._device_id = device.id
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{device.id}_{key}"
+
+    @property
+    def suggested_object_id(self) -> str:
+        """The same in every language, after the device's name (#62)."""
+        return self._key
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        raise NotImplementedError
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        # A mute that ends by itself changes the Health of the device.
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                signal_device_health(self._device_id),
+                self._handle_coordinator_update,
+            )
+        )
+        # The platform writes the first state right after this.
+        self._written = self._snapshot()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        # A device no longer watched loses this entity in the same turn; a
+        # select that wrote new options now would update a registry entry
+        # that is gone by the time Home Assistant handles it.
+        if self._device_id not in self.coordinator.health:
+            return
+        snapshot = self._snapshot()
+        if snapshot == self._written:
+            return
+        self._written = snapshot
+        self.async_write_ha_state()
+
+    @callback
+    def _async_changed(self) -> None:
+        """A setting changed: every device is judged again, and every entity
+        that shows it is told."""
+        self.coordinator.async_settings_changed()
 
 
 def _round(value: float | None) -> float | None:
@@ -187,6 +262,80 @@ def check_attributes(result: CheckResult) -> dict[str, Any]:
         attributes["adjusted"] = True
     if result.urgent:
         attributes["urgent"] = True
+    # null while muted without an end (#73).
     if result.muted_until is not None:
-        attributes["muted_until"] = result.muted_until.isoformat()
+        attributes["muted_until"] = until_to_json(result.muted_until)
     return attributes
+
+
+async def async_require_admin(hass: HomeAssistant, context: Context | None) -> None:
+    """Refuse a user who is no administrator, as for the admin actions.
+
+    Home Assistant hands an entity the context of the call that reached it;
+    a call without a user (an automation) is allowed, as for the actions.
+    """
+    if context is None or context.user_id is None:
+        return
+    user = await hass.auth.async_get_user(context.user_id)
+    if user is None:
+        raise UnknownUser(context=context)
+    if not user.is_admin:
+        raise Unauthorized(context=context)
+
+
+@callback
+def async_follow_devices(
+    hass: HomeAssistant,
+    entry: IntegrationConfigEntry,
+    domain: str,
+    suffix: str,
+    wanted: Callable[[], Iterable[str]],
+    make: Callable[[dr.DeviceEntry], Entity],
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    keep: frozenset[str] = frozenset(),
+) -> None:
+    """One entity per wanted device, on that device, until the entry unloads.
+
+    A device that is no longer wanted (left out, or no longer the main entry
+    of its group, #59) loses it from the registry; a device that becomes
+    wanted gets it on the next run. `keep` are unique ids with the same
+    suffix that belong to no device.
+    """
+    coordinator = entry.runtime_data.coordinator
+    added: set[str] = set()
+
+    @callback
+    def _sync() -> None:
+        watched = set(wanted())
+        ent_reg = er.async_get(hass)
+        dev_reg = dr.async_get(hass)
+        for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+            device_id = entity.unique_id.removesuffix(suffix)
+            if (
+                entity.domain == domain
+                and entity.unique_id.endswith(suffix)
+                and entity.unique_id not in keep
+                and device_id not in watched
+                # Home Assistant disables the entities of a disabled device and
+                # enables them with it; one removed now would come back
+                # disabled.
+                and not _is_disabled(dev_reg, device_id)
+            ):
+                ent_reg.async_remove(entity.entity_id)
+        added.intersection_update(watched)
+
+        new = []
+        for device_id in sorted(watched - added):
+            if (device := dev_reg.async_get(device_id)) is not None:
+                new.append(make(device))
+                added.add(device_id)
+        if new:
+            async_add_entities(new)
+
+    _sync()
+    entry.async_on_unload(coordinator.async_add_listener(_sync))
+
+
+def _is_disabled(dev_reg: dr.DeviceRegistry, device_id: str) -> bool:
+    device = dev_reg.async_get(device_id)
+    return device is not None and device.disabled

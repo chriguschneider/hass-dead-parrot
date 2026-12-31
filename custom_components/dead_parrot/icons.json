@@ -10,6 +10,19 @@
         "default": "mdi:wifi-alert"
       }
     },
+    "select": {
+      "when_offline": {
+        "default": "mdi:lan-disconnect"
+      }
+    },
+    "switch": {
+      "muted": {
+        "default": "mdi:bell-off-outline",
+        "state": {
+          "off": "mdi:bell-outline"
+        }
+      }
+    },
     "sensor": {
       "health": {
         "default": "mdi:heart-pulse",

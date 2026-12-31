@@ -16,7 +16,7 @@ import re
 import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .checks import (
@@ -49,6 +49,10 @@ COUNT_RANGE = (2, 100)
 # A fault sensor without a default that gets a level waits this long, unless
 # `after` is set too (#50); the most common holding time of the fault table.
 FAULT_AFTER = timedelta(minutes=5)
+# The end of a mute without an end (#73): later than any moment, so every
+# comparison of a mute holds without a case of its own. Stored and shown as
+# null, never as this date.
+FOREVER = datetime.max.replace(tzinfo=UTC)
 
 LEVEL = "level"
 AFTER = "after"
@@ -435,11 +439,32 @@ class Settings:
         """Remove a setting; True if there was one."""
         return self.checks.pop(key, None) is not None
 
+    def reset_level(self, key: Key) -> bool:
+        """Take back the level of a setting only, keeping its other fields
+        (#73); True if there was one."""
+        setting = self.checks.get(key)
+        if setting is None or setting.level is None:
+            return False
+        rest = replace(setting, level=None)
+        if rest.given():
+            self.checks[key] = rest
+        else:
+            del self.checks[key]
+        return True
+
+    def offline_default(self, default: Default | None) -> str:
+        """The level of `offline` on a device without a level of its own:
+        the built-in default after the setting for all devices, or `off`
+        (#73)."""
+        rule = offline_rule(default, self.checks.get(Key(OFFLINE, ALL), Setting()))
+        return OFF if rule is None else rule.level.value
+
     def muted_until(
         self, device_id: str, name: str | None, now: datetime
     ) -> datetime | None:
         """The end of the mute of a device (`name` None) or of one of its
-        results, the later one when both are; None when not muted."""
+        results, the later one when both are; None when not muted, `FOREVER`
+        without an end."""
         ends = [
             until
             for key in {(device_id, None), (device_id, name)}
@@ -450,10 +475,16 @@ class Settings:
     def mute(
         self, device_id: str, name: str | None, until: datetime, now: datetime
     ) -> None:
-        """Mute a device or one of its results until a moment in the future."""
+        """Mute a device or one of its results until a moment in the future,
+        or `FOREVER`."""
         if until <= now:
             raise Invalid("in_the_past", until=until.isoformat())
         self.mutes[(device_id, name)] = until
+
+    def end_mute(self, device_id: str) -> bool:
+        """End the mute of the whole device only; the mutes of its checks
+        stay (#73). True if there was one."""
+        return self.mutes.pop((device_id, None), None) is not None
 
     def unmute(self, device_id: str, name: str | None) -> bool:
         """End one mute, or every mute of the device without `name`."""
@@ -529,12 +560,17 @@ class Settings:
                 )
             ],
             "mutes": [
-                {"device": device_id, "check": name, "until": until.isoformat()}
+                {"device": device_id, "check": name, "until": until_to_json(until)}
                 for (device_id, name), until in sorted(
                     self.mutes.items(), key=lambda item: (item[0][0], item[0][1] or "")
                 )
             ],
         }
+
+
+def until_to_json(until: datetime | None) -> str | None:
+    """The end of a mute as stored and shown: null without an end."""
+    return None if until is None or until == FOREVER else until.isoformat()
 
 
 def setting_to_json(setting: Setting) -> dict[str, Any]:
@@ -610,7 +646,9 @@ def from_json(data: Any) -> Settings:
         settings.checks[Key(check, scope, key_id)] = setting
     for item in _items(data.get("mutes")):
         device_id, name = item.get("device"), item.get("check")
-        until = _moment(item.get("until"))
+        # null is a mute without an end (#73); stores before it have none.
+        raw_until = item.get("until", "")
+        until = FOREVER if raw_until is None else _moment(raw_until)
         if (
             not isinstance(device_id, str)
             or not (name is None or isinstance(name, str))

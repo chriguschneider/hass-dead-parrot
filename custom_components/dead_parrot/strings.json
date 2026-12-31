@@ -89,6 +89,26 @@
         }
       }
     },
+    "select": {
+      "when_offline": {
+        "name": "When offline",
+        "state": {
+          "default_critical": "Default: critical",
+          "default_daily": "Default: daily",
+          "default_info": "Default: info",
+          "default_off": "Default: off",
+          "critical": "Critical",
+          "daily": "Daily",
+          "info": "Info",
+          "off": "Off"
+        },
+        "state_attributes": {
+          "after": {
+            "name": "Waiting time"
+          }
+        }
+      }
+    },
     "sensor": {
       "health": {
         "name": "Health",
@@ -101,6 +121,16 @@
       },
       "incidents": {
         "name": "Incidents"
+      }
+    },
+    "switch": {
+      "muted": {
+        "name": "Muted",
+        "state_attributes": {
+          "until": {
+            "name": "Until"
+          }
+        }
       }
     }
   },
@@ -331,7 +361,7 @@
         },
         "until": {
           "name": "Until",
-          "description": "A date (the start of that day) or a date and time, in the future."
+          "description": "A date (the start of that day) or a date and time, in the future. Leave empty to mute until unmuted."
         }
       }
     },

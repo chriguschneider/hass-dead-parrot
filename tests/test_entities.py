@@ -319,6 +319,7 @@ async def test_get_devices(
                 "area": None,
                 "health": "ok",
                 "new": False,
+                "muted": False,
                 "muted_until": None,
                 "checks": {
                     "fault:lock": ok
@@ -332,6 +333,7 @@ async def test_get_devices(
                 "area": None,
                 "health": "ok",
                 "new": False,
+                "muted": False,
                 "muted_until": None,
                 "checks": {
                     "offline": ok | {"value": None},
