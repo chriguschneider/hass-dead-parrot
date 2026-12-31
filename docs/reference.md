@@ -82,7 +82,7 @@ translated.
 | `dead_parrot.set_own_check` | Administrators: make an own check (`name`, `entity_id`, `condition`, `value`, `level`, `after` or `steps`, `urgent`), or change one with `check`. The answer has its `check`. |
 | `dead_parrot.remove_own_check` | Administrators: remove an own check (`check`) and its mutes. |
 | `dead_parrot.set_battery` | Administrators: set the battery of a device (`device_id`) with any of `type` (`2x AAA` sets the quantity too), `quantity`, `note` and `replaced` (one or several moments with a time zone, none in the future; replaces every change stored). Only the fields given are replaced; null or an empty text takes one back. See [settings.md](settings.md#battery-type-and-changes). |
-| `dead_parrot.get_batteries` | Administrators: returns every device with a battery, its check on or off, with `device_id`, `name`, `area`, `level` (the battery in percent, null for a binary sensor or none), `type`, `quantity`, `source` (null when entered, else `sensor` or `same_model`), `note` and `replaced` (every change, oldest first). |
+| `dead_parrot.get_batteries` | Administrators: returns every device with a battery, its check on or off, with `device_id`, `name`, `area`, `level` (the battery in percent, null for a binary sensor, none, or while the check is off), `type`, `quantity`, `source` (null when entered, else `sensor` or `same_model`), `note` and `replaced` (every change, oldest first). |
 
 A wrong combination (an unknown check, `after` for `battery`, a moment in the
 past, a sensor of another check) is refused with a message that says what is
