@@ -365,7 +365,7 @@ async def test_the_system_with_two_disks(
     await _with(hass, config_entry, _options(PHONE))
 
     registry = er.async_get(hass)
-    names = {e: f"value:disk:{registry.async_get(e).id}" for e in (root, media)}
+    names = {root: "value:disk", media: f"value:disk:{registry.async_get(media).id}"}
     # Each mount point is a check of its own; a service has no offline.
     assert set(_checks(hass, server)) == {*names.values(), "value:memory"}
 

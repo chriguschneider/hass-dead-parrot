@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Any
 
@@ -133,6 +133,28 @@ class Decision:
 
     messages: list[Message]
     wake_at: datetime | None
+
+
+def move(state: State, old: str, new: str) -> None:
+    """What was sent about one main device id is about another now (#59):
+    the same device, so nothing is sent again."""
+
+    def key(found: Key) -> Key:
+        return (new, found[1]) if found[0] == old else found
+
+    def problem(found: Problem) -> Problem:
+        return replace(found, device_id=new) if found.device_id == old else found
+
+    state.sent = {
+        tag: {key(k): problem(p) for k, p in sent.items()}
+        for tag, sent in state.sent.items()
+    }
+    state.ended = {
+        tag: [replace(e, problem=problem(e.problem)) for e in ended]
+        for tag, ended in state.ended.items()
+    }
+    state.summarized = {key(k): since for k, since in state.summarized.items()}
+    state.pending = {key(k): since for k, since in state.pending.items()}
 
 
 def _counted(result: CheckResult) -> bool:

@@ -477,6 +477,17 @@ class Settings:
             del self.mutes[key]
         return {device_id for device_id, _ in over}
 
+    def move(self, old: str, new: str) -> bool:
+        """The settings and mutes of one main device id are those of another
+        now, where it has none of its own (#59); True if any moved."""
+        keys = [key for key in self.checks if key.scope == DEVICE and key.id == old]
+        for key in keys:
+            self.checks.setdefault(replace(key, id=new), self.checks.pop(key))
+        muted = [key for key in self.mutes if key[0] == old]
+        for key in muted:
+            self.mutes.setdefault((new, key[1]), self.mutes.pop(key))
+        return bool(keys or muted)
+
     def forget(
         self, device_exists: Callable[[str], bool], sensor_exists: Callable[[str], bool]
     ) -> bool:

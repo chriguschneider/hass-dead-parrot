@@ -163,6 +163,8 @@ class Notifier:
         self._store = MessagesStore(hass)
         self.state = messages.State()
         self._retry: list[_Outgoing] = []
+        # The moves of the watcher already applied to `state` (#59).
+        self._moves_seen = 0
         self._unsub_wake: CALLBACK_TYPE | None = None
 
     async def async_load(self) -> None:
@@ -211,6 +213,10 @@ class Notifier:
             return
         self._update_issues()
         before = messages.to_json(self.state)
+        moves = self._coordinator.devices.moves
+        for old, new in moves[self._moves_seen :]:
+            messages.move(self.state, old, new)
+        self._moves_seen = len(moves)
         decision = messages.decide(
             self.state,
             self._coordinator.health,

@@ -97,6 +97,10 @@ class DeviceRecords:
     sensor, by entity registry id (#48). `values` is the start of each step
     that holds of a value check, by the registry id of its sensor or the key
     of an own check, so a running waiting time survives a restart (#54).
+    `members` are the registry ids of the group of a device with more than
+    one, so that its main entry stays and what is kept moves along when the
+    main entry goes; `names` the check name of each fault and value sensor by
+    its registry id, so that a name stays (#59).
     `first_run` is True when nothing was stored yet.
     """
 
@@ -109,7 +113,39 @@ class DeviceRecords:
     battery: dict[str, CheckResult] = field(default_factory=dict)
     fault_since: dict[str, dict[str, datetime]] = field(default_factory=dict)
     values: dict[str, dict[Level, datetime]] = field(default_factory=dict)
+    members: dict[str, set[str]] = field(default_factory=dict)
+    names: dict[str, str] = field(default_factory=dict)
     first_run: bool = False
+
+    def mains(self) -> dict[str, set[str]]:
+        """Every known main id with the registry ids of its group."""
+        return {d: self.members.get(d, {d}) for d in self.known}
+
+    def move(self, old: str, new: str) -> None:
+        """What is kept of a main entry is now that of another (#59).
+
+        The device is the same, so it is new only when it was.
+        """
+        if old in self.new:
+            self.new.add(new)
+        self.new.discard(old)
+        self.known.discard(old)
+        self.known.add(new)
+        for kept in (
+            self.offline_since,
+            self.dropouts,
+            self.dropouts_since,
+            self.access_point,
+            self.battery,
+            self.fault_since,
+            self.members,
+        ):
+            if old in kept:
+                value = kept.pop(old)
+                kept.setdefault(new, value)  # type: ignore[arg-type]
+        for device_id, access_point in self.access_point.items():
+            if access_point == old:
+                self.access_point[device_id] = new
 
     def to_json(self) -> dict[str, Any]:
         devices: dict[str, dict[str, Any]] = {}
@@ -135,6 +171,8 @@ class DeviceRecords:
                     registry_id: since.isoformat()
                     for registry_id, since in sorted(faults.items())
                 }
+            if members := self.members.get(device_id):
+                record["members"] = sorted(members)
             devices[device_id] = record
         data: dict[str, Any] = {"devices": devices}
         if self.values:
@@ -142,6 +180,8 @@ class DeviceRecords:
                 ref: {level.value: since.isoformat() for level, since in starts.items()}
                 for ref, starts in sorted(self.values.items())
             }
+        if self.names:
+            data["names"] = dict(sorted(self.names.items()))
         return data
 
 
@@ -196,10 +236,17 @@ class DeviceStore:
                 }
             ):
                 records.fault_since[device_id] = kept
+            members = record.get("members")
+            if isinstance(members, list) and all(isinstance(m, str) for m in members):
+                records.members[device_id] = set(members)
         values = data.get("values")
         for ref, starts in values.items() if isinstance(values, dict) else ():
             if isinstance(starts, dict) and (kept := _starts(starts)):
                 records.values[str(ref)] = kept
+        names = data.get("names")
+        for registry_id, name in names.items() if isinstance(names, dict) else ():
+            if isinstance(name, str):
+                records.names[str(registry_id)] = name
         return records
 
     @callback
