@@ -68,6 +68,12 @@ Why 12 hours: with one hour, 6 of 10 days had something new, mostly lamps
 without power for a while; with 12 hours two real outages were left in 10
 days. A device with no check at all has no Health sensor.
 
+The waiting time that applies shows on the device page as *Offline after* and
+is changed there or with `dead_parrot.set_check`. A device set to `critical`
+without a waiting time of its own waits at most 15 minutes, the time of
+network equipment and locks (ADR-0010); see
+[settings.md](settings.md#on-the-device-page).
+
 While the waiting time runs, the check answers `ok` with `reason: waiting`
 and `since`, so a dashboard can show it. The start of an outage survives a
 restart. Nothing starts or ends in the first ten minutes after Home Assistant

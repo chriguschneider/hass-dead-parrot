@@ -141,6 +141,90 @@ def test_offline_off_and_on_for_a_device_not_checked_by_default() -> None:
     ) == Default(timedelta(0), Level.CRITICAL)
 
 
+def _offline(found: Settings, default: Default | None) -> Default | None:
+    return settings.offline_rule(
+        default,
+        found.resolve("offline", "dev"),
+        quick=found.quick("offline", "dev"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("default_after", "expected"),
+    [
+        (timedelta(hours=12), timedelta(minutes=15)),
+        (timedelta(hours=1), timedelta(minutes=15)),
+        (timedelta(minutes=5), timedelta(minutes=5)),
+    ],
+)
+@pytest.mark.parametrize("scope", [DEVICE, ALL])
+def test_critical_is_quick(
+    scope: str, default_after: timedelta, expected: timedelta
+) -> None:
+    """ADR-0010 section 4: at most 15 minutes, never longer than before."""
+    key_id = None if scope == ALL else "dev"
+    found = Settings({Key("offline", scope, key_id): Setting(level="critical")})
+    default = Default(default_after, Level.DAILY)
+    assert _offline(found, default) == Default(expected, Level.CRITICAL)
+    # Not checked by default: 12 hours, made quick too.
+    assert _offline(found, None) == Default(timedelta(minutes=15), Level.CRITICAL)
+
+
+def test_a_waiting_time_of_its_own_wins() -> None:
+    other = Default(timedelta(hours=12), Level.DAILY)
+    own = Setting(level="critical", after=timedelta(hours=2))
+    found = Settings({Key("offline", DEVICE, "dev"): own})
+    assert _offline(found, other) == Default(timedelta(hours=2), Level.CRITICAL)
+    # A waiting time on the device wins over `critical` for all.
+    found = Settings(
+        {
+            Key("offline", ALL): Setting(level="critical"),
+            Key("offline", DEVICE, "dev"): Setting(after=timedelta(hours=3)),
+        }
+    )
+    assert _offline(found, other) == Default(timedelta(hours=3), Level.CRITICAL)
+    # One for all below `critical` on the device is capped.
+    found = Settings(
+        {
+            Key("offline", ALL): Setting(after=timedelta(hours=3)),
+            Key("offline", DEVICE, "dev"): Setting(level="critical"),
+        }
+    )
+    assert _offline(found, other) == Default(timedelta(minutes=15), Level.CRITICAL)
+    found.checks[Key("offline", ALL)] = Setting(after=timedelta(minutes=4))
+    assert _offline(found, other) == Default(timedelta(minutes=4), Level.CRITICAL)
+
+
+def test_another_level_on_the_device_is_not_quick() -> None:
+    """The cap belongs to the level that applies."""
+    found = Settings(
+        {
+            Key("offline", ALL): Setting(level="critical"),
+            Key("offline", DEVICE, "dev"): Setting(level="daily"),
+        }
+    )
+    other = Default(timedelta(hours=12), Level.DAILY)
+    assert _offline(found, other) == other
+    # A default that is critical already keeps its own time.
+    network = Default(timedelta(minutes=15), Level.CRITICAL)
+    assert _offline(Settings(), network) == network
+    assert _offline(found, Default(timedelta(hours=1), Level.CRITICAL)) == Default(
+        timedelta(hours=1), Level.DAILY
+    )
+
+
+def test_reset_fields_keeps_the_others() -> None:
+    key = Key("offline", DEVICE, "dev")
+    found = Settings(
+        {key: Setting(level="critical", after=timedelta(hours=1), urgent=True)}
+    )
+    assert found.reset_fields(key, "level", "after") is True
+    assert found.checks[key] == Setting(urgent=True)
+    assert found.reset_fields(key, "level", "after") is False
+    assert found.reset_fields(key, "urgent") is True
+    assert key not in found.checks
+
+
 def test_unset_fault_that_gets_a_level() -> None:
     assert settings.fault_rule(UNSET, Setting()) is UNSET
     assert settings.fault_rule(UNSET, Setting(after=timedelta(hours=1))) is UNSET

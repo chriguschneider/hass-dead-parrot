@@ -159,6 +159,9 @@
       }
     },
     "number": {
+      "offline_after": {
+        "name": "Offline after"
+      },
       "battery_quantity": {
         "name": "Battery quantity",
         "state_attributes": {
@@ -299,6 +302,9 @@
     },
     "quantity_not_whole": {
       "message": "The battery quantity must be a whole number, not {value}."
+    },
+    "after_not_whole": {
+      "message": "The waiting time must be a whole number of minutes, not {value}."
     },
     "needs_time_zone": {
       "message": "{moment} has no time zone."

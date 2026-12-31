@@ -62,6 +62,11 @@ NETWORK_EQUIPMENT_KEY = "device_state"
 # for a while; with 12 hours two real outages were left in 10 days (#44).
 OTHER = Default(timedelta(hours=12), Level.DAILY)
 
+# Critical is quick (ADR-0010 section 4): a level `critical` set without a
+# waiting time of its own waits at most as long as network equipment and
+# locks do by default.
+CRITICAL_AFTER = timedelta(minutes=15)
+
 
 def is_network_equipment(kind: Kind) -> bool:
     """A router, switch or access point of UniFi, not one of its clients."""

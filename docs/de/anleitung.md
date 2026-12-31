@@ -103,6 +103,11 @@ meist Lampen, die eine Weile keinen Strom hatten; mit 12 Stunden blieben in 10
 Tagen zwei echte Ausfälle. Ein Gerät ganz ohne Prüfung hat keinen Sensor
 Zustand.
 
+Die Wartezeit, die gilt, steht auf der Geräteseite als *Offline nach* und wird
+dort oder mit `dead_parrot.set_check` geändert. Ein Gerät mit `critical` ohne
+eigene Wartezeit wartet höchstens 15 Minuten, so lange wie Netzwerkgeräte und
+Schlösser (ADR-0010); siehe [Auf der Geräteseite](#auf-der-geräteseite).
+
 Solange die Wartezeit läuft, antwortet die Prüfung `ok` mit `reason: waiting`
 und `since`, damit ein Dashboard es zeigen kann. Der Beginn eines Ausfalls
 übersteht einen Neustart. In den ersten zehn Minuten nach dem Start von Home
@@ -263,8 +268,8 @@ bestätigen.
 
 ### Auf der Geräteseite
 
-Geräte haben auf ihrer Geräteseite unter *Konfiguration* bis zu zwei
-Bedienelemente für Einstellungen und drei für die Batterie, nur für
+Geräte haben auf ihrer Geräteseite unter *Konfiguration* bis zu drei
+Bedienelemente für Einstellungen und vier für die Batterie, nur für
 Administratoren. Sie zeigen und
 ändern dieselben Einstellungen wie die Aktionen unten: Eine Änderung per
 Aktion zeigt sich dort sofort, und umgekehrt.
@@ -277,9 +282,15 @@ Aktion zeigt sich dort sofort, und umgekehrt.
   *Vorgabe: morgen*; sie folgt einer Einstellung für alle Geräte. Dann
   `critical`, `daily`, `info` und `off`. Eine Stufe zu wählen ist
   `dead_parrot.set_check` mit `check: offline`, diesem Gerät und dieser
-  Stufe als `level`; der Standard nimmt nur die Stufe zurück. Eine mit
-  `dead_parrot.set_check` gesetzte Wartezeit bleibt in beiden Fällen; das
-  Attribut `after` zeigt die, die jetzt gilt, in Minuten.
+  Stufe als `level` und behält eine für dieses Gerät gesetzte Wartezeit; der
+  Standard nimmt Stufe und Wartezeit dieses Geräts zurück. Das Attribut
+  `after` zeigt die Wartezeit, die jetzt gilt, in Minuten.
+- **Offline nach** (`number.<device>_offline_after`), auf denselben Geräten:
+  die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis
+  20160 (14 Tage). Sie zu setzen ist `dead_parrot.set_check` mit
+  `check: offline`, diesem Gerät und dieser Zeit als `after`. Nicht
+  verfügbar, solange die Prüfung aus ist; eine hier gesetzte Zeit kommt
+  zurück, wenn sie wieder eingeschaltet wird.
 - **Stummgeschaltet** (`switch.<device>_muted`), auf jedem Gerät mit einem
   Zustandssensor: Ein schaltet das ganze Gerät
   stumm, bis Sie es wieder ausschalten. Eine Stummschaltung mit Datum
@@ -292,7 +303,7 @@ Ein Gerät, dessen einzige Prüfung ausgeschaltet ist, hat keinen
 Zustandssensor, weil niemand es prüft, und nichts stummzuschalten: Es behält
 *Wenn offline* allein. Dessen Standard, oder eine andere Stufe, schaltet die
 Prüfung wieder ein und bringt den Zustandssensor und *Stummgeschaltet* zurück.
-Wartezeiten, Batteriegrenzen und Stummschaltungen mit Datum
+Wartezeiten für alle Geräte, Batteriegrenzen und Stummschaltungen mit Datum
 ändern die Aktionen.
 
 ### Batterietyp und Wechsel
@@ -363,6 +374,11 @@ Stufe, die für alle Geräte gesetzt ist.
   haben, erscheint gar nicht. `offline`
   eines Geräts, das standardmässig nicht geprüft wird, braucht eine Stufe und
   wartet dann 12 Stunden, ausser `after` ist gesetzt.
+- **Kritisch ist schnell.** Wo `offline` die Stufe `critical` ohne `after` in
+  derselben Einstellung (oder einer genaueren) erhält, gelten höchstens 15
+  Minuten: Ein Gerät, das 12 Stunden warten würde, wartet 15 Minuten, eines
+  mit 5 Minuten weiter 5. Ein `after`, das mit ihr gesetzt ist, oder für das
+  Gerät unter `critical` für alle Geräte, gilt immer.
 - `signal: off` lässt das Signal aus dem Health weg; der übliche Pegel wird
   weiter gelernt, und seine Vorfälle bleiben.
 - Eine Änderung gilt sofort. Eine geänderte Wartezeit zählt ab dem
@@ -642,7 +658,8 @@ und es löst kein Ereignis aus.
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
-| `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`, nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
+| `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`, nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Eine Stufe behält die für dieses Gerät gesetzte Wartezeit; der Standard nimmt Stufe und Wartezeit zurück. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
+| `number.<device>_offline_after` | Auf denselben Geräten, unter *Konfiguration*: die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis 20160. Sie setzt `after` dieses Geräts. Nicht verfügbar, solange die Prüfung aus ist. Nur Administratoren. |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
 | `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor` oder `same_model`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
 | `number.<device>_battery_quantity` | Auf denselben Geräten: wie viele Batterien, 1 bis 100; unbekannt, solange nichts eine Anzahl nennt. Eine nicht eingetragene Anzahl kommt mit dem Typ und hat dieselbe `source`. Nur Administratoren. |
@@ -654,7 +671,7 @@ nicht mehr.
 
 Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
 und die IDs des Zustandssensors und der Bedienelemente eines Geräts enden nach
-dem Namen des Geräts auf `_health`, `_when_offline`, `_muted`,
+dem Namen des Geräts auf `_health`, `_when_offline`, `_offline_after`, `_muted`,
 `_battery_type`, `_battery_quantity`, `_battery_replaced` und
 `_battery_replaced_now`; die
 angezeigten Namen sind übersetzt.

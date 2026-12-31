@@ -12,9 +12,13 @@ release notes.
 ### Added
 
 - **Z-Wave signal.** A Z-Wave node whose *Signal strength* sensor you enabled is compared with its own usual level, like a Wi-Fi device; the controller's background noise is left out. Z-Wave is on by itself and can be switched off under *radios* in the options. Requires restart.
+- **Offline after, on the device page.** Next to *When offline* every device shows how many minutes it may be offline before it is a problem, and you can change it there for this device. It is unavailable while the check is off. *Requires restart.*
 - **Zigbee link quality, learned.** For a Zigbee2MQTT device whose *Linkquality* sensor you enabled, the usual level and spread are learned and shown in `dead_parrot.get_devices` with the unit `lqi`. It never warns yet: its `signal` check answers `unknown` (`learning_rule`) and leaves the device's Health alone. Requires restart.
 
 ### Changed
+
+- **Critical is quick.** A device set to *critical* when offline, on its page or with `dead_parrot.set_check`, without a waiting time of its own now reports after at most 15 minutes instead of its default (12 hours for most devices). A waiting time you set with it still wins. *Requires restart.*
+- **The default option of *When offline* takes back the waiting time too.** Choosing *Default: …* returns the device to the default level and waiting time; before, a waiting time set for the device stayed. *Requires restart.*
 
 - **Battery type is chosen from a list, and the quantity has a box of its own.** In place of one text such as `2× AAA`, the device page has *Battery type* with the usual types (AAA, AA, CR2032, …), *Rechargeable*, every type already used in your house and *Not entered*, and *Battery quantity* from 1 to 100. What you entered stays as it was; a type that is not in the list is kept and offered. Automations that set `text.…_battery_type` now use `select.…_battery_type` and `number.…_battery_quantity`; the old text entity is removed. *Requires restart.*
 
