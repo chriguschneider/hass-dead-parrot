@@ -94,8 +94,10 @@ a device needs, and when it was changed. Battery limits stay in `set_check`.
   the device's own type sensor (Matter `battery_replacement_description`,
   `source: sensor`); the type entered for another device of the same
   manufacturer and model (`source: same_model`, the one entered most often).
-  The device's own quantity sensor is not read: the pinned Home Assistant has
-  none (`docs/upstream.md`). Defaults still never look at an entity id.
+  With the device's type sensor its quantity sensor is read too (Matter
+  `battery_quantity`, from Home Assistant 2026.12, `docs/upstream.md`); a
+  quantity in the type text wins over it. Defaults still never look at an
+  entity id.
 - **Every change is kept**, oldest first; the date entity corrects the last,
   the button adds one. Nothing is thrown away.
 - **Stored** in `.storage/dead_parrot.batteries`, by main device registry id,
@@ -107,9 +109,10 @@ a device needs, and when it was changed. Battery limits stay in `set_check`.
   the fields given) to move the data from Battery Notes device by device, and
   `dead_parrot.get_batteries` to list them.
 - **Battery Notes stays optional.** `battery` reads its `battery_plus` sensor
-  first, then the device's own. When that sensor goes (unavailable,
-  removed, config entry disabled) the next source answers at once: the value
-  changes, no message is sent, no all-clear, and a running problem goes on.
+  first, then the device's own. When that sensor is gone (removed, or its
+  config entry disabled) the next source answers. While it is there but
+  `unavailable`, it stays the source and the battery is unknown. Either way no
+  message is sent, no all-clear, and a running problem goes on.
 - **Messages** of a low battery name the type and the last change when
   known: *Battery 8 %, needs 2× AAA, last changed on 3 November.*
 - **Diagnostics** count devices with data and deleted ones, no names.
