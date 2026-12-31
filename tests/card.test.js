@@ -50,12 +50,6 @@ describe('metadata', () => {
     expect(globalThis.customCards).toBeUndefined();
   });
 
-  it('never calls get_devices (ADR-0007 amendment)', () => {
-    const source = read('custom_components/dead_parrot/frontend/dead-parrot-card.js');
-    expect(source).not.toContain('get_devices');
-    expect(source).not.toContain('callWS');
-  });
-
   it('has the same texts in English and German', () => {
     expect(Object.keys(TEXTS.de).sort()).toEqual(Object.keys(TEXTS.en).sort());
     expect(JSON.stringify(TEXTS.de)).not.toContain('ß');

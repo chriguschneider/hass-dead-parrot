@@ -312,7 +312,11 @@ def _parse_time(value: Any) -> datetime | None:
         return None
     if not isinstance(value, str):
         raise TypeError("time must be a string")
-    return datetime.fromisoformat(value)
+    moment = datetime.fromisoformat(value)
+    # Every other time is aware; a naive one cannot be compared with them.
+    if moment.tzinfo is None:
+        raise ValueError("time without a time zone")
+    return moment
 
 
 def to_json(state: State) -> dict[str, Any]:
@@ -345,41 +349,55 @@ def to_json(state: State) -> dict[str, Any]:
 
 
 def from_json(data: Any) -> State:
-    """Read `to_json` output; unknown or broken data gives an empty state."""
+    """Read `to_json` output; unknown or broken data gives an empty state, a
+    broken incident is left out (#63)."""
     if data is None:
         return State()
     try:
         if data["version"] != STORAGE_VERSION:
             raise ValueError(f"unknown version {data['version']!r}")
         state = State(next_id=int(data["next_id"]))
-        for raw in data["incidents"]:
-            start = _parse_time(raw["start"])
-            if start is None:
-                raise ValueError("incident without start")
-            incident = Incident(
-                id=str(raw["id"]),
-                radio=str(raw["radio"]),
-                start=start,
-                shared=bool(raw["shared"]),
-                last_joined=_parse_time(raw["last_joined"]),
-                last_grown=_parse_time(raw["last_grown"]),
-                grown_pending=bool(raw["grown_pending"]),
-            )
-            for device_id, m in raw["members"].items():
-                kind = m["kind"]
-                member_start = _parse_time(m["start"])
-                if kind not in PROBLEM_KINDS or member_start is None:
-                    raise ValueError(f"broken member {device_id!r}")
-                incident.members[str(device_id)] = Member(
-                    kind,
-                    member_start,
-                    _parse_time(m["end"]),
-                    _parse_time(m["normal_since"]),
-                )
-            if not incident.open_devices():
-                raise ValueError(f"incident {incident.id!r} has no open device")
-            state.incidents.append(incident)
-    except (KeyError, TypeError, ValueError, AttributeError) as err:
+        stored = data["incidents"]
+        if not isinstance(stored, list):
+            raise TypeError("incidents must be a list")
+    except _UNREADABLE as err:
         _LOGGER.warning("Stored incidents are unreadable, starting empty: %s", err)
         return State()
+    for raw in stored:
+        try:
+            state.incidents.append(_incident_from_json(raw))
+        except _UNREADABLE as err:
+            _LOGGER.warning("Dropping an unreadable stored incident: %s", err)
     return state
+
+
+_UNREADABLE = (KeyError, TypeError, ValueError, AttributeError)
+
+
+def _incident_from_json(raw: Any) -> Incident:
+    start = _parse_time(raw["start"])
+    if start is None:
+        raise ValueError("incident without start")
+    incident = Incident(
+        id=str(raw["id"]),
+        radio=str(raw["radio"]),
+        start=start,
+        shared=bool(raw["shared"]),
+        last_joined=_parse_time(raw["last_joined"]),
+        last_grown=_parse_time(raw["last_grown"]),
+        grown_pending=bool(raw["grown_pending"]),
+    )
+    for device_id, m in raw["members"].items():
+        kind = m["kind"]
+        member_start = _parse_time(m["start"])
+        if kind not in PROBLEM_KINDS or member_start is None:
+            raise ValueError(f"broken member {device_id!r}")
+        incident.members[str(device_id)] = Member(
+            kind,
+            member_start,
+            _parse_time(m["end"]),
+            _parse_time(m["normal_since"]),
+        )
+    if not incident.open_devices():
+        raise ValueError(f"incident {incident.id!r} has no open device")
+    return incident
