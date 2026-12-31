@@ -9,8 +9,8 @@ a Wi-Fi device with a network client of another integration appears twice
 
 from __future__ import annotations
 
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
@@ -172,6 +172,23 @@ class Device:
 
 
 @dataclass(frozen=True, slots=True)
+class Found:
+    """What a discovery found (#59).
+
+    `devices` are keyed by main registry id. `left_out` holds every registry
+    entry of a device the user left out, whichever of its entries was picked.
+    `moved` maps a main entry that is gone or no longer eligible to the entry
+    that carries the device now. `names` is the check name of every fault and
+    value sensor, by entity registry id.
+    """
+
+    devices: dict[str, Device]
+    left_out: frozenset[str] = frozenset()
+    moved: dict[str, str] = field(default_factory=dict)
+    names: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
 class _Candidate:
     """`own` are the entities of the entry's own integration, `others` those
     that helpers added to the device."""
@@ -194,23 +211,37 @@ class _Candidate:
 
 
 @callback
-def async_discover(hass: HomeAssistant, excluded: Collection[str]) -> dict[str, Device]:
+def async_discover(
+    hass: HomeAssistant,
+    excluded: Collection[str],
+    mains: Mapping[str, Collection[str]] | None = None,
+    names: Mapping[str, str] | None = None,
+) -> Found:
     """Every device with a main registry entry, keyed by that entry's id.
 
     Left out: disabled entries, entries without an enabled entity of their
     own integration, groups of network clients only, phones and trackers, and
-    the devices in `excluded`. A device whose `offline` is not checked is kept
-    with `default` None. A service is kept only when a fault sensor of it has
-    a default or a row of the value table matches one of its sensors, and
-    then only for those (#48, #54).
+    the devices of which any entry is in `excluded` (#59). A device whose
+    `offline` is not checked is kept with `default` None. A service is kept
+    only when a fault sensor of it has a default or a row of the value table
+    matches one of its sensors, and then only for those (#48, #54).
+
+    `mains` are the main entries chosen before, each with the registry ids of
+    its group, and `names` the check names given before: both stay (#59).
     """
-    candidates = _candidates(hass)
+    mains = mains or {}
+    given = names or {}
     devices: dict[str, Device] = {}
-    for group in _groups(candidates):
-        main = _main(group)
-        if main is None or main.device.id in excluded:
+    left_out: set[str] = set(excluded)
+    for group in _groups(_candidates(hass)):
+        ids = {c.device.id for c in group}
+        if ids & left_out:
+            left_out |= ids
             continue
-        device = _device(main, group)
+        main = _main(group, mains)
+        if main is None:
+            continue
+        device = _device(main, group, given)
         if (
             main.is_service
             and not any(f.fault.level for f in device.faults)
@@ -218,7 +249,22 @@ def async_discover(hass: HomeAssistant, excluded: Collection[str]) -> dict[str, 
         ):
             continue
         devices[main.device.id] = device
-    return devices
+    moved = {}
+    for old, members in mains.items():
+        if old in devices or old in left_out:
+            continue
+        linked = {old, *members}
+        moved_to = next(
+            (d.id for d in devices.values() if d.members & linked), None
+        )
+        if moved_to is not None:
+            moved[old] = moved_to
+    found_names = {
+        s.registry_id: s.name
+        for d in devices.values()
+        for s in (*d.faults, *d.values)
+    }
+    return Found(devices, frozenset(left_out), moved, found_names)
 
 
 def _candidates(hass: HomeAssistant) -> list[_Candidate]:
@@ -280,19 +326,25 @@ def _groups(candidates: list[_Candidate]) -> list[list[_Candidate]]:
     return list(groups.values())
 
 
-def _main(group: list[_Candidate]) -> _Candidate | None:
-    """The entry that carries the health: not a network client, then the one
-    with the most entities of its own, then the oldest."""
+def _main(
+    group: list[_Candidate], mains: Collection[str]
+) -> _Candidate | None:
+    """The entry that carries the health: the one chosen before while it is
+    eligible (#59), else not a network client, then the one with the most
+    entities of its own, then the oldest."""
     eligible = [c for c in group if not c.is_client]
     if not eligible:
         return None
+    chosen = [c for c in eligible if c.device.id in mains]
     return min(
-        eligible,
+        chosen or eligible,
         key=lambda c: (-len(c.own), c.device.created_at, c.device.id),
     )
 
 
-def _device(main: _Candidate, group: list[_Candidate]) -> Device:
+def _device(
+    main: _Candidate, group: list[_Candidate], names: Mapping[str, str]
+) -> Device:
     network_state = None
     if is_network_equipment(main.kind):
         network_state = next(
@@ -333,8 +385,8 @@ def _device(main: _Candidate, group: list[_Candidate]) -> Device:
         ),
         battery=battery,
         battery_binary=battery_binary,
-        faults=_faults(group),
-        values=_values(group),
+        faults=_faults(group, names),
+        values=_values(group, names),
     )
 
 
@@ -378,12 +430,14 @@ def _battery(group: list[_Candidate]) -> tuple[tuple[str, ...], bool]:
     return (), False
 
 
-def _faults(group: list[_Candidate]) -> tuple[FaultSensor, ...]:
+def _faults(
+    group: list[_Candidate], names: Mapping[str, str]
+) -> tuple[FaultSensor, ...]:
     """The fault sensors of the device's own integrations, by name (#48).
 
-    The name is `fault:<translation key or device class>`; sensors that share
-    one get their registry id appended. A name chosen by the user has no
-    influence.
+    The name is `fault:<translation key or device class>`; a sensor that
+    shares it with one named before gets its registry id appended, and a name
+    once given stays (#59). A name chosen by the user has no influence.
     """
     found: list[tuple[str, er.RegistryEntry, Fault]] = []
     for entity in (e for c in group for e in c.own):
@@ -393,30 +447,26 @@ def _faults(group: list[_Candidate]) -> tuple[FaultSensor, ...]:
         )
         if default is not None:
             key = entity.translation_key or device_class or entity.domain
-            found.append((key, entity, default))
-    keys = [key for key, _, _ in found]
+            found.append((fault.name(key), entity, default))
+    named = stable_names([(base, entity) for base, entity, _ in found], names)
     return tuple(
         sorted(
             (
-                FaultSensor(
-                    fault.name(key if keys.count(key) == 1 else f"{key}:{entity.id}"),
-                    entity.entity_id,
-                    entity.id,
-                    default,
-                    fault.name(key),
-                )
-                for key, entity, default in found
+                FaultSensor(named[entity.id], entity.entity_id, entity.id, rule, base)
+                for base, entity, rule in found
             ),
             key=lambda s: s.name,
         )
     )
 
 
-def _values(group: list[_Candidate]) -> tuple[ValueSensor, ...]:
+def _values(
+    group: list[_Candidate], names: Mapping[str, str]
+) -> tuple[ValueSensor, ...]:
     """The sensors of the value table of the device's own integrations (#54).
 
     Named `value:<key>`; sensors that share a key, such as the disks of two
-    mount points, get their registry id appended, as fault sensors do.
+    mount points, are named as fault sensors are.
     """
     found: list[tuple[str, er.RegistryEntry, ValueRule]] = []
     for entity in (e for c in group for e in c.own):
@@ -429,23 +479,42 @@ def _values(group: list[_Candidate]) -> tuple[ValueSensor, ...]:
             )
         )
         if default is not None:
-            found.append((default[0], entity, default[1]))
-    keys = [key for key, _, _ in found]
+            found.append((value_name(default[0]), entity, default[1]))
+    named = stable_names([(base, entity) for base, entity, _ in found], names)
     return tuple(
         sorted(
             (
-                ValueSensor(
-                    value_name(key if keys.count(key) == 1 else f"{key}:{entity.id}"),
-                    entity.entity_id,
-                    entity.id,
-                    rule,
-                    value_name(key),
-                )
-                for key, entity, rule in found
+                ValueSensor(named[entity.id], entity.entity_id, entity.id, rule, base)
+                for base, entity, rule in found
             ),
             key=lambda s: s.name,
         )
     )
+
+
+def stable_names(
+    found: list[tuple[str, er.RegistryEntry]], names: Mapping[str, str]
+) -> dict[str, str]:
+    """The check name of each sensor of one device, by registry id (#59).
+
+    `found` are the plain names and the sensors. A sensor keeps the name it
+    was given before, `names`, while that is still its plain name or the plain
+    name with its registry id. Of the others the oldest gets the plain name
+    if no sensor has it, the rest get their registry id appended.
+    """
+    named: dict[str, str] = {}
+    rest = []
+    for base, entity in found:
+        name = names.get(entity.id)
+        if name in (base, f"{base}:{entity.id}") and name not in named.values():
+            named[entity.id] = name
+        else:
+            rest.append((base, entity))
+    # A stable sort: the registry order decides between equal moments.
+    for base, entity in sorted(rest, key=lambda f: f[1].created_at):
+        taken = base in named.values()
+        named[entity.id] = f"{base}:{entity.id}" if taken else base
+    return named
 
 
 def value_name(key: str) -> str:

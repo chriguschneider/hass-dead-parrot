@@ -505,7 +505,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         found = {
             rid: s
             for rid, s in sources.async_discover(self.hass).items()
-            if s.radio in self._radios and s.device_id not in self._excluded
+            if s.radio in self._radios and s.device_id not in self.devices.left_out
         }
         statistic_ids = {s.statistic_id for s in found.values()}
         now = dt_util.now()

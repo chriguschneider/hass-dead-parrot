@@ -106,6 +106,12 @@ class DeviceWatcher:
         # Devices of `raw` per config entry: an entry with one device is that
         # device (#50).
         self._per_entry: Counter[str] = Counter()
+        # Every registry entry of a device the user left out (#59).
+        self.left_out = excluded
+        # The main entries that handed a device on, in order, as (old, new).
+        self.moves: list[tuple[str, str]] = []
+        # The check names of the fault and value sensors as last found.
+        self._names: dict[str, str] = {}
         # The devices after the settings.
         self.devices: dict[str, Device] = {}
         # The watcher's checks of every checked device, by main registry id.
@@ -264,8 +270,18 @@ class DeviceWatcher:
     @callback
     def async_update_devices(self) -> bool:
         """Read the registries again and judge every device; True if changed."""
+        records = self._records
+        found = async_discover(
+            self.hass, self._excluded, records.mains(), records.names
+        )
+        # Before deleted devices are forgotten: a main entry that was deleted
+        # hands on what is kept of it (#59).
+        for old, new in found.moved.items():
+            self._move(old, new)
         self._forget_deleted()
-        self.raw = async_discover(self.hass, self._excluded)
+        self.left_out = found.left_out
+        self._names = found.names
+        self.raw = found.devices
         self._per_entry = Counter(d.config_entry_id for d in self.raw.values())
         devices = {device_id: self._applied(d) for device_id, d in self.raw.items()}
         changed = devices != self.devices
@@ -425,6 +441,16 @@ class DeviceWatcher:
         self._keep_starts(key, kept, settings.starts_after_edit(old, new, kept))
 
     @callback
+    def _move(self, old: str, new: str) -> None:
+        """The main entry of a device is gone or no longer eligible: the
+        device is the same, its records, settings and mutes follow (#59)."""
+        self._records.move(old, new)
+        self._store.async_delay_save(self._records)
+        if self.settings.move(old, new):
+            self._settings_store.async_delay_save(self.settings)
+        self.moves.append((old, new))
+
+    @callback
     def _forget_deleted(self) -> None:
         """Settings and mutes leave with a deleted device or sensor, not with
         a disabled one (#50)."""
@@ -518,6 +544,21 @@ class DeviceWatcher:
         gone = {d for d in records.known if dev_reg.async_get(d) is None}
         records.known -= gone
         records.new -= gone
+        for device in self.devices.values():
+            if len(device.members) > 1:
+                records.members[device.id] = set(device.members)
+            else:
+                records.members.pop(device.id, None)
+        for device_id in records.members.keys() - records.known:
+            del records.members[device_id]
+        # A name stays while its sensor exists, also when it is not checked
+        # for a while (#59).
+        entities = er.async_get(self.hass).entities
+        records.names = {
+            registry_id: name
+            for registry_id, name in records.names.items()
+            if entities.get_entry(registry_id) is not None
+        } | self._names
         checked = {d.id for d in self.devices.values() if d.default is not None}
         for device_id in records.offline_since.keys() - checked:
             del records.offline_since[device_id]

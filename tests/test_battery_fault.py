@@ -292,8 +292,9 @@ async def test_unset_changes_no_level_and_is_counted(
 
     checks = _checks(hass, plant)
     registry = er.async_get(hass)
-    for entity_id in (first, second):
-        name = f"fault:problem:{registry.async_get(entity_id).id}"
+    # The first sensor has the plain name, the second its registry id (#59).
+    names = ("fault:problem", f"fault:problem:{registry.async_get(second).id}")
+    for name, entity_id in zip(names, (first, second), strict=True):
         assert checks[name] == {
             "answer": "unset",
             "level": None,

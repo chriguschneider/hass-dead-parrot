@@ -60,6 +60,19 @@ def test_a_critical_problem_is_sent_once_after_30_seconds() -> None:
         assert _decide(state, health, T0 + timedelta(minutes=minutes)).messages == []
 
 
+def test_a_device_that_moved_to_another_main_entry_is_not_sent_again() -> None:
+    """#59: what was sent follows the device to its new main id."""
+    state = State()
+    _decide(state, {"old": {"offline": _gone(T0)}}, T0)
+    _decide(state, {"old": {"offline": _gone(T0)}}, T0 + timedelta(seconds=30))
+    messages.move(state, "old", "new")
+    health = {"new": {"offline": _gone(T0)}}
+    for minutes in (1, 2, 60):
+        assert _decide(state, health, T0 + timedelta(minutes=minutes)).messages == []
+    [sent] = state.sent.values()
+    assert [p.device_id for p in sent.values()] == ["new"]
+
+
 def test_problems_within_30_seconds_are_one_message() -> None:
     state = State()
     health: dict = {"a": {"offline": _gone(T0)}}

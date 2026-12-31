@@ -184,8 +184,9 @@ have no battery to change and are not checked.
 
 Every fault sensor of a device gets a check of its own, named
 `fault:<translation key or device class>` (for example `fault:smoke`), with
-the sensor's entity id as `entity`; two sensors with the same name get their
-registry id appended. Fault sensors are binary sensors with device class
+the sensor's entity id as `entity`. When a device has two sensors with the
+same name, the first one keeps the plain name and the later ones get their
+registry id appended; a name once given does not change. Fault sensors are binary sensors with device class
 `problem`, `safety`, `smoke`, `gas`, `carbon_monoxide`, `heat` or `moisture`,
 and what the table names. Only the sensors of the device's own integration
 count, not those of helpers. The first matching row counts:
@@ -239,8 +240,8 @@ the value must hold for the whole waiting time.
 | `dreame_vacuum` | `detergent_status` | `value:detergent` | `low_detergent` | | 1 hour |
 
 - A disk is a mount point: every `disk_use_percent` sensor is a check of its
-  own, and two sensors with the same key on one device get their registry id
-  appended, as fault sensors do.
+  own; a second sensor with the same key on one device gets its registry id
+  appended, as for fault sensors.
 - `above` and `below` end only 2 % of the limit on the other side (at least
   0.1): a disk above 85 % is fine again at 83.3 % or less.
 - System monitor and backup register their device as a service. Such a device
@@ -560,7 +561,7 @@ reloads the integration; open incidents stay.
 | Option | Meaning | Default |
 |---|---|---|
 | `radios` | Radios whose signal is compared: Wi-Fi, Bluetooth. At least one. Offline is checked for every device. | both |
-| `excluded_devices` | Devices to leave out, from every check. | none |
+| `excluded_devices` | Devices to leave out, from every check. Any registry entry of a device leaves out the whole device. | none |
 | `gone_after` | Minutes a signal sensor stays unavailable until the device counts as gone in an incident (1 to 1440). Its health waits for the waiting time of its kind, unless the incident is shared. | 5 |
 | `shared_min_devices` | Devices of one radio that go bad within 24 hours become one incident from this number on (2 to 50). | 5 |
 | `targets` | Section *Messages*: where messages go, any number of `notify` actions (such as `notify.mobile_app_<phone>`) and notify entities. | none: no messages |

@@ -137,7 +137,7 @@ async def test_a_fault_sensor_that_gets_a_level(
     plant = _loaded(hass, add_device(hass, "zha", (PROBLEM, PROBLEM, LIGHT)))
     first, second, _ = _ids(hass, plant)
     registry = er.async_get(hass)
-    names = [f"fault:problem:{registry.async_get(e).id}" for e in (first, second)]
+    names = ["fault:problem", f"fault:problem:{registry.async_get(second).id}"]
     await _setup(hass, config_entry)
     assert hass.states.get(HOUSE).attributes["unset"] == 2
 
