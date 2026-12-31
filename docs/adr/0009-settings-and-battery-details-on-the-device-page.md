@@ -77,11 +77,42 @@ of the device, not results of a check: the checks stay attributes of Health
   apart; in `get_settings` every listed mute is one, and `until: null` is one
   without an end.
 
-### 4. Battery details (next issue)
+### 4. Battery type and changes (#74)
 
-Planned for the next issue, named here so they land in this ADR: the
-battery of a device on its page (level and the limits that apply), read from
-the same `battery` check. Battery limits stay in `set_check` until then.
+Dead Parrot takes over what many people use Battery Notes for: which battery
+a device needs, and when it was changed. Battery limits stay in `set_check`.
+
+- **Three controls** on every device with the check `battery`, category
+  `config`, administrators only, no entity per check: `text` "Battery type"
+  (`text.<device>_battery_type`), `date` "Battery replaced"
+  (`date.<device>_battery_replaced`) and `button` "Battery replaced now"
+  (`button.<device>_battery_replaced_now`).
+- **Type and quantity** are one text, `2× AAA`. `AAA`, `2x AAA`, `2 x AAA`
+  and `2×AAA` are read as quantity and type, other text as the type. A
+  quantity of 1 is never shown with `1×`.
+- **Where an unentered type comes from**, in this order: what was entered;
+  the device's own type sensor (Matter `battery_replacement_description`,
+  `source: sensor`); the type entered for another device of the same
+  manufacturer and model (`source: same_model`, the one entered most often).
+  The device's own quantity sensor is not read: the pinned Home Assistant has
+  none (`docs/upstream.md`). Defaults still never look at an entity id.
+- **Every change is kept**, oldest first; the date entity corrects the last,
+  the button adds one. Nothing is thrown away.
+- **Stored** in `.storage/dead_parrot.batteries`, by main device registry id,
+  like the settings. It moves with the device (#59) and is kept 30 days after
+  the device leaves the registry, as Home Assistant keeps the entry of a
+  removed device (and gives it back with the same id) for as long. This is not
+  a second history of levels (ADR-0002): it holds what the user entered.
+- **Actions:** `dead_parrot.set_battery` (type, quantity, note, changes; only
+  the fields given) to move the data from Battery Notes device by device, and
+  `dead_parrot.get_batteries` to list them.
+- **Battery Notes stays optional.** `battery` reads its `battery_plus` sensor
+  first, then the device's own. When that sensor goes (unavailable,
+  removed, config entry disabled) the next source answers at once: the value
+  changes, no message is sent, no all-clear, and a running problem goes on.
+- **Messages** of a low battery name the type and the last change when
+  known: *Battery 8 %, needs 2× AAA, last changed on 3 November.*
+- **Diagnostics** count devices with data and deleted ones, no names.
 
 ### What stays in the actions
 
@@ -98,5 +129,6 @@ come to the card later.
 - Changing the default of `offline` for all devices changes the options of
   every select, which Home Assistant writes to the entity registry.
 - Adding an option or an attribute to these entities is public API.
+- Three more entities per device with a battery, and one more store file.
 
-Decided by: owner (#73).
+Decided by: owner (#73, #74).
