@@ -53,9 +53,8 @@ Dead Parrot needs Home Assistant **2026.10** or later.
 1. Click **Open in HACS** above, or in HACS → ⋮ → *Custom repositories* add
    `https://github.com/chriguschneider/hass-dead-parrot` as type *Integration*.
 2. Download **Dead Parrot** and restart Home Assistant. Betas are
-   pre-releases: HACS offers them once you switch on the *Pre-release* entity
-   of Dead Parrot under Settings → Devices & services → HACS, or pick the
-   version under *Need a different version?* when you download.
+   pre-releases: HACS offers them once you turn on pre-releases for Dead
+   Parrot in HACS, or you pick the version when you download.
 3. Settings → Devices & services → **Add integration** → *Dead Parrot*.
 
 ### Manual
