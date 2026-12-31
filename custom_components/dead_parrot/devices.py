@@ -26,13 +26,14 @@ from .defaults import (
     BINARY_SENSOR,
     NETWORK_EQUIPMENT_KEY,
     NO_BATTERY_TO_CHANGE,
+    OTHER_GROUP,
     Default,
     Entity,
     Fault,
     Kind,
     fault_default,
+    group_of,
     is_network_equipment,
-    offline_default,
     value_default,
 )
 
@@ -103,7 +104,8 @@ class Device:
 
     `entities` are the entity ids whose states tell whether it is offline;
     `network_state` replaces them for network equipment. `default` is None
-    when `offline` is not checked for this kind of device.
+    when `offline` is not checked for this kind of device. `group` is the key
+    of its automatic group (ADR-0010).
 
     What it hangs on (#46): `via` are the `via_device_id`s of its registry
     entries, `trackers` the `device_tracker` entities of its network clients,
@@ -130,6 +132,7 @@ class Device:
     entities: tuple[str, ...]
     network_state: str | None
     default: Default | None
+    group: str = OTHER_GROUP.key
     via: frozenset[str] = frozenset()
     trackers: tuple[str, ...] = ()
     macs: frozenset[str] = frozenset()
@@ -310,6 +313,7 @@ def _candidates(hass: HomeAssistant) -> list[_Candidate]:
             entry.domain,
             frozenset(e.domain for e in entities),
             frozenset(e.translation_key for e in entities if e.translation_key),
+            frozenset(device.identifiers),
         )
         candidates.append(_Candidate(device, entry.domain, entities, kind, others))
     return candidates
@@ -367,6 +371,7 @@ def _device(
     if not main.is_service and main.integration not in NO_BATTERY_TO_CHANGE:
         sources = _battery(group)
     device = main.device
+    automatic = group_of(main.kind)
     return Device(
         id=main.device.id,
         members=frozenset(c.device.id for c in group),
@@ -377,7 +382,8 @@ def _device(
         ),
         network_state=network_state,
         # A service has only its fault sensors (#48).
-        default=None if main.is_service else offline_default(main.kind),
+        default=None if main.is_service else automatic.default,
+        group=automatic.key,
         via=frozenset(
             c.device.via_device_id for c in group if c.device.via_device_id is not None
         ),

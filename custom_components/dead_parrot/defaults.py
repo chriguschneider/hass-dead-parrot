@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from .checks import value
+from .const import ZIGBEE2MQTT_IDENTIFIER_PREFIX, ZIGBEE2MQTT_PLATFORM
 from .levels import Level
 
 
@@ -24,12 +25,14 @@ class Kind:
     """What a default may look at: never an entity id or a name.
 
     `domains` and `translation_keys` are those of the enabled entities of the
-    device's own integration.
+    device's own integration, `identifiers` the device's own registry
+    identifiers as `(domain, id)`.
     """
 
     integration: str
     domains: frozenset[str] = frozenset()
     translation_keys: frozenset[str] = frozenset()
+    identifiers: frozenset[tuple[str, str]] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,27 +43,13 @@ class Default:
     level: Level
 
 
-# Switched off on purpose most of the day: offline says nothing about them.
-NOT_CHECKED = frozenset(
-    {
-        "androidtv_remote",
-        "cast",
-        "music_assistant",
-        "prusalink",
-        "samsungtv",
-        "samsungtv_smart",
-        "wake_on_lan",
-    }
-)
+# The value of a level that switches a check off; a setting uses it too.
+OFF = "off"
 
 # The UniFi integration gives each piece of network equipment (router, switch,
 # access point) a sensor with this translation key; network clients have none.
 UNIFI = "unifi"
 NETWORK_EQUIPMENT_KEY = "device_state"
-
-# With one hour, 6 of 10 days had something new, mostly lamps without power
-# for a while; with 12 hours two real outages were left in 10 days (#44).
-OTHER = Default(timedelta(hours=12), Level.DAILY)
 
 # Critical is quick (ADR-0010 section 4): a level `critical` set without a
 # waiting time of its own waits at most as long as network equipment and
@@ -73,30 +62,107 @@ def is_network_equipment(kind: Kind) -> bool:
     return kind.integration == UNIFI and NETWORK_EQUIPMENT_KEY in kind.translation_keys
 
 
-# First match wins; None means the check is not there at all.
-RULES: tuple[tuple[Callable[[Kind], bool], Default | None], ...] = (
-    (lambda k: k.integration in NOT_CHECKED, None),
-    (
-        lambda k: k.integration == "surepetcare",
-        Default(timedelta(hours=1), Level.DAILY),
+def _is_zigbee2mqtt_device(kind: Kind) -> bool:
+    """An `mqtt` device that Zigbee2MQTT made for a Zigbee device; not its
+    bridge or a group (docs/upstream.md, "Zigbee2MQTT device identifier")."""
+    return kind.integration == ZIGBEE2MQTT_PLATFORM and any(
+        domain == ZIGBEE2MQTT_PLATFORM
+        and ident.startswith(ZIGBEE2MQTT_IDENTIFIER_PREFIX)
+        for domain, ident in kind.identifiers
+    )
+
+
+def _of(*integrations: str) -> Callable[[Kind], bool]:
+    found = frozenset(integrations)
+    return lambda kind: kind.integration in found
+
+
+@dataclass(frozen=True, slots=True)
+class Group:
+    """An automatic group (ADR-0010 section 1): its key, which devices it
+    takes, and level and waiting time of `offline` without a setting.
+
+    `level` is a level or `off`; a group that is `off` still has a waiting
+    time, the one that applies once a level is set.
+    """
+
+    key: str
+    matches: Callable[[Kind], bool]
+    level: str
+    after: timedelta
+
+    @property
+    def default(self) -> Default | None:
+        """The built-in `offline` of its devices; None when it is off."""
+        return None if self.level == OFF else Default(self.after, Level(self.level))
+
+
+_HOUR = timedelta(hours=1)
+_QUARTER = timedelta(minutes=15)
+# With one hour, 6 of 10 days had something new, mostly lamps without power
+# for a while; with 12 hours two real outages were left in 10 days (#44).
+_HALF_DAY = timedelta(hours=12)
+
+# First match wins (ADR-0010 section 1, values of #44 and ADR-0008); a new
+# kind of device is one new row. The last row takes every device.
+GROUPS: tuple[Group, ...] = (
+    Group("pets", _of("surepetcare"), Level.DAILY, _HOUR),
+    # Switched off on purpose most of the day: offline says nothing about them.
+    Group(
+        "often_off",
+        _of(
+            "androidtv_remote",
+            "cast",
+            "music_assistant",
+            "prusalink",
+            "samsungtv",
+            "samsungtv_smart",
+            "wake_on_lan",
+        ),
+        OFF,
+        _HALF_DAY,
     ),
-    (is_network_equipment, Default(timedelta(minutes=15), Level.CRITICAL)),
-    (lambda k: "lock" in k.domains, Default(timedelta(minutes=15), Level.CRITICAL)),
+    # A Zigbee or Thread radio takes all its devices with it, like an access
+    # point (ADR-0010).
+    Group(
+        "network",
+        lambda k: is_network_equipment(k) or k.integration == "smlight",
+        Level.CRITICAL,
+        _QUARTER,
+    ),
+    Group("locks", lambda k: "lock" in k.domains, Level.CRITICAL, _QUARTER),
     # The inverter's modules sleep at night: measured up to 16.2 hours (#44).
-    (
-        lambda k: k.integration == "huawei_solar",
-        Default(timedelta(hours=20), Level.DAILY),
+    Group("solar", _of("huawei_solar"), Level.DAILY, timedelta(hours=20)),
+    Group("bluetooth", _of("bthome"), Level.DAILY, _HALF_DAY),
+    Group("matter", _of("matter"), Level.DAILY, _HALF_DAY),
+    Group("zwave", _of("zwave_js"), Level.DAILY, _HALF_DAY),
+    Group(
+        "zigbee",
+        lambda k: k.integration in ("zha", "deconz") or _is_zigbee2mqtt_device(k),
+        Level.DAILY,
+        _HALF_DAY,
     ),
-    (lambda k: k.integration == "smlight", Default(timedelta(hours=1), Level.DAILY)),
+    Group(
+        "wifi",
+        _of("shelly", "esphome", "localtuya", "tasmota", "wled", "tplink"),
+        Level.DAILY,
+        _HALF_DAY,
+    ),
+    Group("other", lambda _: True, Level.DAILY, _HALF_DAY),
 )
+GROUP_KEYS = tuple(group.key for group in GROUPS)
+GROUP_BY_KEY: Mapping[str, Group] = {group.key: group for group in GROUPS}
+OTHER_GROUP = GROUPS[-1]
+
+
+def group_of(kind: Kind) -> Group:
+    """The automatic group of a device: the first row that matches."""
+    return next(group for group in GROUPS if group.matches(kind))
 
 
 def offline_default(kind: Kind) -> Default | None:
     """The default of `offline` for a device; None when it is not checked."""
-    for matches, default in RULES:
-        if matches(kind):
-            return default
-    return OTHER
+    return group_of(kind).default
 
 
 # They charge themselves or are the house's storage: no battery to change

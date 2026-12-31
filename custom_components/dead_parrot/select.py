@@ -1,4 +1,5 @@
-"""The level of `offline` on the device page (ADR-0009)."""
+"""The level of `offline` on the device page (ADR-0009) and on the page of a
+group (ADR-0010)."""
 
 from __future__ import annotations
 
@@ -7,23 +8,38 @@ from typing import Any
 
 from homeassistant.components.select import DOMAIN as SELECT_DOMAIN
 from homeassistant.components.select import SelectEntity
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import batteries
+from . import batteries, groups
 from .checks import OFFLINE
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
+from .defaults import GROUP_BY_KEY
 from .entity import (
     BatteryEntity,
     DeviceSettingEntity,
+    GroupEntity,
     async_follow_battery_devices,
     async_follow_devices,
+    async_follow_groups,
     async_require_admin,
 )
-from .settings import AFTER, DEVICE, LEVEL, LEVELS, OFF, Invalid, Key, Setting
+from .settings import (
+    AFTER,
+    DEVICE,
+    GROUP,
+    LEVEL,
+    LEVELS,
+    OFF,
+    Invalid,
+    Key,
+    Setting,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -66,9 +82,48 @@ async def async_setup_entry(
         lambda device: BatteryTypeSelect(coordinator, device),
         async_add_entities,
     )
+    async_follow_groups(
+        entry,
+        lambda subentry: [GroupWhenOfflineSelect(coordinator, entry, subentry)],
+        async_add_entities,
+    )
 
 
-class WhenOfflineSelect(DeviceSettingEntity, SelectEntity):
+class _LevelSelect(SelectEntity):
+    """Selects a level of `offline` for one scope (ADR-0010 section 4)."""
+
+    coordinator: IntegrationCoordinator
+
+    @property
+    def _setting_key(self) -> Key:
+        raise NotImplementedError
+
+    def _async_changed(self) -> None:
+        raise NotImplementedError
+
+    async def async_select_option(self, option: str) -> None:
+        """A level is `set_check` with that level, a waiting time stays; the
+        default takes back level and waiting time."""
+        await async_require_admin(self.hass, self._context)
+        found = self.coordinator.devices.settings
+        key = self._setting_key
+        if option.startswith(DEFAULT_PREFIX):
+            if not found.reset_fields(key, LEVEL, AFTER):
+                return
+        else:
+            try:
+                changed = found.with_fields(key, Setting(level=option))
+            except Invalid as err:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=err.key,
+                    translation_placeholders=err.placeholders or None,
+                ) from err
+            self.coordinator.devices.settings = changed
+        self._async_changed()
+
+
+class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
     """The level of `offline` on one device: its default, or a level of its
     own as `set_check` with this device sets it.
 
@@ -86,9 +141,17 @@ class WhenOfflineSelect(DeviceSettingEntity, SelectEntity):
         return Key(OFFLINE, DEVICE, self._device_id)
 
     def _default(self) -> str:
+        """The level of the group of the device (ADR-0010 section 4)."""
         devices = self.coordinator.devices
         raw = devices.raw.get(self._device_id)
-        level = devices.settings.offline_default(None if raw is None else raw.default)
+        if raw is None:
+            level = devices.settings.offline_default(None)
+        else:
+            level = devices.settings.offline_default(
+                raw.default,
+                devices.group_ids.get(raw.group),
+                GROUP_BY_KEY[raw.group].after,
+            )
         return f"{DEFAULT_PREFIX}{level}"
 
     def _shown(self) -> bool:
@@ -125,27 +188,58 @@ class WhenOfflineSelect(DeviceSettingEntity, SelectEntity):
             self.extra_state_attributes,
         )
 
-    async def async_select_option(self, option: str) -> None:
-        """A level is `set_check` with this device and that level, a waiting
-        time stays; the default takes back level and waiting time (ADR-0010
-        section 4)."""
-        await async_require_admin(self.hass, self._context)
+
+
+class GroupWhenOfflineSelect(GroupEntity, _LevelSelect):
+    """The level of `offline` of one group: its default, the setting for all
+    devices over the table, or a level of its own as `set_check` with this
+    group sets it (ADR-0010).
+
+    `after` is the waiting time that applies to its devices, in minutes.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self,
+        coordinator: IntegrationCoordinator,
+        entry: IntegrationConfigEntry,
+        subentry: ConfigSubentry,
+    ) -> None:
+        super().__init__(coordinator, entry, subentry, SELECT_DOMAIN, WHEN_OFFLINE)
+
+    @property
+    def _setting_key(self) -> Key:
+        return Key(OFFLINE, GROUP, self._group_id)
+
+    def _default(self) -> str:
         found = self.coordinator.devices.settings
-        key = self._setting_key
-        if option.startswith(DEFAULT_PREFIX):
-            if not found.reset_fields(key, LEVEL, AFTER):
-                return
-        else:
-            try:
-                changed = found.with_fields(key, Setting(level=option))
-            except Invalid as err:
-                raise ServiceValidationError(
-                    translation_domain=DOMAIN,
-                    translation_key=err.key,
-                    translation_placeholders=err.placeholders or None,
-                ) from err
-            self.coordinator.devices.settings = changed
-        self._async_changed()
+        return f"{DEFAULT_PREFIX}{groups.offline_of(self._group, found, None).level}"
+
+    @property
+    def options(self) -> list[str]:
+        return [self._default(), *CHOICES]
+
+    @property
+    def current_option(self) -> str | None:
+        setting = self.coordinator.devices.settings.checks.get(self._setting_key)
+        if setting is None or setting.level is None:
+            return self._default()
+        return setting.level
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        found = self.coordinator.devices.settings
+        after = groups.offline_of(self._group, found, self._group_id).after
+        return {"after": int(after.total_seconds() // 60)}
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (
+            self.available,
+            self.options,
+            self.current_option,
+            self.extra_state_attributes,
+        )
 
 
 class BatteryTypeSelect(BatteryEntity, SelectEntity):

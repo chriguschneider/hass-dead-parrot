@@ -146,6 +146,9 @@
       },
       "incidents": {
         "name": "Vorfälle"
+      },
+      "devices": {
+        "name": "Geräte"
       }
     },
     "switch": {
@@ -186,6 +189,9 @@
     "unknown_device": {
       "message": "Das Gerät {device_id} wird von Dead Parrot nicht beobachtet."
     },
+    "unknown_group": {
+      "message": "Die Gruppe {group_id} gibt es nicht."
+    },
     "no_open_incident": {
       "message": "Das Gerät {device_id} gehört zu keinem offenen Vorfall."
     },
@@ -221,6 +227,9 @@
     },
     "sensor_only_for_fault": {
       "message": "Ein Sensor lässt sich nur für eine Störungs- oder Wertprüfung angeben, nicht für {check}."
+    },
+    "group_only_for_offline": {
+      "message": "Für eine Gruppe lässt sich nur `offline` einstellen, nicht {check}."
     },
     "unknown_sensor": {
       "message": "{entity_id} ist kein Störungs- oder Wertsensor, den Dead Parrot beobachtet."
@@ -367,6 +376,10 @@
           "name": "Sensor",
           "description": "Ein Störungs- oder Wertsensor, nur für eine Störungs- oder Wertprüfung."
         },
+        "group_id": {
+          "name": "Gruppe",
+          "description": "Eine Gruppe: die ID ihres Untereintrags oder der Schlüssel einer automatischen Gruppe, etwa `locks`. Nur für `offline`."
+        },
         "level": {
           "name": "Stufe",
           "description": "critical, daily, info oder off: die Prüfung gibt es nicht. signal kann nur off sein."
@@ -404,6 +417,10 @@
         "entity_id": {
           "name": "Sensor",
           "description": "Ein Störungs- oder Wertsensor."
+        },
+        "group_id": {
+          "name": "Gruppe",
+          "description": "Eine Gruppe, wie bei `set_check`."
         }
       }
     },

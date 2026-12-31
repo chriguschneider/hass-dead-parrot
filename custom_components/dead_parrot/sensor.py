@@ -1,4 +1,5 @@
-"""Sensors: open incidents, the health of every watched device and the house."""
+"""Sensors: open incidents, the health of every watched device and the house,
+and the number of devices of each group (ADR-0010)."""
 
 from __future__ import annotations
 
@@ -13,6 +14,8 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -27,7 +30,9 @@ from .const import SIGNAL_HEALTH, signal_device_health
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
     DeadParrotEntity,
+    GroupEntity,
     async_follow_devices,
+    async_follow_groups,
     better_attributes,
     check_attributes,
     group,
@@ -80,6 +85,40 @@ async def async_setup_entry(
         async_add_entities,
         keep=frozenset({f"{entry.entry_id}{_HEALTH_SUFFIX}"}),
     )
+    async_follow_groups(
+        entry,
+        lambda subentry: [GroupDevicesSensor(coordinator, entry, subentry)],
+        async_add_entities,
+    )
+
+
+class GroupDevicesSensor(GroupEntity, SensorEntity):
+    """How many devices are in one group (ADR-0010 section 2); Dead Parrot's
+    own devices are never among them."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(
+        self,
+        coordinator: IntegrationCoordinator,
+        entry: IntegrationConfigEntry,
+        subentry: ConfigSubentry,
+    ) -> None:
+        super().__init__(coordinator, entry, subentry, SENSOR_DOMAIN, "devices")
+
+    def _count(self) -> int:
+        return sum(
+            1
+            for device in self.coordinator.devices.raw.values()
+            if device.group == self._group_key
+        )
+
+    @property
+    def native_value(self) -> int:
+        return self._count()
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (self.available, self._count())
 
 
 class IncidentsSensor(

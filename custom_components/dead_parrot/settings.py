@@ -1,11 +1,11 @@
-"""Changed checks and mutes (ADR-0008 sections 2 and 8, #50).
+"""Changed checks and mutes (ADR-0008 sections 2 and 8, #50, ADR-0010).
 
 Pure Python on purpose: nothing here imports Home Assistant. A setting belongs
 to a check name and one scope: one sensor (`fault` only, by entity registry
-id), one device (main device registry id) or all devices. Each field is
-resolved on its own, sensor before device before all before the built-in
-default, so a device that only changes the waiting time keeps the level set
-for all.
+id), one device (main device registry id), one group (`offline` only, by the
+id of its config subentry) or all devices. Each field is resolved on its own,
+sensor before device before group before all before the built-in default, so
+a device that only changes the waiting time keeps the level set for all.
 """
 
 from __future__ import annotations
@@ -31,17 +31,25 @@ from .checks import (
     dropouts,
     value,
 )
-from .defaults import CRITICAL_AFTER, OTHER, VALUE_CONDITIONS, Default, Fault
+from .defaults import (
+    CRITICAL_AFTER,
+    OFF,
+    OTHER_GROUP,
+    VALUE_CONDITIONS,
+    Default,
+    Fault,
+)
 from .levels import Level
 
 _LOGGER = logging.getLogger(__name__)
 
-OFF = "off"
 LEVELS = tuple(level.value for level in Level)
 
 SENSOR = "sensor"
 DEVICE = "device"
+GROUP = "group"
 ALL = "all"
+SCOPES = (SENSOR, DEVICE, GROUP, ALL)
 
 # Set by the owner in #50.
 MAX_AFTER = timedelta(days=14)
@@ -71,6 +79,9 @@ CHECK_FIELDS: Mapping[str, frozenset[str]] = {
 }
 # The checks a setting may belong to one sensor of.
 PER_SENSOR = frozenset({FAULT, VALUE})
+# The checks a setting may belong to a group of; more need an amendment of
+# ADR-0010 (section 5).
+PER_GROUP = frozenset({OFFLINE})
 
 # Translation keys and device classes: lower case, digits and underscores.
 _FAULT_NAME = re.compile(rf"^{FAULT}:[a-z0-9_]+$")
@@ -158,6 +169,8 @@ def validate(check: str, scope: str, setting: Setting) -> None:
     check_kind = kind(check)
     if scope == SENSOR and check_kind not in PER_SENSOR:
         raise Invalid("sensor_only_for_fault", check=check)
+    if scope == GROUP and check_kind not in PER_GROUP:
+        raise Invalid("group_only_for_offline", check=check)
     if extra := sorted(setting.given() - CHECK_FIELDS[check_kind]):
         raise Invalid("field_not_for_check", field=extra[0], check=check)
     if setting.level is not None:
@@ -401,25 +414,49 @@ class Settings:
     mutes: dict[tuple[str, str | None], datetime] = field(default_factory=dict)
     own: dict[str, OwnCheck] = field(default_factory=dict)
 
-    def _keys(self, check: str, device_id: str, sensor_id: str | None) -> list[Key]:
+    def _keys(
+        self,
+        check: str,
+        device_id: str | None,
+        sensor_id: str | None = None,
+        group_id: str | None = None,
+    ) -> list[Key]:
+        """The keys in order, first wins; no device is the group alone."""
         keys = [] if sensor_id is None else [Key(check, SENSOR, sensor_id)]
-        return [*keys, Key(check, DEVICE, device_id), Key(check, ALL)]
+        if device_id is not None:
+            keys.append(Key(check, DEVICE, device_id))
+        if group_id is not None:
+            keys.append(Key(check, GROUP, group_id))
+        return [*keys, Key(check, ALL)]
 
     def resolve(
-        self, check: str, device_id: str, sensor_id: str | None = None
+        self,
+        check: str,
+        device_id: str | None,
+        sensor_id: str | None = None,
+        group_id: str | None = None,
     ) -> Setting:
-        """Each field from the first scope that sets it; unset fields None."""
+        """Each field from the first scope that sets it; unset fields None.
+
+        Without a device the setting of the group, after all devices.
+        """
         resolved = Setting()
-        for key in reversed(self._keys(check, device_id, sensor_id)):
+        for key in reversed(self._keys(check, device_id, sensor_id, group_id)):
             if (setting := self.checks.get(key)) is not None:
                 resolved = setting.over(resolved)
         return resolved
 
-    def quick(self, check: str, device_id: str, sensor_id: str | None = None) -> bool:
+    def quick(
+        self,
+        check: str,
+        device_id: str | None,
+        sensor_id: str | None = None,
+        group_id: str | None = None,
+    ) -> bool:
         """True when the scope that gives the level sets `critical` and
         neither it nor a scope before it sets `after` (ADR-0010 section 4):
         then at most `CRITICAL_AFTER` applies."""
-        for key in self._keys(check, device_id, sensor_id):
+        for key in self._keys(check, device_id, sensor_id, group_id):
             setting = self.checks.get(key)
             if setting is None:
                 continue
@@ -430,10 +467,17 @@ class Settings:
         return False
 
     def adjusted(
-        self, check: str, device_id: str, sensor_id: str | None = None
+        self,
+        check: str,
+        device_id: str | None,
+        sensor_id: str | None = None,
+        group_id: str | None = None,
     ) -> bool:
         """True when any setting applies."""
-        return any(k in self.checks for k in self._keys(check, device_id, sensor_id))
+        return any(
+            k in self.checks
+            for k in self._keys(check, device_id, sensor_id, group_id)
+        )
 
     def with_fields(self, key: Key, setting: Setting) -> Settings:
         """A copy with the fields given replaced; raises `Invalid`."""
@@ -466,11 +510,19 @@ class Settings:
             del self.checks[key]
         return True
 
-    def offline_default(self, default: Default | None) -> str:
+    def offline_default(
+        self,
+        default: Default | None,
+        group_id: str | None = None,
+        after: timedelta = OTHER_GROUP.after,
+    ) -> str:
         """The level of `offline` on a device without a level of its own:
-        the built-in default after the setting for all devices, or `off`
-        (#73)."""
-        rule = offline_rule(default, self.checks.get(Key(OFFLINE, ALL), Setting()))
+        the built-in default after the settings for its group and for all
+        devices, or `off` (#73, ADR-0010 section 4). `after` is the waiting
+        time of its group."""
+        rule = offline_rule(
+            default, self.resolve(OFFLINE, None, group_id=group_id), after=after
+        )
         return OFF if rule is None else rule.level.value
 
     def muted_until(
@@ -530,13 +582,21 @@ class Settings:
         return bool(keys or muted)
 
     def forget(
-        self, device_exists: Callable[[str], bool], sensor_exists: Callable[[str], bool]
+        self,
+        device_exists: Callable[[str], bool],
+        sensor_exists: Callable[[str], bool],
+        group_exists: Callable[[str], bool] | None = None,
     ) -> bool:
-        """Drop what belongs to deleted devices and sensors; True if any.
+        """Drop what belongs to deleted devices, sensors and groups; True if
+        any. Without `group_exists` the settings of groups stay.
 
         Own checks stay: they were made by hand (#54).
         """
-        exists = {DEVICE: device_exists, SENSOR: sensor_exists}
+        exists = {
+            DEVICE: device_exists,
+            SENSOR: sensor_exists,
+            GROUP: group_exists or (lambda _: True),
+        }
         gone = [
             key
             for key in self.checks
@@ -644,7 +704,7 @@ def from_json(data: Any) -> Settings:
     for item in _items(data.get("checks")):
         try:
             check, scope, key_id = item["check"], item["scope"], item.get("id")
-            if scope not in (SENSOR, DEVICE, ALL) or not isinstance(check, str):
+            if scope not in SCOPES or not isinstance(check, str):
                 raise Invalid("unreadable")
             if (scope == ALL) != (key_id is None) or not (
                 key_id is None or isinstance(key_id, str)
@@ -703,20 +763,25 @@ def _moment(value: Any) -> datetime | None:
 
 
 def offline_rule(
-    default: Default | None, setting: Setting, *, quick: bool = False
+    default: Default | None,
+    setting: Setting,
+    *,
+    quick: bool = False,
+    after: timedelta = OTHER_GROUP.after,
 ) -> Default | None:
     """Waiting time and level of `offline`; None when it is not there.
 
-    A device that is not checked by default needs a level, and then waits 12
-    hours unless `after` is set (#50). `quick` (`Settings.quick`) caps the
-    waiting time at `CRITICAL_AFTER` (ADR-0010 section 4).
+    A device that is not checked by default needs a level, and then waits as
+    long as its group, `after`, unless `after` is set (#50, ADR-0010). `quick`
+    (`Settings.quick`) caps the waiting time at `CRITICAL_AFTER` (ADR-0010
+    section 4).
     """
     if setting.level == OFF:
         return None
     if default is None:
         if setting.level is None:
             return None
-        default = OTHER
+        default = Default(after, Level.DAILY)
     after = default.after if setting.after is None else setting.after
     if quick:
         after = min(after, CRITICAL_AFTER)

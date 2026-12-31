@@ -3,18 +3,27 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import MappingProxyType
 
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
+from . import groups
 from .const import DOMAIN, VERSION
-from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, IntegrationData
+from .coordinator import (
+    IntegrationConfigEntry,
+    IntegrationCoordinator,
+    IntegrationData,
+    group_ids,
+)
 from .notify import Notifier, remove_issues
 from .services import async_setup_services
 from .sources import async_clear_measured
@@ -67,10 +76,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     await coordinator.async_config_entry_first_refresh()
     notifier = Notifier(hass, entry, coordinator)
     await notifier.async_load()
-    entry.runtime_data = IntegrationData(coordinator=coordinator, notifier=notifier)
+    entry.runtime_data = IntegrationData(
+        coordinator=coordinator, notifier=notifier, options=dict(entry.options)
+    )
     coordinator.async_start_listening()
     notifier.async_start()
 
+    # The groups hang below the Dead Parrot device: it is there before them.
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        entry_type=dr.DeviceEntryType.SERVICE,
+        name="Dead Parrot",
+    )
+    # Before the update listener: adding a subentry calls it.
+    _async_follow_groups(entry, coordinator)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     _remove_battery_type_texts(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -140,8 +160,48 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     add_extra_js_url(hass, CARD_URL)
 
 
+@callback
+def _async_follow_groups(
+    entry: IntegrationConfigEntry, coordinator: IntegrationCoordinator
+) -> None:
+    """A subentry for every automatic group that has a device (ADR-0010).
+
+    One the user deleted comes back at the next setup only: a key seen in
+    this setup is not added again.
+    """
+    hass = coordinator.hass
+    seen = set(group_ids(entry))
+
+    @callback
+    def _add() -> None:
+        used = {device.group for device in coordinator.devices.raw.values()}
+        for key in groups.missing(used, seen):
+            seen.add(key)
+            hass.config_entries.async_add_subentry(
+                entry,
+                ConfigSubentry(
+                    data=MappingProxyType({groups.KEY: key}),
+                    subentry_type=groups.SUBENTRY_TYPE,
+                    title=groups.TITLES[key],
+                    unique_id=key,
+                ),
+            )
+
+    _add()
+    # At setup no update listener is there yet to tell the devices; later
+    # it is (`_async_update_listener`).
+    coordinator.devices.group_ids = group_ids(entry)
+    entry.async_on_unload(coordinator.async_add_listener(_add))
+
+
 async def _async_update_listener(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
-    """Reload the entry so changed options take effect."""
+    """Reload the entry so changed options take effect. A group subentry
+    added or deleted does not reload it: that would start the quiet 10
+    minutes again (ADR-0010 section 3)."""
+    data = entry.runtime_data
+    if dict(entry.options) == data.options:
+        data.coordinator.async_groups_changed()
+        return
     await hass.config_entries.async_reload(entry.entry_id)
