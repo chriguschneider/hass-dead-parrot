@@ -117,6 +117,39 @@ Assistant shows them.
   **`bright_side`**; `solar_twin` does not exist. Its fault sensors have device
   class `problem` and translation key `weak_panel`, on `service` devices.
 
+## System and value sensors
+
+Entered 2026-12-31 (#54). The rows of the value table in `defaults.py` and
+their limits were set by the owner in #54; the keys below were read in the
+source of the Home Assistant version in `requirements_test.txt` (2026.10.4).
+
+- **`systemmonitor`** (`homeassistant/components/systemmonitor/sensor.py`):
+  sensors with translation keys `disk_use_percent` (`%`, one per mount point:
+  the unique id is the key and the mount point, `slugify(f"{key}_{argument}")`),
+  `memory_use_percent` (`%`), `processor_temperature` (`°C`, device class
+  `temperature`), `memory_pressure_some_avg60`, `io_pressure_some_avg60` and
+  `cpu_pressure_some_avg60` (`%`). Its device is a service
+  (`entry_type=DeviceEntryType.SERVICE`).
+- **`backup`** (`homeassistant/components/backup/sensor.py`, `entity.py`):
+  `last_successful_automatic_backup`, device class `timestamp`; its device is
+  a service.
+- **`smlight`** (`homeassistant/components/smlight/sensor.py`):
+  `zigbee_temperature`, device class `temperature`.
+- **`glances`** uses `disk_use_percent` and `memory_use_percent` as keys too;
+  the table matches the integration as well, so glances is not covered.
+- **`dreame_vacuum`** is a custom integration: the keys `main_brush_left`,
+  `side_brush_left`, `filter_left`, `sensor_dirty_left`, `wheel_dirty_left`
+  and `detergent_status` with the state `low_detergent` were given by the
+  owner in #54, from one live system. Their unit is not recorded here; the
+  messages read it from the sensor.
+- **`last_reported`** (`homeassistant/core.py`, `State.last_reported`): the
+  last time a state was written, also with the same state and attributes; such
+  a write changes neither `last_changed` nor `last_updated` and fires
+  `state_reported` instead of `state_changed` (`StateMachine.async_set_internal`).
+  A new `State` gets `last_reported = utcnow()` unless one is passed, so after
+  a restart, when the state machine starts empty, it says nothing about the
+  time before. Read 2026-12-31, same source.
+
 ## Messages to the companion app
 
 Entered 2026-12-31 (#52). What the companion app reads in `data` of its notify

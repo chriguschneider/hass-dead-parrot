@@ -368,3 +368,52 @@ Decided by: owner (#50).
   messages without names.
 
 Decided by: owner (#52).
+
+## Amendment 2026-12-31: seventh step, own checks and the system (#54)
+
+- **One evaluation for every value** (`checks/value.py`): a condition `on`,
+  `off`, `above`, `below`, `equal`, `not_equal`, `older_than` (hours) or
+  `not_reported` (minutes) and one or more steps, each a value, a level and
+  `after` in minutes; the highest step that holds counts, and `on`, `off` and
+  texts have one step. `above` and `below` end 2 % of the limit on the other
+  side, at least 0.1. `unavailable` and `unknown` are `unknown`, except for
+  `not_reported`, where they are no report. A running `after` is `ok` with
+  `reason: waiting`; the start of each step that holds is kept in
+  `.storage/dead_parrot.devices` (`values`), so it survives a restart. A
+  problem has the condition as its reason.
+- **`not_reported`** takes one to ten sensors and reads `last_reported` of
+  their states once a minute, with the timer that exists already: no state
+  change or report event is followed for it (section 9). Some networks leave
+  the last values of dead devices in place, and a sensor that reports every
+  few seconds is then the only sign. After a restart the silence counts from
+  the start of Home Assistant.
+- **Own checks** (section 2, third kind): a name, one sensor (`not_reported`:
+  several), a condition, steps and `urgent`, made with the admin actions
+  `set_own_check` (answers with the key) and `remove_own_check`; the key is
+  `own:<id>`, made once. Kept in `.storage/dead_parrot.settings` by entity
+  registry id, so a rename keeps them; a deleted sensor makes the check
+  `unknown` with `reason: missing`, and it is not removed by itself. An own
+  check belongs to the device of its first sensor and shows in its Health,
+  also when that device had none (a service, no other check).
+- **A sensor without a device** (refines "belongs to an area" of section 2):
+  such a check has no Health entity and counts in the house like a device of
+  its own, under its key: levels, `muted`, state, messages. The house sensor
+  lists them in the attribute `own` (not recorded): name, entity id, area of
+  the entity or none, the check attributes. `mute` and `unmute` take its
+  `check` alone.
+- **Built-in value checks** `value:<key>`, a table in `defaults.py` by
+  integration and translation key (README), set by the owner in #54: System
+  Monitor disk, memory, processor temperature and pressure, the SMLIGHT chip
+  temperature, the last automatic backup, the wear sensors and detergent of
+  Dreame vacuums. Two sensors with the same key on one device get their
+  registry id appended, as for `fault`; each disk mount point is a check.
+  `set_check` takes `limits` in the unit of the sensor for the numeric ones,
+  each step keeping the waiting time of its level, `level` and `urgent`, and
+  the scope of one sensor, as for `fault`. A service appears when a row
+  matches one of its sensors (section 3); its `offline` is not checked.
+- Messages name a value check with its value and unit, an own check by its
+  name with its value when it is a number, a check without a device by its
+  sensor. Not knowing is no all-clear (#52) for them as well.
+- Diagnostics count own checks by condition only.
+
+Decided by: owner (#54).

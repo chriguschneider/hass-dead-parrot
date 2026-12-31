@@ -125,9 +125,10 @@ hook), and only act on issue text from people with write access.
 
 Device health for Home Assistant: one state per device, made of checks
 (ADR-0008). The checks are built one after another; today the code has
-five: `offline` for every device, `signal` for wireless devices (compared with
-its own usual level), `dropouts` for UniFi network equipment, `battery`, and
-one `fault:<key>` per fault sensor. A problem of
+seven: `offline` for every device, `signal` for wireless devices (compared with
+its own usual level), `dropouts` for UniFi network equipment, `battery`,
+one `fault:<key>` per fault sensor, one `value:<key>` per sensor of the value
+table (disk, memory, backup, ...) and the user's own `own:<id>`. A problem of
 what a device hangs on (bridge, access point) explains the device's own.
 Critical problems are sent to the chosen notify targets at once, the rest at
 most once a day; without a target nothing is sent.
@@ -163,13 +164,13 @@ custom_components/dead_parrot/
 ├── baseline.py          # usual level, spread, "weaker than usual" (pure Python)
 ├── incidents.py         # open, group, close, accept (pure Python)
 ├── levels.py            # answer, level, state of a device and the house (pure)
-├── defaults.py          # waiting time and level of a check by kind (pure)
-├── checks/              # one file per check: signal, offline, dropouts, battery, fault (pure)
+├── defaults.py          # waiting time, level and value table of a check by kind (pure)
+├── checks/              # one file per check: signal, offline, dropouts, battery, fault, value (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── devices.py           # which devices there are: registry entries grouped
 ├── watcher.py           # follows the entities behind `offline`, minute timer
 ├── sources.py           # find signal sensors, tell the radio, read statistics
-├── settings.py          # changed checks per sensor, device, all; mutes (pure)
+├── settings.py          # changed checks per sensor, device, all; mutes; own checks (pure)
 ├── messages.py          # what to send at once and once a day, and when (pure)
 ├── texts.py             # the words of the messages, German and English (pure)
 ├── notify.py            # sends to the chosen targets: the only outside action
