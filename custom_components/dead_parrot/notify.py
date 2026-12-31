@@ -106,7 +106,14 @@ def companion_data(
         page = f"/config/devices/device/{device_id}"
         data |= {"clickAction": page, "url": page}
     if kind == CRITICAL:
-        data |= {"ttl": 0, "priority": "high", "channel": CHANNEL_CRITICAL}
+        # `importance` counts only when the phone creates the channel; after
+        # that the user's own choice on the phone stays.
+        data |= {
+            "ttl": 0,
+            "priority": "high",
+            "channel": CHANNEL_CRITICAL,
+            "importance": "high",
+        }
         if urgent:
             data["channel"] = CHANNEL_URGENT
             data["push"] = {"sound": {"name": "default", "critical": 1, "volume": 1.0}}

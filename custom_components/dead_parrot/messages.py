@@ -177,14 +177,16 @@ def problems(health: Mapping[str, Mapping[str, CheckResult]]) -> dict[Key, Probl
 
 def _is_over(health: Mapping[str, Mapping[str, CheckResult]], key: Key) -> bool | None:
     """True when a sent problem is over, False when it is only to be cleared
-    (muted, explained, switched off, device gone), None while it is open."""
+    (muted, explained, switched off, device gone), None while it is open.
+
+    Not knowing is no all-clear: a relay that overheats and then goes offline
+    answers `unknown`, and its problem stays open until it answers `ok`.
+    """
     device_id, name = key
     result = health.get(device_id, {}).get(name)
     if result is None or result.muted or result.cause is not None:
         return False
-    if result.answer is Answer.PROBLEM:
-        return None
-    return True
+    return True if result.answer is Answer.OK else None
 
 
 def _tag(problem: Problem, now: datetime) -> str:
@@ -215,7 +217,13 @@ def decide(
     critical = {k: p for k, p in found.items() if p.level is Level.CRITICAL}
     messages += _critical(state, critical, now, options)
     integrations = tuple(sorted(integrations))
-    messages += _summary(state, found, integrations, now, tz, options)
+    unknown = {
+        (device_id, name)
+        for device_id, results in health.items()
+        for name, result in results.items()
+        if result.answer is Answer.UNKNOWN
+    }
+    messages += _summary(state, found, unknown, integrations, now, tz, options)
     wake_at = min(state.pending.values()) + BATCH if state.pending else None
     return Decision(messages, wake_at)
 
@@ -267,6 +275,7 @@ def _critical(
 def _summary(
     state: State,
     found: Mapping[Key, Problem],
+    unknown: set[Key],
     integrations: tuple[tuple[str, datetime], ...],
     now: datetime,
     tz: tzinfo,
@@ -274,9 +283,13 @@ def _summary(
 ) -> list[Message]:
     current: dict[Key, datetime | None] = {k: p.since for k, p in found.items()}
     current |= {(INTEGRATION, domain): since for domain, since in integrations}
-    # A problem that ended and comes back counts as new.
+    # A problem that ended and comes back counts as new. One that answers
+    # `unknown` for a while, as a battery does after a restart, has not ended,
+    # and an integration gets a new start with every restart.
     state.summarized = {
-        k: s for k, s in state.summarized.items() if k in current and current[k] == s
+        k: s
+        for k, s in state.summarized.items()
+        if k in unknown or (k in current and (k[0] == INTEGRATION or current[k] == s))
     }
     local = now.astimezone(tz)
     day = local.date()
@@ -291,7 +304,7 @@ def _summary(
         if (INTEGRATION, domain) not in state.summarized
     ]
     known = sum(k in state.summarized for k in found)
-    state.summarized = dict(current)
+    state.summarized |= current
     if not new and not new_integrations:
         return []
     new.sort(key=lambda p: (-p.level.rank, p.key))

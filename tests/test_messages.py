@@ -156,6 +156,23 @@ def test_over_waits_for_every_problem_of_the_message() -> None:
     }
 
 
+def test_not_knowing_is_no_all_clear() -> None:
+    # A relay overheats and then goes offline: its fault answers `unknown`.
+    state = State()
+    hot = CheckResult(Answer.PROBLEM, Level.CRITICAL, "fault", since=T0, urgent=True)
+    health = {"relay": {"fault:overheating": hot}}
+    _decide(state, health, T0)
+    assert _kinds(_decide(state, health, T0 + timedelta(seconds=30))) == [CRITICAL]
+    health["relay"] = {"fault:overheating": CheckResult(Answer.UNKNOWN)}
+    for minutes in range(1, 200, 9):
+        assert _decide(state, health, T0 + timedelta(minutes=minutes)).messages == []
+    # Still the same problem when it is back, and over only when it says so.
+    health["relay"] = {"fault:overheating": hot}
+    assert _decide(state, health, T0 + timedelta(hours=4)).messages == []
+    health["relay"] = {"fault:overheating": OK}
+    assert _kinds(_decide(state, health, T0 + timedelta(hours=5))) == [OVER]
+
+
 def test_muted_in_between_is_only_cleared() -> None:
     state = State()
     health = {"lock": {"offline": _gone(T0)}}
@@ -325,6 +342,23 @@ def test_a_problem_that_ended_and_comes_back_is_new() -> None:
     [summary] = _summaries([_decide(state, health, day1 + timedelta(days=1))])
     assert summary.known == 0
     assert [p.since for p in summary.problems] == [back]
+
+
+def test_not_knowing_for_a_while_is_not_new() -> None:
+    state = State()
+    day = date(2026, 12, 14)
+    low = CheckResult(Answer.PROBLEM, Level.DAILY, "low", 7.0)
+    hub = [("hub", _at_local(day, 1))]
+    decided = _decide(state, {"s": {"battery": low}}, _at_local(day, 8), hub)
+    assert len(_summaries([decided])) == 1
+    # A restart: the battery has no value yet, the integration a new start.
+    unknown = {"s": {"battery": CheckResult(Answer.UNKNOWN)}}
+    hub = [("hub", _at_local(day, 14))]
+    _decide(state, unknown, _at_local(day, 14), hub)
+    health = {"s": {"battery": low}}
+    _decide(state, health, _at_local(day, 15), hub)
+    decided = _decide(state, health, _at_local(day + timedelta(days=1), 8), hub)
+    assert _summaries([decided]) == []
 
 
 def test_new_first_then_the_number_of_known_ones() -> None:

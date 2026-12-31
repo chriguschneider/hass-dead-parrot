@@ -126,6 +126,7 @@ async def test_critical_goes_to_every_target_with_its_own_data(
         "url": page,
         "ttl": 0,
         "priority": "high",
+        "importance": "high",
         "channel": CHANNEL_URGENT,
         "push": {"sound": {"name": "default", "critical": 1, "volume": 1.0}},
     }

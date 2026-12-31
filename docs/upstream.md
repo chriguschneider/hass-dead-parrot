@@ -128,15 +128,21 @@ of the Home Assistant version in `requirements_test.txt`).
   `channel: alarm_stream` to break through a silent phone; iOS
   `push.sound.critical: 1`. All other critical messages `ttl: 0`,
   `priority: high` and a channel of their own, the summary another one.
-- **Not yet checked against the documentation:** the run that built #52 had
-  no network access and could not read the companion documentation
+- **Read in the companion documentation on 2026-12-31**
   (<https://companion.home-assistant.io/docs/notifications/critical-notifications>,
-  <https://companion.home-assistant.io/docs/notifications/notifications-basic>).
-  Used as remembered from it, to be confirmed: `tag` replaces a notification
-  with the same tag, `group` groups them, `clickAction` (Android) and `url`
-  (iOS) open a page, the message `clear_notification` with `data.tag` removes
-  a notification, and the iOS sound is given as
-  `push.sound: {name: default, critical: 1, volume: 1.0}`.
+  <https://companion.home-assistant.io/docs/notifications/notifications-basic>):
+  - Android: `ttl: 0`, `priority: high` and `channel: alarm_stream` directly in
+    `data` ring on a phone set to vibrate or silent. The page does not say
+    that `alarm_stream` also breaks through Do Not Disturb.
+  - iOS: `push: {sound: {name: default, critical: 1, volume: 1.0}}`. iOS does
+    not replace or group critical notifications.
+  - `tag` replaces the notification with the same tag, `group` groups them;
+    on Android the same tag must not be used in another group.
+  - `clickAction` (Android) and `url` (iOS) take a path of Home Assistant that
+    starts with `/`.
+  - The message `clear_notification` with `data.tag` removes a notification.
+  - `importance` of an Android channel counts when the channel is created;
+    later it can only be lowered, and a choice of the user stays.
 - **iOS `push`:** Home Assistant's own timers send
   `push: {interruption-level: time-sensitive}` in `data`
   (`homeassistant/components/mobile_app/timers.py`), so `push` is the key for
