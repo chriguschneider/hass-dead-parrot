@@ -58,8 +58,9 @@ release notes.
   field: a device that may be off for two days, a fault sensor without a
   default that gets a level, other battery limits for every device.
   `dead_parrot.reset_check` takes a setting back, `dead_parrot.get_settings`
-  lists them with the built-in defaults. A change applies at once, and an
-  adjusted check says `adjusted: true`. Administrators only. Requires restart.
+  lists them with the built-in defaults. A change applies at once; a problem
+  that still is one keeps its start and sends no "OK again", and an adjusted
+  check says `adjusted: true`. Administrators only. Requires restart.
 - **Mute what is known.** `dead_parrot.mute` mutes a device or one of its
   checks until a date, for example a garden sensor put away until spring; it
   ends by itself, or earlier with `dead_parrot.unmute`. The device keeps its
@@ -92,8 +93,9 @@ release notes.
 - **Your own checks on any sensor.** The new action
   `dead_parrot.set_own_check` watches any sensor: on or off, above or below a
   number, equal or not equal to a text, a point in time older than some hours,
-  or several sensors that have not reported for some minutes, with up to three
-  steps and a waiting time each. The check shows in the Health of the
+  or several sensors that have not reported for some minutes (a reported
+  silence stays over a restart until a sensor reports again), with up to
+  three steps and a waiting time each. The check shows in the Health of the
   sensor's device; one on a sensor without a device counts in the house and is
   listed in `own` on `sensor.dead_parrot_health`. Messages name it by its
   name. `dead_parrot.remove_own_check` removes it. Requires restart.

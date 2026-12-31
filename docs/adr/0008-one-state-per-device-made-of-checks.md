@@ -456,3 +456,29 @@ Decided by: owner (#56).
   the incidents.
 
 Decided by: owner (#59).
+
+## Amendment 2026-12-31: no false all-clear (#60)
+
+- **`not_reported` keeps its last report** in `.storage/dead_parrot.devices`
+  (`reports`, by the key of the check; amends the seventh step, #54). An
+  open problem goes on over a reload and a restart until a sensor really
+  reports again. The first known state of a sensor in a run of Home
+  Assistant is no report, because many integrations write a restored state
+  at the start; a later one is (`last_reported` moves on). Without an open
+  problem the silence goes on over a reload and counts from the start of
+  Home Assistant after a restart; a new check counts from when it is made.
+  What belongs to the run is kept in `hass.data`, as the startup grace
+  (#56).
+- **A changed setting keeps a running problem** (refines the fifth step,
+  #50, and the amendment of #56 for own checks): a new level, waiting time or
+  `urgent` keeps the problem and its start. A new limit or number is judged
+  afresh, without the hold of the old one (2 % for values, 5 points for
+  `battery`); if the value is beyond the new limit too, a running problem
+  goes on with its old start, while a step that only waits starts again.
+  This holds for `set_check`, `reset_check` and `set_own_check` alike, for
+  `value`, `battery`, `dropouts` and own checks; `offline` and `fault` have no
+  limit and keep their start anyway.
+- `set_own_check` takes `value` as given: a number or a text, as inside
+  `steps`, so `equal` takes `"5"`.
+
+Decided by: owner (#60).

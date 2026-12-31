@@ -269,6 +269,14 @@ Stufe, die für alle Geräte gesetzt ist.
   weiter gelernt, und seine Vorfälle bleiben.
 - Eine Änderung gilt sofort. Eine geänderte Wartezeit zählt ab dem
   gespeicherten Beginn des Ausfalls oder der Störung, nicht ab der Änderung.
+  Eine neue Stufe oder `urgent` behält ein laufendes Problem und seinen
+  Beginn; `daily` zu `critical` schickt also eine kritische Meldung und kein
+  «Wieder in Ordnung». Eine neue Grenze oder Anzahl wird neu beurteilt, ohne die 2 %
+  oder 5 Punkte der alten: Eine Festplatte mit 86 % ist mit der Grenze 87 in
+  Ordnung, mit der Grenze 80 geht ihr Problem mit dem alten Beginn weiter;
+  eine Wartezeit, die erst läuft, beginnt mit einer neuen Grenze von vorn.
+  Dasselbe gilt für `dead_parrot.reset_check` und für eine geänderte eigene
+  Prüfung.
 - `dead_parrot.reset_check` entfernt die Einstellung für einen Sensor, ein
   Gerät oder alle: Was darunter liegt, gilt wieder. `dead_parrot.get_settings` liefert jede Einstellung und
   Stummschaltung mit Registry-IDs, Namen und Entity-IDs, jede mit dem
@@ -365,8 +373,15 @@ Minuten:
 - `not_reported` liest einmal pro Minute, wann sich jeder Sensor zuletzt
   gemeldet hat, auch mit demselben Wert. Manche Netze lassen die letzten Werte
   toter Geräte stehen, und ein Sensor, der sich alle paar Sekunden meldet, ist
-  dann das einzige Zeichen. Nach einem Neustart zählt die Stille ab dem Start
-  von Home Assistant.
+  dann das einzige Zeichen. Die letzte Meldung wird gespeichert. Ein Problem
+  bleibt über ein Neuladen (das Speichern einer Option ist eines) und über
+  einen Neustart, bis sich ein Sensor wirklich wieder meldet: Nach einem
+  Start schreiben viele Integrationen den letzten bekannten Zustand noch
+  einmal, darum ist der erste Zustand eines Sensors nach einem Start keine
+  Meldung, der nächste schon. Ohne Problem zählt die Stille über ein
+  Neuladen weiter; nach einem Neustart zählt sie ab dem Start von Home
+  Assistant, so löst eine Nacht mit ausgeschaltetem Home Assistant keinen
+  Alarm aus.
 - Die Prüfung heisst `own:<id>`; die Antwort der Aktion nennt sie, und die ID
   bleibt. Sie gehört zum Gerät ihres (ersten) Sensors und erscheint in dessen
   Zustand, auch wenn das Gerät vorher keinen hatte. Stummschalten, `off` und
