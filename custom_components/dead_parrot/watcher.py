@@ -670,7 +670,7 @@ class DeviceWatcher:
         records = self._records
         before = records.to_json()
         if records.first_run:
-            # Everything present when this version first runs is confirmed.
+            # Everything present when Dead Parrot first runs is confirmed.
             records.first_run = False
             records.known |= self.devices.keys()
         else:

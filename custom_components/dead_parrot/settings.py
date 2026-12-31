@@ -55,7 +55,6 @@ AFTER = "after"
 LIMITS = "limits"
 COUNT = "count"
 URGENT = "urgent"
-FIELDS = (LEVEL, AFTER, LIMITS, COUNT, URGENT)
 
 # The fields each check takes; `signal` only `level: off` (ADR-0003).
 CHECK_FIELDS: Mapping[str, frozenset[str]] = {
@@ -511,7 +510,7 @@ class Settings:
 
     def to_json(self) -> dict[str, Any]:
         data = self._settings_to_json()
-        # Only with own checks: a file without them stays as it was.
+        # `own` is stored only when there is an own check.
         if self.own:
             data["own"] = [
                 {"check": key} | own_to_json(check)

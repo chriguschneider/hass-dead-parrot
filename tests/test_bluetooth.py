@@ -106,7 +106,8 @@ async def _measured(
 def _open_problem(
     hass_storage: dict[str, Any], sensor: er.RegistryEntry, since: datetime
 ) -> None:
-    """An incident stored by the version that read the BTHome sensor."""
+    """A stored open incident of a Bluetooth device, judged from its signal
+    sensor's statistics, which are not read."""
     state = incidents.State()
     steps = incidents.update(
         state,
@@ -263,7 +264,7 @@ async def test_judged_after_seven_days_of_own_history(
         assert data[sensor.id].result.usual == -50.0
 
 
-async def test_open_incident_from_before_closes_once(
+async def test_open_incident_of_a_learning_device_closes_once(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     freezer,

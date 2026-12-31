@@ -13,7 +13,6 @@ once. A chosen target that does not exist is a repair issue.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
@@ -459,8 +458,3 @@ def remove_issues(hass: HomeAssistant, keep: set[str] | None = None) -> None:
             and issue_id.removeprefix(prefix) not in keep
         ):
             ir.async_delete_issue(hass, DOMAIN, issue_id)
-
-
-def targets_in(options: Mapping[str, Any]) -> int:
-    """How many targets are chosen, for the diagnostics."""
-    return len(options.get(CONF_TARGETS, ()))
