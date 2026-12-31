@@ -259,7 +259,7 @@
     },
     "get_devices": {
       "name": "Get devices",
-      "description": "Returns every watched device with its radio, usual level, spread, current value and status."
+      "description": "Returns every watched device with its health and checks as on its Health sensor, and for a device with a signal sensor its radio, usual level, spread, current value and status."
     },
     "set_check": {
       "name": "Set check",

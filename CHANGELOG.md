@@ -142,7 +142,9 @@ release notes.
   them with their devices (name, area, entity, usual and current level);
   incidents open for 14 days stay listed but no longer count. The list is not
   written to the recorder.
-- Options (no YAML): which radios to watch (Wi-Fi, Bluetooth), devices to
+- Options (no YAML): which radios' signal to compare (Wi-Fi, Bluetooth; a
+  device on a radio switched off keeps its Health, offline, battery and
+  messages, and a radio added later is on), devices to
   leave out, minutes until a device counts as gone (default 5, 1 to 1440) and
   devices needed for a shared incident (default 5, 2 to 50). Changes apply at
   once and keep open incidents.
@@ -154,7 +156,12 @@ release notes.
   `dead_parrot.accept` (one incident or one device) say "this is normal
   now"; the device learns its usual level again from then on.
 - The action `dead_parrot.get_devices` returns every watched device with
+  its health, checks, `new` and mute, and for a device with a signal sensor
   its radio, usual level, spread, current value and status.
+- The entity ids are English in every language (`sensor.dead_parrot_incidents`,
+  `sensor.<device>_health`, ...), so the guides and the card fit a German Home
+  Assistant too; the names shown stay translated. The card finds the incidents
+  sensor also when it was renamed.
 - Diagnostics show how many devices per radio are normal, weaker or still
   learning, with their numbers but without any name.
 

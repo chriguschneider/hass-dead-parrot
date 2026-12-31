@@ -259,7 +259,7 @@
     },
     "get_devices": {
       "name": "Geräte abrufen",
-      "description": "Liefert jedes beobachtete Gerät mit Funk, üblichem Pegel, Streuung, aktuellem Wert und Status."
+      "description": "Liefert jedes beobachtete Gerät mit Zustand und Prüfungen wie auf seinem Zustandssensor, und für ein Gerät mit Signalsensor Funk, üblichem Pegel, Streuung, aktuellem Wert und Status."
     },
     "set_check": {
       "name": "Prüfung einstellen",

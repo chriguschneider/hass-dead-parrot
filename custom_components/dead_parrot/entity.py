@@ -21,6 +21,7 @@ from . import incidents
 from .baseline import BETTER
 from .const import DOMAIN
 from .coordinator import DeviceCheck, IntegrationConfigEntry
+from .levels import Answer, CheckResult, Level
 
 
 class DeadParrotEntity(Entity):
@@ -149,3 +150,43 @@ def group(
     if check.status == incidents.LEARNING:
         return incidents.LEARNING
     return incidents.NORMAL
+
+
+def signal_status(
+    registry_id: str, check: DeviceCheck, state: incidents.State
+) -> str:
+    """`weaker` or `gone` while the device has an open problem, otherwise its
+    group: the same as the incidents sensor counts it (#62)."""
+    if (incident := state.open_problem(registry_id)) is not None:
+        return incident.members[registry_id].kind
+    return group(registry_id, check, state)
+
+
+def state_of(level: Level | Answer) -> str | None:
+    """The state of a Health sensor; None is unknown."""
+    return None if level is Answer.UNKNOWN else level.value
+
+
+def check_attributes(result: CheckResult) -> dict[str, Any]:
+    """One check as the Health sensor lists it."""
+    attributes = {
+        "answer": result.answer.value,
+        "level": None if result.level is None else result.level.value,
+        "reason": result.reason,
+        "value": result.value,
+        "since": None if result.since is None else result.since.isoformat(),
+    }
+    # Only on a problem explained by what the device hangs on (#46).
+    if result.cause is not None:
+        attributes["cause"] = result.cause
+    # Only on a check of one sensor, such as `fault:<key>` (#48).
+    if result.entity is not None:
+        attributes["entity"] = result.entity
+    # Only when a setting applies, it is urgent or muted (#50).
+    if result.adjusted:
+        attributes["adjusted"] = True
+    if result.urgent:
+        attributes["urgent"] = True
+    if result.muted_until is not None:
+        attributes["muted_until"] = result.muted_until.isoformat()
+    return attributes

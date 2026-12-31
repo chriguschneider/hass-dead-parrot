@@ -71,7 +71,12 @@ async def _get_devices(hass: HomeAssistant) -> dict[str, dict]:
     response = await hass.services.async_call(
         DOMAIN, "get_devices", {}, blocking=True, return_response=True
     )
-    return {d["entity"]: d for d in response["devices"]}
+    """The signal of each device with one, by its signal sensor (#62)."""
+    return {
+        d["signal"]["entity"]: d["signal"] | {"device_id": d["device_id"]}
+        for d in response["devices"]
+        if "signal" in d
+    }
 
 
 async def test_better_device_is_listed_without_a_warning(
@@ -171,6 +176,24 @@ async def test_accepted_weaker_device_is_learning_not_better(
     assert attributes["better"] == []
     assert attributes["learning"] == 1
     assert (await _get_devices(hass))[sensor.entity_id]["status"] == "learning"
+
+
+async def test_open_problem_without_a_value_is_no_learning_device(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """`get_devices` says what the incidents sensor counts (#62)."""
+    freezer.move_to(T0)
+    sensor = _weak_sensor(hass, "wifi_weak_1")
+    coordinator = await _setup(hass, config_entry, [sensor])
+    assert coordinator.incidents.open_problem(sensor.id) is not None
+
+    hass.states.async_set(sensor.entity_id, "unknown")
+    await _check_at(hass, freezer, 5)
+    assert coordinator.data[sensor.id].status == "learning"
+    attributes = hass.states.get(SENSOR).attributes
+    assert attributes["learning"] == 0
+    assert attributes["normal"] == 0
+    assert (await _get_devices(hass))[sensor.entity_id]["status"] == "weaker"
 
 
 async def test_shared_incident_with_one_recovered_device(
