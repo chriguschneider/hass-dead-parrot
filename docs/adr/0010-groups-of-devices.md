@@ -95,3 +95,14 @@ here, no new way of storing or resolving.
   device of Dead Parrot is not decided here; a trial comes first.
 
 Decided by: owner.
+
+## Amendment 2026-12-31: the library comes before the default of a group (#103)
+
+Section 3, "each field comes from the first that sets it", is now: sensor,
+device, group, all devices, **library** (ADR-0012), the default of the automatic
+group. A value set for a group is a setting of the user and wins over the
+library; the values of the table in section 1 lose to it. *Critical is quick*
+(section 4) holds for a level from the library too. The library does not change
+the group of a device.
+
+Decided by: owner (#103).

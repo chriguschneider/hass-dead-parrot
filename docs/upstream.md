@@ -232,9 +232,80 @@ of the Home Assistant version in `requirements_test.txt`).
   `push: {interruption-level: time-sensitive}` in `data`
   (`homeassistant/components/mobile_app/timers.py`), so `push` is the key for
   iOS options. Read 2026-12-31.
+- **Buttons** (#96), read in the companion documentation on 2026-12-31
+  (<https://companion.home-assistant.io/docs/notifications/actionable-notifications>):
+  `data.actions` is a list of `action` (an id) and `title`; Android shows up to
+  three, iOS around ten. A press fires the event
+  `mobile_app_notification_action` with `action`. Android also returns the
+  `data` that was sent, iOS only `action_data`, so the id alone must be enough.
+  The app fires it through its webhook, with the user of the phone as context
+  (`homeassistant/components/mobile_app/webhook.py`, `webhook_fire_event`).
 - **Notify entities** take `title` and `message` through
   `notify.send_message` (`homeassistant/components/notify/const.py`,
   `SERVICE_SEND_MESSAGE`, `ATTR_TITLE`, `ATTR_MESSAGE`). Read 2026-12-31.
+
+## Connection sensors
+
+Read 2026-12-31 in the source of Home Assistant 2026.12.4, unless noted
+otherwise (#97, #98). Binary sensors with device class `connectivity`.
+
+- **Count in one house** (counted by the owner): `smlight` 4, `esphome` 4,
+  `silly_walks` 4, `template` 4, `surepetcare` 2, `aiper` 2, `mobile_app` 2, one
+  each of `cloud`, `home_connect` and `mqtt`. How often they are `off` was not
+  measured.
+- **`esphome`** (`binary_sensor.py`): a status sensor
+  (`is_status_binary_sensor`) is always available; its state is the
+  availability of the device. So the device never has all entities
+  `unavailable`.
+- **`home_connect`** (`binary_sensor.py`, `entity.py`): the connection sensor is
+  available while the coordinator updates; every other entity needs
+  `appliance.info.connected`. The same gap.
+- **`surepetcare`** (`binary_sensor.py`): the sensor of a hub is only available
+  while it is `on`, so it is never `off`; that of a device can be `off`.
+- **`smlight`** (`binary_sensor.py`): `ethernet` and `internet` are enabled by
+  default, `wifi` and `vpn` are not. A port that is not used is `off`.
+- **`shelly`** (`binary_sensor.py`): `cloud`, disabled by default; `off` for
+  everybody who does not use the cloud.
+- **`cloud`** (`binary_sensor.py`): *Remote UI*, an entity without a device.
+- **Zigbee2MQTT bridge:** `lib/extension/homeassistant.ts`, default branch, read
+  2026-12-31: `connection_state` has class `connectivity`, `online` and
+  `offline` from the topic `bridge/state`, and `availability: false`, so it stays
+  available and says `off` when the bridge is gone. The other entities of the
+  bridge and of its devices use `bridge/state` for their availability.
+
+## Apps and updates
+
+Read 2026-12-31 in the source of Home Assistant 2026.12.4 (#99, #100).
+
+- **Running:** `homeassistant/components/hassio/binary_sensor.py` has one binary
+  sensor per app with device class `running` and no translation key, `on` only
+  in the state `started`, **disabled by default**. The device of an app is a
+  service (`coordinator.py`, `entry_type`). No entity says whether an app starts
+  by itself or on demand.
+- **Updates:** 314 `update` entities in one house, counted by the owner. An
+  `update` entity is `on` while a newer version can be installed; a skipped
+  version is `off`.
+
+## Library of Battery Notes
+
+- **Read:** 2026-12-31, `library/library.json` of
+  `andrew-codechimp/HA-Battery-Notes`, commit
+  `f6499349723d38baf5046feb8e521c7299386b9b`, licence MIT
+  (`LICENSE`, Copyright (c) 2023-2026 Andrew Jackson). Not in this repo yet
+  (#102).
+- **Size:** 2,432 devices, 409 KB. `manufacturer`, `model` and `battery_type`
+  always; `battery_quantity` in 1,063, omitted for one battery
+  (`library/schema.json`); `model_id` in 570, `hw_version` in 321,
+  `model_match_method` in 15, all `startswith` (the schema also has `endswith`
+  and `contains`; without it the model must be equal).
+- **Types that are none:** `MANUAL` in 58 entries, `Manual` in one, meaning left
+  open on purpose. `Rechargeable` in 223, `Irreplaceable` in 11.
+- **`ignored_domains`:** `music_assistant` and `unifi`.
+- **Matching** (`custom_components/battery_notes/library.py`): without regard to
+  upper and lower case; an entry with a `model_id` or `hw_version` does not match
+  a device that lacks it.
+- **Compared in one house** (by the owner, 103 devices with a known type): 45
+  right, 24 `MANUAL`, 34 missing, none wrong.
 
 ## Long-term statistics
 

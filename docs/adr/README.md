@@ -51,3 +51,5 @@ becomes `Superseded by ADR-NNNN`.
 - [0008 — One state per device, made of checks](0008-one-state-per-device-made-of-checks.md)
 - [0009 — Settings and battery details on the device page](0009-settings-and-battery-details-on-the-device-page.md)
 - [0010 — Groups of devices, with their settings on their own page](0010-groups-of-devices.md)
+- [0011 — Detect a battery change, ask first, stop asking once learned](0011-detect-a-battery-change.md)
+- [0012 — A library of devices with their default settings](0012-device-library.md)
