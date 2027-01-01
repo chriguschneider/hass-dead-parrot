@@ -70,7 +70,8 @@ function deviceRow(found) {
   const head = id
     ? linkTo(`/config/devices/device/${encodeURIComponent(id)}`, { cls: 'dev', attrs: { 'data-keep': `dev:${id}` } }, ...said)
     : el('div', { cls: 'dev' }, ...said);
-  return el('li', {}, head);
+  const quip = typeof found?.quip === 'string' && found.quip ? text('span', found.quip, { cls: 'quip' }) : null;
+  return el('li', {}, head, quip);
 }
 
 function details(room, ctx) {

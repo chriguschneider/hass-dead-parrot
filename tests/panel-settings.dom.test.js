@@ -124,10 +124,11 @@ describe('the first view', () => {
       'Only administrators see itand its entry and number in the sidebar',
       'Hide or move itin Home Assistant, with “Edit sidebar”',
       'All other optionsRadios, devices left out and more, on the page of the integration',
+      'I have no sense of humourPlain words only, and no dead birds.',
     ]);
     expect(own.querySelector('a.row').getAttribute('href')).toBe('/config/integrations/integration/dead_parrot');
-    // No switch of its own to hide the page.
-    expect(own.querySelector('[role=switch]')).toBeNull();
+    // No switch of its own to hide the page: the only one is the humour.
+    expect([...own.querySelectorAll('[role=switch]')].map((s) => s.getAttribute('aria-labelledby'))).toEqual(['l-plain']);
   });
 
   it('says it in German', async () => {

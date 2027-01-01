@@ -77,6 +77,36 @@ export function symbol(path, size) {
   return svg;
 }
 
+/**
+ * A title and, behind it on the same line, the expression of Python if there
+ * is one. Both are text, never HTML; the expression is no part of any label.
+ */
+export function quipped(title, quip) {
+  const said = typeof quip === 'string' && quip ? quip : null;
+  return said ? [title ?? '', ' · ', text('span', said, { cls: 'quip' })] : [title ?? ''];
+}
+
+/** The sheet of the switch "I have no sense of humour" (joke.svg of the shared design); decoration only. */
+export function jokeSheet(state) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'joke');
+  svg.setAttribute('data-state', state);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [cls, d] of [
+    [null, 'M4 2.5h11l5 5v14H4zM15 2.5v5h5'],
+    ['grin', 'M8.5 11.2l1.3-1.4 1.3 1.4M13 11.2l1.3-1.4 1.3 1.4M8 14.2h8c-.4 2.8-2 4.3-4 4.3s-3.6-1.5-4-4.3z'],
+    ['censored', 'M6.5 10.4h11M6.5 14.4h11'],
+    ['straight', 'M9 18.7h6'],
+  ]) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    if (cls) path.setAttribute('class', cls);
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 /** The colour icon, `size` pixels wide. */
 export const logo = (size) =>
   el('img', { cls: 'logo', attrs: { src: LOGO_URL, width: size, height: size, alt: '' } });

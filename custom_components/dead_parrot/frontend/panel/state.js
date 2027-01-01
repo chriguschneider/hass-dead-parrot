@@ -81,6 +81,8 @@ export function forget() {
   kept.scroll = 0;
   kept.focus = null;
   kept.lostAt = null;
+  stopLaugh();
+  joke.pending = null;
 }
 
 export const contentOf = (tab) => kept.contents.get(tab) ?? null;
@@ -131,6 +133,31 @@ export const barsOf = (key) => kept.bars.get(key) ?? null;
 export function setBars(key, bars) {
   if (bars) kept.bars.set(key, bars);
   else kept.bars.delete(key);
+}
+
+// The switch "no humour": the value sent and not yet confirmed (null: none) and
+// whether the sheet laughs. A laugh lasts LAUGH_MS and is never forgotten early
+// by the timer, it ends itself.
+export const LAUGH_MS = 800;
+const joke = { pending: null, laughing: false, timer: null };
+export const jokePending = () => joke.pending;
+export const setJokePending = (value) => {
+  joke.pending = typeof value === 'boolean' ? value : null;
+};
+export const jokeLaughing = () => joke.laughing;
+export function stopLaugh() {
+  clearTimeout(joke.timer);
+  joke.timer = null;
+  joke.laughing = false;
+}
+export function startLaugh() {
+  stopLaugh();
+  joke.laughing = true;
+  joke.timer = setTimeout(() => {
+    joke.timer = null;
+    joke.laughing = false;
+    changed();
+  }, LAUGH_MS);
 }
 
 export const asking = () => kept.asking;

@@ -16,6 +16,7 @@ release notes.
 
 ### Added
 
+- **The page shows the expressions, and has a switch for them.** A problem on the page can carry the parrot's expression behind its title (rows, details, the tab *House*, the list *Muted*); the screen reader reads it as ordinary text, and no button or link name changes. In *Setup*, the switch *I have no sense of humour* (`set_page`) turns them off again; the sheet next to it laughs, then locks the joke away. *Frontend only (browser reload).*
 - **Mute several devices at once.** `dead_parrot.mute` and `dead_parrot.unmute` take a list of devices. If one of them is unknown or lacks the check, nothing is muted and the error names it. *Requires restart.*
 - **Take back only the level or only the waiting time.** `dead_parrot.reset_check` has `fields` (`level`, `after`); the rest of the setting stays. *Requires restart.*
 - **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
