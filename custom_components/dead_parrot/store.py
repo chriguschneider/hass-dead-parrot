@@ -90,7 +90,9 @@ class DeviceRecords:
     `known` holds every device seen so far; `offline_since` the start of an
     outage, so a restart does not reset it; `new` the devices not confirmed.
     `dropouts` are the moments of the last 3 hours and `dropouts_since` the
-    start of a running `dropouts` problem; `access_point` the registry id of
+    start of a running `dropouts` problem; `dropouts_over` the start and the
+    last dropout of one that ended by itself, for the page until 24 hours
+    after that dropout (ADR-0014 section 5); `access_point` the registry id of
     the access point last named by the device's network client, which loses
     the name while it is offline (#46). `battery` is the last `battery` result
     that had a value, so a device that died with a low battery keeps it over a
@@ -114,6 +116,7 @@ class DeviceRecords:
     new: set[str] = field(default_factory=set)
     dropouts: dict[str, list[datetime]] = field(default_factory=dict)
     dropouts_since: dict[str, datetime] = field(default_factory=dict)
+    dropouts_over: dict[str, tuple[datetime, datetime]] = field(default_factory=dict)
     access_point: dict[str, str] = field(default_factory=dict)
     battery: dict[str, CheckResult] = field(default_factory=dict)
     fault_since: dict[str, dict[str, datetime]] = field(default_factory=dict)
@@ -142,6 +145,7 @@ class DeviceRecords:
             self.offline_since,
             self.dropouts,
             self.dropouts_since,
+            self.dropouts_over,
             self.access_point,
             self.battery,
             self.fault_since,
@@ -166,6 +170,11 @@ class DeviceRecords:
                 record["dropouts"] = [m.isoformat() for m in moments]
             if (since := self.dropouts_since.get(device_id)) is not None:
                 record["dropouts_since"] = since.isoformat()
+            if (over := self.dropouts_over.get(device_id)) is not None:
+                record["dropouts_over"] = {
+                    "since": over[0].isoformat(),
+                    "last": over[1].isoformat(),
+                }
             if (access_point := self.access_point.get(device_id)) is not None:
                 record["access_point"] = access_point
             if (battery := self.battery.get(device_id)) is not None:
@@ -239,6 +248,12 @@ class DeviceStore:
                 records.dropouts[device_id] = kept
             if (since := _moment(record.get("dropouts_since"))) is not None:
                 records.dropouts_since[device_id] = since
+            over = record.get("dropouts_over")
+            if isinstance(over, dict) and (
+                (since := _moment(over.get("since"))) is not None
+                and (last := _moment(over.get("last"))) is not None
+            ):
+                records.dropouts_over[device_id] = (since, last)
             if isinstance(access_point := record.get("access_point"), str):
                 records.access_point[device_id] = access_point
             if (battery := _battery(record.get("battery"))) is not None:

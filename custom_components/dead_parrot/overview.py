@@ -13,6 +13,8 @@ the number of *Needs you*, from the same grouping, for the sidebar.
   the same check and reason. `critical` is never merged by model or room.
 - An integration that is not loaded is one entry; its devices are not listed
   again, except with a `critical` problem.
+- A `dropouts` problem that is over is in *Good to know* until 24 hours after
+  its last dropout, or a sentence in the entry the device is in already.
 """
 
 from __future__ import annotations
@@ -81,6 +83,7 @@ _SAME = "same"
 _INTEGRATION = "integration"
 _MISSING = "missing"
 _QUESTION = "question"
+_DROPPED = "dropped"
 _MERGED = frozenset({_INCIDENT, _MODEL, _ROOM, _SAME, _MISSING})
 
 
@@ -118,7 +121,9 @@ class House:
     an own check without a device under its own key. `incidents` the open
     incidents; only shared ones merge. `missing` the devices that are not
     back since Home Assistant `started`. `grace` is True during the startup
-    grace, which ends at `grace_end` when that is known.
+    grace, which ends at `grace_end` when that is known. `dropouts_over`
+    holds the start and the last dropout of each `dropouts` problem that is
+    over, by device (ADR-0014 section 5).
     """
 
     health: Mapping[str, Mapping[str, CheckResult]]
@@ -130,6 +135,9 @@ class House:
     questions: Sequence[Question] = ()
     grace: bool = False
     grace_end: datetime | None = None
+    dropouts_over: Mapping[str, tuple[datetime, datetime]] = field(
+        default_factory=dict
+    )
 
 
 @dataclass(slots=True)
@@ -161,6 +169,8 @@ class _Plan:
     unknown: int
     missing: int
     row: str
+    # The last dropout of a `dropouts` problem that is over, by device.
+    dropped: dict[str, datetime] = field(default_factory=dict)
 
     def block(self, name: str) -> list[_Entry]:
         return [e for e in self.entries if e.block == name]
@@ -380,6 +390,19 @@ def _plan(house: House) -> _Plan:
             )
         )
 
+    # A problem that is over has no level and nothing to mute; muting the
+    # check silences it too (ADR-0014 section 5).
+    dropped = {
+        device_id: last
+        for device_id, (_, last) in sorted(house.dropouts_over.items())
+        if (result := health.get(device_id, {}).get(DROPOUTS)) is not None
+        and result.muted_until is None
+        and result.answer is not Answer.PROBLEM
+    }
+    for device_id in sorted(dropped, key=sort_key):
+        if device_id not in entry_of:
+            add(_Entry(_DROPPED, f"{_DROPPED}:{device_id}", KNOW, others=[device_id]))
+
     plan = _Plan(
         entries,
         {d: level for d, (_, level) in listed.items() if d not in hidden},
@@ -387,6 +410,7 @@ def _plan(house: House) -> _Plan:
         unknown,
         len(missing),
         "",
+        dropped,
     )
     if not health:
         plan.row = texts.EMPTY
@@ -498,9 +522,15 @@ class _Words:
     """Everything `overview` needs to put an entry into words."""
 
     def __init__(
-        self, house: House, now: datetime, lang: str, names: texts.Names
+        self,
+        house: House,
+        now: datetime,
+        lang: str,
+        names: texts.Names,
+        dropped: Mapping[str, datetime],
     ) -> None:
         self.house, self.now, self.lang, self.names = house, now, lang, names
+        self.dropped = dropped
         self.affected: dict[str, int] = {}
         for results in house.health.values():
             for cause in {
@@ -538,12 +568,17 @@ class _Words:
                 item[0],
             )
         )
-        return [
+        found = [
             texts.sentence(
                 self.problem(device_id, name), self.lang, self.now, self.names
             )
             for name, _ in shown
         ]
+        if (last := self.dropped.get(device_id)) is not None:
+            found.append(
+                texts.dropped_sentence(last, self.lang, self.now, self.names)
+            )
+        return found
 
     def device(
         self, device_id: str, first: str | None, level: Level | None
@@ -590,7 +625,19 @@ def _render(
         title = words.name(device_id)
         subtitle = _with_room(words.heading(device_id, check), words.room(device_id))
         link = words.link(device_id)
-        history = device_id if check == DROPOUTS else None
+        if check == DROPOUTS or device_id in words.dropped:
+            history = device_id
+    elif entry.kind == _DROPPED:
+        device_id = entry.others[0]
+        title = words.name(device_id)
+        subtitle = _with_room(
+            texts.dropped_subtitle(
+                words.dropped[device_id], lang, words.now, words.names
+            ),
+            words.room(device_id),
+        )
+        link = words.link(device_id)
+        history = device_id
     elif entry.kind == _BACK:
         device_id = entry.others[0]
         title = words.name(device_id)
@@ -670,7 +717,7 @@ def overview(
 ) -> dict[str, Any]:
     """The content of the tab *Today*, plain data for JSON (#143)."""
     plan = _plan(house)
-    words = _Words(house, now, lang, names)
+    words = _Words(house, now, lang, names, plan.dropped)
     blocks: dict[str, list[dict[str, Any]]] = {}
     things: set[str] = set()
     for name in BLOCKS:
