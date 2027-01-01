@@ -95,7 +95,8 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_supported_subentry_types(
         cls, config_entry: ConfigEntry
     ) -> dict[str, type[ConfigSubentryFlow]]:
-        """"Add group" and the gear of every group (ADR-0010 section 2)."""
+        """The flow of "Add group" and the gear of every group (ADR-0010
+        section 2)."""
         return {groups.SUBENTRY_TYPE: GroupSubentryFlow}
 
     async def async_step_user(
@@ -304,9 +305,7 @@ class GroupSubentryFlow(ConfigSubentryFlow):
                 translation_key=CONF_WHEN_OFFLINE,
             )
         )
-        fields[vol.Required(CONF_OFFLINE_AFTER)] = _whole_number(
-            1, _minutes(MAX_AFTER)
-        )
+        fields[vol.Required(CONF_OFFLINE_AFTER)] = _whole_number(1, _minutes(MAX_AFTER))
         return vol.Schema(fields), shown
 
     def _take_devices(
@@ -423,7 +422,9 @@ class GroupSubentryFlow(ConfigSubentryFlow):
         """The device of the group is named after it; a name the user gave
         the device wins anyway."""
         dev_reg = dr.async_get(self.hass)
-        device = dev_reg.async_get_device(identifiers={(DOMAIN, group_id)})
+        device = dev_reg.async_get_device_by_identifier(
+            (DOMAIN, group_id), self._entry_id
+        )
         if device is not None and device.name != name:
             dev_reg.async_update_device(device.id, name=name)
 
