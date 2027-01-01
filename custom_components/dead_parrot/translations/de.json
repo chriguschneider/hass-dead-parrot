@@ -398,6 +398,12 @@
     },
     "no_battery_field": {
       "message": "Gib mindestens eines von type, quantity, note oder replaced an."
+    },
+    "no_message_field": {
+      "message": "Gib mindestens eines von targets, summary_time, urgent_breaks_through, say_when_over oder language an."
+    },
+    "unknown_target": {
+      "message": "{target} ist keine notify-Aktion oder -Entität und noch nicht gewählt."
     }
   },
   "issues": {
@@ -642,6 +648,32 @@
         "changed": {
           "name": "Gewechselt",
           "description": "Ein: die Batterie wurde zum gefundenen Zeitpunkt gewechselt. Aus: nicht."
+        }
+      }
+    },
+    "set_messages": {
+      "name": "Meldungen einstellen",
+      "description": "Ändert die Optionen der Meldungen wie der Abschnitt Meldungen der Optionen. Nur die angegebenen Felder ändern sich; alle anderen Optionen bleiben. Eine Änderung startet Dead Parrot neu, dieselben Werte nicht. Für Administratoren.",
+      "fields": {
+        "targets": {
+          "name": "Ziele",
+          "description": "notify-Aktionen und notify-Entitäten, wie die Optionen sie anbieten. Eine leere Liste: keine Meldungen."
+        },
+        "summary_time": {
+          "name": "Zeit der Sammelmeldung",
+          "description": "Etwa 08:00."
+        },
+        "urgent_breaks_through": {
+          "name": "Dringende Prüfungen kommen auch auf ein stummes Telefon",
+          "description": "Nur als dringend markierte Prüfungen. Nur mit der Companion-App."
+        },
+        "say_when_over": {
+          "name": "Sagen, wenn es vorbei ist",
+          "description": "Ersetzt eine kritische Meldung durch eine, die sagt, wie lange es dauerte."
+        },
+        "language": {
+          "name": "Sprache der Meldungen",
+          "description": "auto (die Sprache von Home Assistant), de oder en."
         }
       }
     }

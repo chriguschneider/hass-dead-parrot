@@ -106,6 +106,20 @@ def options_of(entry: ConfigEntry) -> tuple[tuple[str, ...], messages.Options]:
     )
 
 
+@callback
+def targets_offered(hass: HomeAssistant, chosen: Iterable[str]) -> list[str]:
+    """The notify actions and entities there are, plus those `chosen`: what
+    the options and the page offer."""
+    actions = {
+        f"{NOTIFY}.{name}"
+        for name in hass.services.async_services_for_domain(NOTIFY)
+        # These need an entity or are no phone: not a target of their own.
+        if name not in (SEND_MESSAGE, "persistent_notification")
+    }
+    entities = set(hass.states.async_entity_ids(NOTIFY))
+    return sorted(actions | entities | set(chosen))
+
+
 def language_of(entry: ConfigEntry, hass: HomeAssistant) -> str:
     """The language of the messages: chosen, or Home Assistant's (#56)."""
     chosen = entry.options.get(CONF_LANGUAGE, LANGUAGE_AUTO)

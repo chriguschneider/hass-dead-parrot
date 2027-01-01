@@ -19,10 +19,13 @@ release notes.
 - **Take back only the level or only the waiting time.** `dead_parrot.reset_check` has `fields` (`level`, `after`); the rest of the setting stays. *Requires restart.*
 - **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
 - **Dead Parrot in the sidebar.** Administrators get a page of its own. It says in one sentence how the house is, with the colour and mark of its state, and below it what needs you now and soon, and what is good to know. *View* opens the devices of an entry with a link to each device page; *Mute* mutes what the entry shows and can be undone at once; *This is normal now* asks first; a battery question is answered with *Yes* or *No*. When the connection to Home Assistant is lost, it keeps what it showed and says since when; when it cannot load, it says why and offers *Try again*. When Home Assistant builds the page anew, for example after a while in the background, it goes on where you were. Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
+- **Dead Parrot in the sidebar.** Administrators get a page of its own. For now it says in one sentence how the house is, with the colour and mark of its state; the lists follow. Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
+- **Change the messages from an automation.** `dead_parrot.set_messages` changes targets, time of the summary, breaking through a silent phone, saying when it is over and the language, only those you give; your other options stay. *Requires restart.*
+- **Dead Parrot in the sidebar.** Administrators get a page of its own. For now it says in one sentence how the house is, with the colour and mark of its state; the lists follow. When the connection to Home Assistant is lost, it keeps what it showed and says since when; when it cannot load, it says why and offers *Try again*. When Home Assistant builds the page anew, for example after a while in the background, it goes on where you were. Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
 
 ### Under the hood
 
-- The coming page in the sidebar can subscribe to what a tab shows (internal command `dead_parrot/subscribe`, administrators only). Nothing visible changes yet.
+- The coming page in the sidebar can subscribe to what a tab shows (internal command `dead_parrot/subscribe`, administrators only). Nothing visible changes yet. The tab `settings` has the messages, the groups and the mutes.
 - `npm run check` checks every `.js` file below `frontend/`, the card and the page.
 
 ## [v0.1.0-beta.3] — 2027-01-01
