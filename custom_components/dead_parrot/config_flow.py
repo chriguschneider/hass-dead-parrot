@@ -40,6 +40,7 @@ from .const import (
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
     CONF_LANGUAGE,
+    CONF_PLAIN,
     CONF_RADIOS,
     CONF_RADIOS_OFF,
     CONF_SAY_WHEN_OVER,
@@ -147,6 +148,12 @@ class IntegrationOptionsFlow(OptionsFlow):
                         if (language := given.get(CONF_LANGUAGE, LANGUAGE_AUTO))
                         == LANGUAGE_AUTO
                         else {CONF_LANGUAGE: language}
+                    )
+                    # Not in the form: what `set_page` set stays.
+                    | (
+                        {CONF_PLAIN: True}
+                        if self.config_entry.options.get(CONF_PLAIN)
+                        else {}
                     )
                 )
 

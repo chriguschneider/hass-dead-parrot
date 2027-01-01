@@ -232,6 +232,12 @@ set_messages:
             - auto
             - de
             - en
+set_page:
+  fields:
+    plain:
+      required: true
+      selector:
+        boolean:
 set_group:
   fields:
     group_id:

@@ -45,6 +45,7 @@ from .checks.value import NUMBERS
 from .checks.value import Rule as ValueRule
 from .const import (
     CONF_LANGUAGE,
+    CONF_PLAIN,
     CONF_SAY_WHEN_OVER,
     CONF_SUMMARY_TIME,
     CONF_TARGETS,
@@ -107,6 +108,7 @@ ATTR_NOTE = "note"
 ATTR_REPLACED = "replaced"
 SERVICE_ANSWER_BATTERY_CHANGE = "answer_battery_change"
 SERVICE_SET_MESSAGES = "set_messages"
+SERVICE_SET_PAGE = "set_page"
 ATTR_CHANGED = "changed"
 SERVICE_SET_GROUP = "set_group"
 SERVICE_REMOVE_GROUP = "remove_group"
@@ -269,6 +271,9 @@ SET_MESSAGES_SCHEMA = vol.Schema(
     }
 )
 
+# The option of the page (ADR-0014 section 10): no expressions.
+SET_PAGE_SCHEMA = vol.Schema({vol.Required(CONF_PLAIN): cv.boolean})
+
 # A group of one's own (ADR-0014 section 9); level and waiting time stay with
 # `set_check`. An empty list of devices empties the group.
 SET_GROUP_SCHEMA = vol.Schema(
@@ -360,6 +365,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass, DOMAIN, SERVICE_SET_MESSAGES, _async_set_messages, SET_MESSAGES_SCHEMA
     )
     async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_PAGE, _async_set_page, SET_PAGE_SCHEMA
+    )
+    async_register_admin_service(
         hass,
         DOMAIN,
         SERVICE_SET_GROUP,
@@ -428,6 +436,21 @@ async def _async_set_messages(call: ServiceCall) -> None:
             options.pop(CONF_LANGUAGE, None)
         else:
             options[CONF_LANGUAGE] = given[CONF_LANGUAGE]
+    hass.config_entries.async_update_entry(entry, options=options)
+
+
+async def _async_set_page(call: ServiceCall) -> None:
+    """Change the option of the page; every other option stays. Off is stored
+    as a missing key, so the entry of one who updates is the same as a new one.
+    A change reloads the entry, as `set_messages` does; the same value does
+    not."""
+    hass = call.hass
+    entry = _entry(hass)
+    options = dict(entry.options)
+    if call.data[CONF_PLAIN]:
+        options[CONF_PLAIN] = True
+    else:
+        options.pop(CONF_PLAIN, None)
     hass.config_entries.async_update_entry(entry, options=options)
 
 

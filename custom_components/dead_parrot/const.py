@@ -90,6 +90,11 @@ LANGUAGE_AUTO = "auto"
 LANGUAGES = (LANGUAGE_AUTO, "de", "en")
 DEFAULT_SUMMARY_TIME = "08:00:00"
 
+# The page's expressions (ADR-0014 section 10, amendment 2027-01-01): "I have no
+# sense of humour". Stored only when on; a missing key means expressions.
+# It is not in the form of the gear, but the gear keeps it.
+CONF_PLAIN = "plain"
+
 DEFAULT_GONE_AFTER_MINUTES =int(GONE_AFTER.total_seconds() // 60)
 GONE_AFTER_RANGE = (1, 1440)
 # Same number as incidents.SHARED_MIN_DEVICES (ADR-0004); a test keeps them equal.

@@ -43,7 +43,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from . import overview, websocket
-from .const import DOMAIN, OWN_SYMBOLS, SIGNAL_HEALTH
+from .const import CONF_PLAIN, DOMAIN, OWN_SYMBOLS, SIGNAL_HEALTH
 
 if TYPE_CHECKING:
     from .coordinator import IntegrationCoordinator
@@ -97,7 +97,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     and follow the state for its name and symbol."""
     base = await _async_serve(hass)
     if not frontend.async_panel_exists(hass, PANEL_PATH):
-        title, icon = overview.sidebar(overview.UNKNOWN, 0, OWN_SYMBOLS)
+        title, icon = overview.sidebar(
+            overview.UNKNOWN, 0, OWN_SYMBOLS, _plain(hass, entry)
+        )
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=PANEL_PATH,
@@ -128,6 +130,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     entry.async_on_unload(_unload)
 
 
+def _plain(hass: HomeAssistant, entry: ConfigEntry | None = None) -> bool:
+    """The setting `plain` of the entry, also while it is not loaded."""
+    if entry is None:
+        entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    return entry is not None and bool(entry.options.get(CONF_PLAIN))
+
+
 @callback
 def async_remove(hass: HomeAssistant) -> None:
     """Take the page out of the sidebar, if it is there."""
@@ -150,6 +159,7 @@ class _Sidebar:
         self._grace_at: datetime | None = None
         self._wanted: tuple[str, str] | None = None
         self._changed_at: datetime | None = None
+        self._plain: bool | None = None
         self._building = False
         self._dirty = False
         # Home Assistant unloads the entry when it stops: nothing is left to
@@ -258,7 +268,11 @@ class _Sidebar:
     def _went_down(self, _now: datetime) -> None:
         self._unsub_down = None
         if self._coordinator is None:
-            self._show(overview.sidebar(overview.UNKNOWN, 0, OWN_SYMBOLS))
+            self._show(
+                overview.sidebar(
+                    overview.UNKNOWN, 0, OWN_SYMBOLS, _plain(self.hass)
+                )
+            )
 
     @callback
     def _refresh(self, *_: Any) -> None:
@@ -287,15 +301,29 @@ class _Sidebar:
         finally:
             self._building = False
         if found is not None and coordinator is self._coordinator:
+            plain = _plain(self.hass, coordinator.config_entry)
             self._show(
-                overview.sidebar(found["tone"], found["needs_you"], OWN_SYMBOLS)
+                overview.sidebar(
+                    found["tone"], found["needs_you"], OWN_SYMBOLS, plain
+                ),
+                plain,
             )
         if self._dirty:
             self._refresh()
 
     @callback
-    def _show(self, wanted: tuple[str, str]) -> None:
+    def _show(self, wanted: tuple[str, str], plain: bool | None = None) -> None:
         self._wanted = wanted
+        if plain is not None and plain != self._plain:
+            # A change of the setting shows at once, not after the ten
+            # seconds that protect from a device flapping (#185). The first
+            # look is no change.
+            if self._plain is not None:
+                self._changed_at = None
+                if self._unsub_due is not None:
+                    self._unsub_due()
+                    self._unsub_due = None
+            self._plain = plain
         self._apply()
 
     @callback

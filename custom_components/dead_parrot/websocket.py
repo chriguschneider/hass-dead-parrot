@@ -71,6 +71,7 @@ from .checks import OFFLINE, dropouts
 from .checks.offline import WAITING
 from .const import (
     CONF_LANGUAGE,
+    CONF_PLAIN,
     CONF_SAY_WHEN_OVER,
     CONF_SUMMARY_TIME,
     CONF_TARGETS,
@@ -140,13 +141,14 @@ def _settings(page: Page) -> dict[str, Any]:
     hass, coordinator, lang = page.hass, page.coordinator, page.lang
     messages = _messages(hass, coordinator.config_entry)
     found_groups = _groups(hass, coordinator, lang)
-    muted = _muted(hass, coordinator, page.now, lang)
+    muted = _muted(hass, coordinator, page.now, lang, page.house.plain)
     summary = messages[CONF_SUMMARY_TIME][:5]
     chosen = sum(1 for target in messages[CONF_TARGETS] if target["chosen"])
     return {
         "messages": messages,
         "groups": found_groups,
         "muted": muted,
+        "page": {CONF_PLAIN: page.house.plain},
         "areas": {
             "messages": texts.messages_line(chosen, summary, lang),
             "groups": texts.groups_line(
@@ -773,9 +775,11 @@ def _muted(
     coordinator: IntegrationCoordinator,
     now: datetime,
     lang: str,
+    plain: bool = False,
 ) -> list[dict[str, Any]]:
     """Every mute that is not over: of a check, of a whole device, of an own
-    check without a device (by its check alone)."""
+    check without a device (by its check alone). Each is "only resting"
+    unless the setting `plain` is on."""
     found = coordinator.devices.settings
     names = texts.Names(checks={key: check.name for key, check in found.own.items()})
     result = []
@@ -791,6 +795,7 @@ def _muted(
                 "name": None if device is None else device.name,
                 "room": None if device is None else device.area,
                 "about": texts.mute_about(device_id if alone else check, lang, names),
+                "quip": None if plain else texts.quip(texts.RESTING, lang),
                 "until": settings.until_to_json(until),
             }
         )
@@ -867,6 +872,7 @@ async def _async_house(
         grace=grace,
         grace_end=None if coordinator.started is None else grace_end,
         dropouts_over=watcher.dropouts_over(now),
+        plain=bool(coordinator.config_entry.options.get(CONF_PLAIN)),
     )
     return house, names_of(hass, coordinator, device_ids, problems)
 

@@ -77,5 +77,5 @@ ADR-0007 replaces "No card in v0.1". Only additions, no name changes:
 
 `mute` and `unmute` take one or several `device_id`, `reset_check` takes
 `fields`. New, for administrators: `answer_battery_change`, `set_group`,
-`remove_group`, `set_messages`. `accept` is also called from the page. No name
+`remove_group`, `set_messages`, `set_page`. `accept` is also called from the page. No name
 changes. Decided by: ADR-0014.
