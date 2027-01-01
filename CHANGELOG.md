@@ -13,6 +13,11 @@ release notes.
 
 - **An integration that does not come up is listed again.** Home Assistant tries a failed integration again every few minutes; each attempt started Dead Parrot's 15 minutes anew, so an integration with slow attempts was never listed in `integrations`. An integration that fails to *migrate* counts as not loaded too. *Requires restart.*
 - **Three or more devices of one integration that all fail are one problem.** When every entry of an integration with one device each is not loaded, such as vacuums whose maker's cloud does not answer, the integration is listed once after 15 minutes instead of each device being reported on its own after 12 hours. A device set to *critical*, such as a lock, is still reported at once. *Requires restart.*
+### Added
+
+- **Mute several devices at once.** `dead_parrot.mute` and `dead_parrot.unmute` take a list of devices. If one of them is unknown or lacks the check, nothing is muted and the error names it. *Requires restart.*
+- **Take back only the level or only the waiting time.** `dead_parrot.reset_check` has `fields` (`level`, `after`); the rest of the setting stays. *Requires restart.*
+- **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
 
 ## [v0.1.0-beta.3] — 2027-01-01
 

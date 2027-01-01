@@ -1,7 +1,7 @@
 """Actions `accept`, `confirm` and `get_devices`, and for administrators
 `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
 `test_message` (#52), `set_own_check` and `remove_own_check` (#54),
-`set_battery` and `get_batteries` (#74)."""
+`set_battery` and `get_batteries` (#74), `answer_battery_change` (#145)."""
 
 from __future__ import annotations
 
@@ -90,6 +90,12 @@ ATTR_TYPE = "type"
 ATTR_QUANTITY = "quantity"
 ATTR_NOTE = "note"
 ATTR_REPLACED = "replaced"
+SERVICE_ANSWER_BATTERY_CHANGE = "answer_battery_change"
+ATTR_CHANGED = "changed"
+ATTR_FIELDS = "fields"
+# The fields `reset_check` can take back on their own, as the select on the
+# page of a group does (#73).
+RESET_FIELDS = (LEVEL, AFTER)
 
 _TARGET = {
     vol.Required(ATTR_CHECK): cv.string,
@@ -135,13 +141,25 @@ SET_CHECK_SCHEMA = vol.All(
     _limits_in_range,
 )
 
-RESET_CHECK_SCHEMA = vol.Schema(_TARGET)
+RESET_CHECK_SCHEMA = vol.Schema(
+    {
+        **_TARGET,
+        # Only these go back to the default; without it the whole setting
+        # (ADR-0014 section 9).
+        vol.Optional(ATTR_FIELDS): vol.All(
+            cv.ensure_list, [vol.In(RESET_FIELDS)], vol.Length(min=1)
+        ),
+    }
+)
+
+# One device or several, each muted with the same check (ADR-0014 section 9).
+_DEVICE_IDS = vol.All(cv.ensure_list, [cv.string], vol.Length(min=1))
 
 # An own check without a device is muted by its check alone (#54).
 MUTE_SCHEMA = vol.All(
     vol.Schema(
         {
-            vol.Optional(ATTR_DEVICE_ID): cv.string,
+            vol.Optional(ATTR_DEVICE_ID): _DEVICE_IDS,
             vol.Optional(ATTR_CHECK): cv.string,
             # A date alone is read as midnight of that day; without one the
             # mute lasts until unmuted (#73).
@@ -154,7 +172,7 @@ MUTE_SCHEMA = vol.All(
 UNMUTE_SCHEMA = vol.All(
     vol.Schema(
         {
-            vol.Optional(ATTR_DEVICE_ID): cv.string,
+            vol.Optional(ATTR_DEVICE_ID): _DEVICE_IDS,
             vol.Optional(ATTR_CHECK): cv.string,
         }
     ),
@@ -196,6 +214,13 @@ SET_BATTERY_SCHEMA = vol.Schema(
             None, vol.All(cv.string, vol.Length(max=batteries.MAX_TEXT))
         ),
         vol.Optional(ATTR_REPLACED): vol.All(cv.ensure_list, [cv.datetime]),
+    }
+)
+
+ANSWER_BATTERY_CHANGE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): cv.string,
+        vol.Required(ATTR_CHANGED): cv.boolean,
     }
 )
 
@@ -280,6 +305,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_GET_BATTERIES,
         _async_get_batteries,
         supports_response=SupportsResponse.ONLY,
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_ANSWER_BATTERY_CHANGE,
+        _async_answer_battery_change,
+        ANSWER_BATTERY_CHANGE_SCHEMA,
     )
 
 
@@ -600,31 +632,41 @@ async def _async_reset_check(call: ServiceCall) -> None:
             key = Key(check, ALL)
     except Invalid as err:
         raise _refused(err) from err
-    if coordinator.devices.settings.reset(key):
+    found = coordinator.devices.settings
+    if ATTR_FIELDS in data:
+        changed = found.reset_fields(key, *data[ATTR_FIELDS])
+    else:
+        changed = found.reset(key)
+    if changed:
         coordinator.async_settings_changed()
 
 
-def _muted_device(
+def _muted_devices(
     coordinator: IntegrationCoordinator, data: Mapping[str, Any]
-) -> tuple[str, str | None]:
-    """The main id and the check of a mute; the check one the device has.
+) -> tuple[list[str], str | None]:
+    """The main ids and the check of a mute, each main id once; the check one
+    every device has. Raises `Invalid` for the first device that is unknown
+    or lacks the check, so that nothing is muted.
 
     An own check without a device is a device of its own: its check alone
     (#54).
     """
-    device_id = data.get(ATTR_DEVICE_ID)
-    if device_id is None:
+    device_ids = data.get(ATTR_DEVICE_ID)
+    if device_ids is None:
         check = data[ATTR_CHECK]
         if check not in coordinator.health.get(check, {}):
             raise Invalid("check_needs_device", check=check)
-        return check, None
-    main = coordinator.devices.main_of(device_id)
-    if main not in coordinator.health:
-        raise Invalid("unknown_device", device_id=device_id)
+        return [check], None
     check = data.get(ATTR_CHECK)
-    if check is not None and check not in coordinator.health[main]:
-        raise Invalid("check_not_on_device", device_id=device_id, check=check)
-    return main, check
+    mains: dict[str, None] = {}
+    for device_id in device_ids:
+        main = coordinator.devices.main_of(device_id)
+        if main not in coordinator.health:
+            raise Invalid("unknown_device", device_id=device_id)
+        if check is not None and check not in coordinator.health[main]:
+            raise Invalid("check_not_on_device", device_id=device_id, check=check)
+        mains[main] = None
+    return list(mains), check
 
 
 def _moment(value: date | datetime) -> datetime:
@@ -639,28 +681,34 @@ def _moment(value: date | datetime) -> datetime:
 
 async def _async_mute(call: ServiceCall) -> None:
     coordinator = _coordinator(call.hass)
+    found = coordinator.devices.settings
+    until = call.data.get(ATTR_UNTIL)
+    end = settings.FOREVER if until is None else _moment(until)
+    now = dt_util.utcnow()
     try:
-        main, check = _muted_device(coordinator, call.data)
-        until = call.data.get(ATTR_UNTIL)
-        coordinator.devices.settings.mute(
-            main,
-            check,
-            settings.FOREVER if until is None else _moment(until),
-            dt_util.utcnow(),
-        )
+        mains, check = _muted_devices(coordinator, call.data)
+        if end <= now:
+            raise Invalid("in_the_past", until=end.isoformat())
     except Invalid as err:
         raise _refused(err) from err
+    for main in mains:
+        found.mute(main, check, end, now)
+    # Once for the whole list: 200 devices are one recompute.
     coordinator.async_settings_changed()
 
 
 async def _async_unmute(call: ServiceCall) -> None:
+    """Not checked against the devices: a mute of a device that is gone can
+    still be ended."""
     coordinator = _coordinator(call.hass)
-    if (device_id := call.data.get(ATTR_DEVICE_ID)) is None:
-        main, check = call.data[ATTR_CHECK], None
+    if (device_ids := call.data.get(ATTR_DEVICE_ID)) is None:
+        mains, check = [call.data[ATTR_CHECK]], None
     else:
-        main = coordinator.devices.main_of(device_id)
+        mains = list(dict.fromkeys(map(coordinator.devices.main_of, device_ids)))
         check = call.data.get(ATTR_CHECK)
-    if coordinator.devices.settings.unmute(main, check):
+    found = coordinator.devices.settings
+    # A list, not `any()`: every mute is ended, not only up to the first.
+    if any([found.unmute(main, check) for main in mains]):
         coordinator.async_settings_changed()
 
 
@@ -767,8 +815,26 @@ async def _async_set_battery(call: ServiceCall) -> None:
     if replaced is not None:
         # A detected change left out is taken back (#95).
         questions.replaced_by_hand(found, main, replaced, dt_util.utcnow())
-    coordinator.devices.async_batteries_changed()
-    coordinator.async_update_listeners()
+    coordinator.async_batteries_changed()
+
+
+async def _async_answer_battery_change(call: ServiceCall) -> None:
+    """Yes or No to the open question about a device, as the phone and the
+    buttons answer it (ADR-0011 section 4, ADR-0014 section 9). Unlike the
+    button No, it never takes back a change entered without asking."""
+    coordinator = _coordinator(call.hass)
+    device_id = call.data[ATTR_DEVICE_ID]
+    main = coordinator.devices.main_of(device_id)
+    data = coordinator.devices.batteries
+    now = dt_util.utcnow()
+    if main not in coordinator.devices.raw:
+        raise _refused(Invalid("unknown_device", device_id=device_id))
+    question = questions.open_question(data, main, now)
+    if question is None or not questions.answer(
+        data, question.id, call.data[ATTR_CHANGED], now
+    ):
+        raise _refused(Invalid("no_open_question", device_id=device_id))
+    coordinator.async_batteries_changed()
 
 
 async def _async_get_batteries(call: ServiceCall) -> ServiceResponse:
