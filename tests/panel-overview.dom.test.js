@@ -4,14 +4,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PANEL_TAG, STYLE } from '../custom_components/dead_parrot/frontend/panel/dead-parrot-panel.js';
 import { ACTIONS, drawable, makeCalls, renderOverview } from '../custom_components/dead_parrot/frontend/panel/overview.js';
+import { barHeights, visibleNumbers } from '../custom_components/dead_parrot/frontend/panel/ui.js';
 import * as kept from '../custom_components/dead_parrot/frontend/panel/state.js';
 import { labels } from '../custom_components/dead_parrot/frontend/panel/texts.js';
 import { CONTROLLERS, FAN, QUESTION, SWITCH, VACUUMS, WEAK, house, without } from './panel-overview.data.js';
 
 function makeConnection() {
   const subs = [];
+  // The questions for the bars, each waiting until the test answers it.
+  const asked = [];
   return {
     subs,
+    asked,
+    sendMessagePromise: vi.fn(
+      (msg) =>
+        new Promise((resolve, reject) => {
+          asked.push({ msg, resolve, reject });
+        }),
+    ),
     subscribeMessage: vi.fn(async (callback, msg) => {
       subs.push({ callback, msg });
       return () => {};
@@ -33,10 +43,10 @@ function makeCalls_() {
   return { made, callService };
 }
 
-function makeHass({ language = 'en', connection, calls } = {}) {
+function makeHass({ language = 'en', timeFormat, connection, calls } = {}) {
   return {
     user: { is_admin: true },
-    locale: { language },
+    locale: { language, time_format: timeFormat },
     language,
     themes: { darkMode: false },
     dockedSidebar: 'docked',
@@ -66,10 +76,10 @@ const active = (page) => page.shadowRoot.activeElement;
 const made = (calls) => calls.made.map(({ domain, service, data }) => ({ action: `${domain}.${service}`, data }));
 
 /** The page with the test house (or `content`) and a way to send more. */
-async function open(content = house(), { language = 'en' } = {}) {
+async function open(content = house(), { language = 'en', timeFormat } = {}) {
   const connection = makeConnection();
   const calls = makeCalls_();
-  const page = mount(makeHass({ language, connection, calls }));
+  const page = mount(makeHass({ language, timeFormat, connection, calls }));
   await tick();
   const send = (next) => connection.subs.at(-1).callback(next);
   send(content);
@@ -614,5 +624,259 @@ describe('reachable and said in words', () => {
     while (walker.nextNode()) found.push(walker.currentNode.textContent);
     expect(found.length).toBeGreaterThan(30);
     expect(found.filter((t) => !given.has(t))).toEqual([]);
+  });
+});
+
+describe('the dropouts as bars', () => {
+  // 19 dropouts, the worst hour 7, two hours without data.
+  const HOURS = [3, 0, 0, 1, null, null, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 7, 2, 1];
+  const START = new Date(2026, 11, 31, 10, 57).toISOString();
+  const HINT = 'It has not restarted since 4 November, so it was not without power.';
+  const answer = (over = {}) => ({ hours: HOURS, start: START, total: 19, hint: HINT, ...over });
+  const view = (page, id = SWITCH.id) => rowOf(page, id).querySelector('button[aria-expanded]').click();
+  const block = (page) => $(page, '[data-bars]');
+  const columns = (page) => $$(page, '.bars > div');
+
+  /** The details of the switch are open and its bars answered. */
+  async function opened(data = answer(), options) {
+    const found = await open(house(), options);
+    view(found.page);
+    await tick();
+    found.connection.asked[0].resolve(data);
+    await tick();
+    return found;
+  }
+
+  it('asks once when the details open, and never for closed ones', async () => {
+    const { page, connection, send } = await open();
+    await tick(5000);
+    expect(connection.asked).toEqual([]);
+    view(page);
+    await tick();
+    expect(connection.asked.map((q) => q.msg)).toEqual([{ type: 'dead_parrot/history', device_id: 'sw1', language: 'en' }]);
+    // The same sentence in a new content, and more draws, do not ask again.
+    connection.asked[0].resolve(answer());
+    await tick();
+    send(house());
+    send({ ...house(), muted: 5 });
+    await tick(5000);
+    expect(connection.asked).toHaveLength(1);
+    expect(connection.sendMessagePromise).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again when the sentence of the problem changes while the details are open', async () => {
+    const { page, connection, send } = await open();
+    view(page);
+    await tick();
+    connection.asked[0].resolve(answer());
+    await tick();
+    send(house({ blocks: { now: [{ ...SWITCH, subtitle: 'Keeps dropping out: 6 times in the last hour · Utility room' }], soon: [FAN] } }));
+    await tick();
+    expect(connection.asked).toHaveLength(2);
+    // The old bars stay until the new ones come.
+    expect(block(page).getAttribute('data-bars')).toBe('done');
+    connection.asked[1].resolve(answer({ hint: 'New hint.' }));
+    await tick();
+    expect($(page, '[data-bars] p').textContent).toBe('New hint.');
+  });
+
+  it('asks for an entry whose dropouts are over too', async () => {
+    const over = { ...SWITCH, id: 'device:sw2', level: null, subtitle: 'Kept dropping out until 06:40', history: 'sw2' };
+    const { page, connection } = await open(house({ blocks: { know: [over] } }));
+    view(page, over.id);
+    await tick();
+    expect(connection.asked.map((q) => q.msg.device_id)).toEqual(['sw2']);
+  });
+
+  it('draws 24 bars in proportion, the line above, the time below, the label and the hint', async () => {
+    const { page } = await opened(answer(), { timeFormat: '24' });
+    expect(columns(page)).toHaveLength(24);
+    const height = (i) => columns(page)[i].querySelector('u')?.style.height || null;
+    expect(height(21)).toBe('60px');
+    expect(height(13)).toBe('43px');
+    expect(height(22)).toBe('17px');
+    expect(height(3)).toBe('9px');
+    // An hour with 0 has no bar and no number; one without data is hatched.
+    expect(columns(page)[1].children).toHaveLength(0);
+    expect(height(4)).toBe(null);
+    expect(columns(page)[4].querySelector('u').className).toBe('unknown');
+    expect($$(page, '.bars u.unknown')).toHaveLength(2);
+    expect(columns(page)[21].querySelector('span').textContent).toBe('7');
+    expect($(page, '[data-bars] > small').textContent).toBe('Dropouts per hour, last 24 hours: 19');
+    const bars = $(page, '.bars');
+    expect(bars.getAttribute('role')).toBe('img');
+    expect(bars.getAttribute('aria-label')).toBe('19 dropouts in the last 24 hours, 7 in the worst hour, 2 hours without data');
+    expect($$(page, '.axis span').map((s) => s.textContent)).toEqual(['10:57', '16:57', '22:57', '04:57', 'now']);
+    expect($(page, '.legend').textContent).toBe('no data');
+    expect($(page, '[data-bars] p').textContent).toBe(HINT);
+    // The bars are above the sentences of the details.
+    const inside = $(page, '.more-in');
+    expect(inside.firstElementChild).toBe(block(page));
+  });
+
+  it('is in German, with the time as the user has it', async () => {
+    const { page } = await opened(answer(), { language: 'de', timeFormat: '12' });
+    expect($(page, '[data-bars] > small').textContent).toBe('Aussetzer pro Stunde, letzte 24 Stunden: 19');
+    expect($(page, '.bars').getAttribute('aria-label')).toBe(
+      '19 Aussetzer in den letzten 24 Stunden, 7 in der schlechtesten Stunde, 2 Stunden ohne Daten',
+    );
+    expect($(page, '.axis span:last-child').textContent).toBe('jetzt');
+    expect($(page, '.axis span').textContent).toMatch(/^10:57/);
+    expect($(page, '.axis span').textContent).not.toBe('10:57');
+    expect($(page, '.legend').textContent).toBe('keine Daten');
+  });
+
+  it('keeps a small hour visible beside one with 400 dropouts', async () => {
+    const hours = Array.from({ length: 24 }, (_, i) => (i === 10 ? 400 : i % 3 === 0 ? 1 : 0));
+    expect(barHeights(hours)[10]).toBe(60);
+    expect(barHeights(hours)[0]).toBe(2);
+    const { page } = await opened(answer({ hours, total: 400 + 8 }));
+    expect(columns(page)[10].querySelector('u').style.height).toBe('60px');
+    expect(columns(page)[0].querySelector('u').style.height).toBe('2px');
+    expect(columns(page)[3].querySelector('u').style.height).toBe('2px');
+  });
+
+  it('writes no two numbers that touch at 320 px, and the highest always', () => {
+    const hours = Array.from({ length: 24 }, () => 0);
+    Object.assign(hours, { 4: 12, 5: 345, 6: 99, 9: 7, 10: 8, 20: 150, 21: 151, 23: 3 });
+    const shown = visibleNumbers(hours, 232);
+    expect(shown.has(5)).toBe(true);
+    // Of two neighbours only the higher one, of two far apart both.
+    expect(shown.has(4)).toBe(false);
+    expect(shown.has(6)).toBe(false);
+    expect(shown.has(21)).toBe(true);
+    expect(shown.has(20)).toBe(false);
+    expect(shown.has(23)).toBe(true);
+    // Every pair of the numbers written is apart by more than their widths.
+    const pitch = (232 - 2 * 23) / 24 + 2;
+    const written = [...shown];
+    for (const a of written) {
+      for (const b of written) {
+        if (a >= b) continue;
+        const need = (String(hours[a]).length + String(hours[b]).length) * 4;
+        expect((b - a) * pitch).toBeGreaterThanOrEqual(need);
+      }
+    }
+    // On a wide screen every number has room.
+    expect(visibleNumbers(hours, 1000).size).toBe(8);
+    // The highest has one even when it is the only one, and of equal hours the first wins the place.
+    expect([...visibleNumbers(hours.map((n) => (n === 345 ? 345 : 0)), 100)]).toEqual([5]);
+    const equal = [...visibleNumbers(Array.from({ length: 24 }, () => 1000), 232)];
+    expect(equal[0]).toBe(0);
+    expect(equal.some((i, k) => k > 0 && i - equal[k - 1] < 3)).toBe(false);
+  });
+
+  it('hides the numbers that touch in the page, measured', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(232);
+    try {
+      const hours = Array.from({ length: 24 }, () => 0);
+      Object.assign(hours, { 4: 12, 5: 345, 6: 99 });
+      const { page } = await opened(answer({ hours, total: 456 }));
+      const numbers = $$(page, '.bars span').map((n) => [n.textContent, n.hidden]);
+      expect(numbers).toEqual([
+        ['12', true],
+        ['345', false],
+        ['99', true],
+      ]);
+      // The bars of the hidden numbers are there.
+      expect($$(page, '.bars u')).toHaveLength(3);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
+  it('hatches an hour without data over the full height, never zero', async () => {
+    const hours = [...HOURS];
+    hours[0] = null;
+    const { page } = await opened(answer({ hours }));
+    expect($$(page, '.bars u.unknown')).toHaveLength(3);
+    expect(columns(page)[0].children).toHaveLength(1);
+    expect($(page, '.bars').getAttribute('aria-label')).toContain('3 hours without data');
+    expect(STYLE).toContain('.bars u.unknown{height:60px');
+  });
+
+  it('says so when all 24 hours are without data', async () => {
+    const { page } = await opened(answer({ hours: Array.from({ length: 24 }, () => null), total: null, hint: null }));
+    expect($$(page, '.bars u.unknown')).toHaveLength(24);
+    expect($(page, '[data-bars] > small').textContent).toBe('Dropouts per hour: no data');
+    expect($(page, '.bars').getAttribute('aria-label')).toBe('No data for the last 24 hours');
+    expect($(page, '.legend').textContent).toBe('no data');
+    expect($(page, '[data-bars] p')).toBeNull();
+  });
+
+  it('shows the details at once, and a grey shape only after a second', async () => {
+    const { page, connection } = await open();
+    view(page);
+    expect($(page, '.more-in')).not.toBeNull();
+    expect(block(page).getAttribute('data-bars')).toBe('loading');
+    expect($(page, '.more-in ul')).not.toBeNull();
+    await tick(900);
+    expect($(page, '[data-bars] .loading')).toBeNull();
+    await tick(200);
+    expect($(page, '[data-bars] .loading')).not.toBeNull();
+    expect(block(page).getAttribute('aria-busy')).toBe('true');
+    connection.asked[0].resolve(answer());
+    await tick();
+    expect(block(page).getAttribute('data-bars')).toBe('done');
+    expect($(page, '[data-bars] .loading')).toBeNull();
+  });
+
+  it('says the bars cannot be loaded, with the reason and Try again, and keeps the rest', async () => {
+    const { page, connection } = await open();
+    view(page);
+    await tick();
+    connection.asked[0].reject(new Error('Not found'));
+    await tick();
+    const failed = block(page);
+    expect(failed.getAttribute('data-bars')).toBe('error');
+    expect(failed.getAttribute('role')).toBe('alert');
+    expect(failed.textContent).toBe('The bars cannot be loaded. Not foundTry again');
+    expect($(page, '.more-in ul')).not.toBeNull();
+    // It does not ask again by itself.
+    await tick(5000);
+    expect(connection.asked).toHaveLength(1);
+    [...failed.querySelectorAll('button')].find((b) => b.textContent === 'Try again').click();
+    await tick();
+    expect(connection.asked).toHaveLength(2);
+    expect(block(page).getAttribute('data-bars')).toBe('loading');
+    connection.asked[1].resolve(answer());
+    await tick();
+    expect(block(page).getAttribute('data-bars')).toBe('done');
+  });
+
+  it('in German the error says it in German', async () => {
+    const { page, connection } = await open(house(), { language: 'de' });
+    view(page);
+    await tick();
+    connection.asked[0].reject(new Error('Nicht gefunden'));
+    await tick();
+    expect(block(page).textContent).toBe('Die Balken lassen sich nicht laden. Nicht gefundenNochmals versuchen');
+  });
+
+  it('drops an answer that comes after the details were closed', async () => {
+    const { page, connection } = await open();
+    view(page);
+    await tick();
+    view(page);
+    expect($(page, '.more-in')).toBeNull();
+    connection.asked[0].resolve(answer());
+    await tick();
+    expect($(page, '[data-bars]')).toBeNull();
+    // Opened again, it asks again and shows the new answer.
+    view(page);
+    await tick();
+    expect(connection.asked).toHaveLength(2);
+    connection.asked[1].resolve(answer({ hint: 'Second.' }));
+    await tick();
+    expect($(page, '[data-bars] p').textContent).toBe('Second.');
+  });
+
+  it('draws nothing for an entry without history', async () => {
+    const { page, connection } = await open();
+    view(page, VACUUMS.id);
+    await tick();
+    expect($(page, '.more-in')).not.toBeNull();
+    expect($(page, '[data-bars]')).toBeNull();
+    expect(connection.asked).toEqual([]);
   });
 });

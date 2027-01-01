@@ -212,6 +212,133 @@ export function reasonOf(error) {
   return reason === undefined || reason === null ? String(error) : String(reason);
 }
 
+// --- the dropouts as bars (ADR-0014 section 6) -------------------------------
+
+export const BARS = 24;
+export const BAR_HEIGHT = 60;
+// A bar of one dropout beside one of 400 must still be seen.
+export const MIN_BAR = 2;
+// What a digit of 13 px takes, the gap between two bars, and the width of the
+// bars when it cannot be measured: a phone of 320 px, the narrowest there is.
+const DIGIT = 8;
+const GAP = 2;
+const FALLBACK_WIDTH = 232;
+const HOUR_MS = 3_600_000;
+
+/** The 24 hours of an answer: a count, or null where nobody knows. */
+export function hoursOf(value) {
+  const found = Array.isArray(value) ? value : [];
+  return Array.from({ length: BARS }, (_, i) => (Number.isInteger(found[i]) && found[i] >= 0 ? found[i] : null));
+}
+
+/** The height of each bar in px: in proportion to the highest, 60 px at most, never under 2 px above 0. */
+export function barHeights(hours) {
+  const top = Math.max(0, ...hours.map((n) => n ?? 0));
+  return hours.map((n) => (!n ? 0 : Math.max(MIN_BAR, Math.round((n * BAR_HEIGHT) / top))));
+}
+
+/**
+ * The hours whose number is written, for bars `width` px wide: the highest
+ * first, and one only if it does not touch a higher one already written. The
+ * highest always has its number.
+ */
+export function visibleNumbers(hours, width) {
+  const pitch = (width - GAP * (hours.length - 1)) / hours.length + GAP;
+  const order = hours
+    .map((n, i) => [n, i])
+    .filter(([n]) => n > 0)
+    .sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  const shown = [];
+  for (const [n, i] of order) {
+    const wide = String(n).length * DIGIT;
+    const centre = i * pitch + pitch / 2;
+    if (shown.every((other) => Math.abs(centre - other.centre) >= (wide + other.wide) / 2 + GAP)) {
+      shown.push({ i, centre, wide });
+    }
+  }
+  return new Set(shown.map((found) => found.i));
+}
+
+/** A time of day as the user has set it in Home Assistant (12 or 24 hours, its time zone). */
+export function timeFormat(hass) {
+  const locale = hass?.locale ?? {};
+  const options = { hour: '2-digit', minute: '2-digit' };
+  if (locale.time_format === '12') options.hour12 = true;
+  else if (locale.time_format === '24') options.hourCycle = 'h23';
+  if (locale.time_zone === 'server' && hass?.config?.time_zone) options.timeZone = hass.config.time_zone;
+  const tag = locale.time_format === 'system' ? undefined : locale.language;
+  try {
+    return new Intl.DateTimeFormat(tag, options);
+  } catch {
+    return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+}
+
+/** The bars with the line above, the time below, what is without data, and the hint. */
+export function barsBlock(data, lang, hass) {
+  const words = labels(lang);
+  const hours = hoursOf(data?.hours);
+  const known = hours.filter((n) => n !== null);
+  const missing = hours.length - known.length;
+  const worst = Math.max(0, ...known);
+  const total = Number.isInteger(data?.total) && data.total >= 0 ? data.total : known.reduce((a, b) => a + b, 0);
+  const heights = barHeights(hours);
+  const columns = hours.map((n, i) => {
+    if (n === null) return el('div', {}, el('u', { cls: 'unknown' }));
+    if (n === 0) return el('div', {});
+    return el('div', {}, text('span', String(n), { attrs: { 'data-hour': i } }), el('u', { attrs: { style: `height:${heights[i]}px` } }));
+  });
+  const bars = el(
+    'div',
+    { cls: 'bars', attrs: { role: 'img', 'aria-label': known.length ? words.barsLabel(total, worst, missing) : words.barsLabelNone } },
+    ...columns,
+  );
+  const place = () => {
+    const shown = visibleNumbers(hours, bars.clientWidth || FALLBACK_WIDTH);
+    for (const number of bars.querySelectorAll('span[data-hour]')) {
+      number.hidden = !shown.has(Number(number.getAttribute('data-hour')));
+    }
+  };
+  place();
+  if (typeof globalThis.ResizeObserver === 'function') new globalThis.ResizeObserver(place).observe(bars);
+  const start = Date.parse(data?.start ?? '');
+  const format = timeFormat(hass);
+  const times = Number.isNaN(start) ? [] : [0, 6, 12, 18].map((i) => text('span', format.format(new Date(start + i * HOUR_MS))));
+  const hint = typeof data?.hint === 'string' && data.hint ? data.hint : null;
+  return el(
+    'div',
+    { attrs: { 'data-bars': 'done' } },
+    text('small', known.length ? words.barsTitle(total) : words.barsNone),
+    bars,
+    el('div', { cls: 'axis' }, ...times, text('span', words.barsNow)),
+    missing > 0 ? el('div', { cls: 'legend', attrs: { style: 'padding-top:8px' } }, el('span', {}, el('i', { cls: 'hatch' }), words.barsNoData)) : null,
+    hint ? text('p', hint, { attrs: { style: 'padding:8px 0' } }) : null,
+  );
+}
+
+/** The bars are on their way: nothing at first, after a second a grey shape where they will be. */
+export function barsLoading(slow) {
+  return el(
+    'div',
+    { attrs: { 'data-bars': 'loading', 'aria-busy': 'true' } },
+    slow ? el('div', { cls: 'loading', attrs: { style: 'height:84px;margin-top:8px' } }) : null,
+  );
+}
+
+/** The bars could not be loaded: what, why, and Try again; the rest of the details stays. */
+export function barsError(lang, reason, onAgain, key) {
+  const words = labels(lang);
+  const button = el('button', { cls: 'btn plain', attrs: { type: 'button', 'data-keep': key } }, symbol(SYMBOLS.again, 20), words.tryAgain);
+  button.addEventListener('click', onAgain);
+  return el(
+    'div',
+    { cls: 'error', attrs: { role: 'alert', 'data-bars': 'error', style: 'padding:8px 0' } },
+    mark('problem', true),
+    el('span', { cls: 't' }, text('strong', words.barsCannotLoad), ' ', text('span', reason)),
+    button,
+  );
+}
+
 function againButton(lang, onAgain, cls) {
   const button = el(
     'button',

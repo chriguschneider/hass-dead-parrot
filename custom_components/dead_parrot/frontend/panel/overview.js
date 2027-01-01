@@ -3,7 +3,7 @@
 // what the user did in state.js and makes the calls of a button.
 import * as kept from './state.js';
 import { labels } from './texts.js';
-import { SYMBOLS, ask, el, emptyTab, linkTo, mark, pressButton, reasonOf, savedMark, symbol, text, toneOf } from './ui.js';
+import { SYMBOLS, ask, barsBlock, barsError, barsLoading, el, emptyTab, linkTo, mark, pressButton, reasonOf, savedMark, symbol, text, toneOf } from './ui.js';
 
 // The states that are an empty tab instead of the status field, with the
 // label of their one button.
@@ -225,6 +225,55 @@ function device(found, entry, place, ctx) {
   return el('li', {}, head, controls.length ? el('div', { cls: 'acts' }, ...controls) : null, errorLine(error));
 }
 
+// --- the bars of a dropout problem (ADR-0014 section 6) ---------------------
+
+export const HISTORY = 'dead_parrot/history';
+// Nothing for this long while the bars load, then the grey shape.
+export const BARS_SHAPE_AFTER = 1000;
+
+/** Ask for the bars of an open entry; what comes after it was closed, or after a newer question, is dropped. */
+function loadBars(entry, ctx, previous = null) {
+  const connection = ctx.hass()?.connection;
+  if (typeof connection?.sendMessagePromise !== 'function') return;
+  const token = {};
+  const current = () => kept.barsOf(entry.id)?.token === token;
+  const bars = { token, sentence: entry.subtitle, state: 'loading', slow: false, data: previous?.data ?? null, error: null };
+  kept.setBars(entry.id, bars);
+  setTimeout(() => {
+    if (!current() || bars.state !== 'loading') return;
+    bars.slow = true;
+    kept.changed();
+  }, BARS_SHAPE_AFTER);
+  const settle = (next) => {
+    if (!current()) return;
+    kept.setBars(entry.id, { ...bars, ...next });
+    kept.changed();
+  };
+  Promise.resolve()
+    .then(() => connection.sendMessagePromise({ type: HISTORY, device_id: entry.history, language: ctx.lang }))
+    .then(
+      (data) => settle({ state: 'done', data, error: null }),
+      (error) => settle({ state: 'error', error: reasonOf(error) }),
+    );
+}
+
+/** The bars of an open entry with `history`: asked once, and again only when its sentence changes. */
+function barsOf(entry, ctx) {
+  if (typeof entry.history !== 'string' || !entry.history) return null;
+  const found = kept.barsOf(entry.id);
+  if (!found || found.sentence !== entry.subtitle) loadBars(entry, ctx, found);
+  const bars = kept.barsOf(entry.id);
+  if (!bars) return null;
+  if (bars.state === 'error') {
+    return barsError(ctx.lang, bars.error, () => {
+      loadBars(entry, ctx);
+      kept.changed();
+    }, `bars:${entry.id}`);
+  }
+  if (bars.data) return barsBlock(bars.data, ctx.lang, ctx.hass());
+  return barsLoading(bars.slow);
+}
+
 function details(entry, place, ctx) {
   const devices = list(entry.devices);
   const links = new Set(devices.map((found) => `/config/devices/device/${encodeURIComponent(found?.device_id ?? '')}`));
@@ -232,6 +281,7 @@ function details(entry, place, ctx) {
   return el(
     'div',
     { cls: 'more-in', attrs: { id: `more:${entry.id}` } },
+    barsOf(entry, ctx),
     entry.text ? text('p', entry.text, { attrs: { style: 'padding:8px 0' } }) : null,
     devices.length ? el('ul', {}, ...devices.map((found) => device(found, entry, place, ctx))) : null,
     // A device entry links to its device above already.
@@ -265,6 +315,8 @@ function row(entry, block, index, ctx) {
       );
       view.addEventListener('click', () => {
         kept.setOpen(entry.id, !kept.isOpen(entry.id));
+        // Closed details ask for nothing, and an answer still on its way is dropped.
+        if (!kept.isOpen(entry.id)) kept.setBars(entry.id, null);
         kept.changed();
       });
       acts.push(view);
