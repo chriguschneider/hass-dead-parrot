@@ -1,4 +1,4 @@
-// The tab *Today* (ADR-0014 section 4). What it says comes from Python
+// The first tab, `overview` (ADR-0014 section 4). What it says comes from Python
 // (overview.py); this only draws it. Blocks and entries follow (page 7 of 17).
 import { labels } from './texts.js';
 import { el, emptyTab, mark, text, toneOf } from './ui.js';
