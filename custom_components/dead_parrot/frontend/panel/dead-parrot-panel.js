@@ -1,0 +1,297 @@
+// The page of Dead Parrot in the sidebar (ADR-0014): frame, tab and
+// subscription. Plain ES module, no build step, no `ha-*` element, and no
+// top-level await: Home Assistant creates the element as soon as this module
+// has loaded. It decides nothing; what a tab says comes from Python.
+import { BASE, tabFor, tabOfPath } from './tabs.js';
+import { labels, languageOf } from './texts.js';
+import { SYMBOLS, el, logo, navigate, symbol, text } from './ui.js';
+
+export const PANEL_TAG = 'dead-parrot-panel';
+export const SUBSCRIBE = 'dead_parrot/subscribe';
+export const TITLE = 'Dead Parrot';
+
+// The page style of docs/adr/0014-page-draft.html, with `.dp` as `:host`, and
+// `--page-width` for the width rule of the shared design.
+export const STYLE = `
+:host{--page-width:1240px;--accent:var(--ha-family-accent,#44739e);--accent-text:var(--ha-family-accent-text,#44739e);--accent-soft:rgba(68,115,158,.15);--primary-color:var(--accent);
+--ok:#44739e;--ok-soft:rgba(132,209,253,.27);--notice:#ff9800;--notice-soft:rgba(255,152,0,.2);--problem:#db4437;--problem-soft:rgba(219,68,55,.17);--danger:#c62828;
+--soft:rgba(0,0,0,.065);--soft-strong:rgba(0,0,0,.13);--field-line:rgba(0,0,0,.5);
+--hatch:repeating-linear-gradient(135deg,var(--soft-strong) 0 2px,transparent 2px 8px);
+display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
+:host(.dark){--accent-text:var(--ha-family-accent-text,#84d1fd);--accent-soft:rgba(132,209,253,.17);--soft:rgba(255,255,255,.1);--soft-strong:rgba(255,255,255,.2);--field-line:rgba(255,255,255,.5)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+h1,h2,h3,p,ul{margin:0;padding:0;font-size:inherit;font-weight:400}
+h1,h2{font-size:18px;font-weight:600;line-height:1.3}
+h3,strong{font-weight:600}
+small{display:block;color:var(--secondary-text-color);font-size:13px}
+svg{display:block;flex:none;fill:currentColor}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
+[disabled]{opacity:.45;cursor:default}
+/* pressing */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:0;border-radius:99px;background:var(--soft);color:inherit;text-decoration:none;white-space:nowrap;cursor:pointer}
+.main{background:var(--accent);color:#fff;font-weight:600}
+.danger{background:var(--danger);color:#fff;font-weight:600}
+.plain{background:none;color:var(--accent-text);font-weight:600}
+.icon{width:44px;padding:0;background:none}
+.busy{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:dp-turn 1s linear infinite}
+.saved{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--secondary-text-color)}
+.switch{flex:none;position:relative;width:44px;height:44px;padding:0;border:0;background:none;cursor:pointer}
+.switch::before{content:"";position:absolute;inset:9px 0;border:2px solid var(--field-line);border-radius:99px}
+.switch::after{content:"";position:absolute;left:6px;top:15px;width:14px;height:14px;border-radius:50%;background:var(--field-line)}
+.switch[aria-checked=true]::before{background:var(--accent);border-color:var(--accent)}
+.switch[aria-checked=true]::after{left:22px;top:13px;width:18px;height:18px;background:#fff}
+.choice{display:inline-flex;max-width:100%;gap:2px;padding:0 4px;border-radius:99px;background:linear-gradient(var(--soft),var(--soft))}
+.choice button{position:relative;min-height:44px;padding:0 16px;border:0;background:none;cursor:pointer;z-index:0}
+.choice button::before{content:"";position:absolute;inset:4px 0;border-radius:99px;z-index:-1}
+.choice [aria-checked=true]{color:#fff;font-weight:600}
+.choice [aria-checked=true]::before{background:var(--accent)}
+a.dev{display:block;min-height:44px;padding:4px 0;color:var(--accent-text);overflow-wrap:anywhere}
+a.dev small{display:inline-block;width:100%}
+a.more{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;color:var(--accent-text)}
+/* head and tabs */
+/* One variable for the edge of head and content: on a wide screen both stand in the middle. */
+header,main{width:100%;max-width:var(--page-width);margin-inline:auto}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+.name{display:flex;align-items:center;gap:8px}
+:host(.narrow) header{gap:4px;padding:8px 12px 8px 4px}
+.tabs{display:flex;gap:2px;padding:4px;border-radius:99px;background:var(--soft)}
+.tabs a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;color:inherit;text-decoration:none}
+.tabs a[aria-selected=true]{background:var(--accent);color:#fff;font-weight:600}
+.count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--notice);color:#212121;font-size:12px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+:host(.narrow) .tabs{position:sticky;bottom:0;z-index:1;gap:0;padding:8px 4px calc(8px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));border-radius:0;border-top:1px solid var(--divider-color);background:var(--card-background-color)}
+:host(.narrow) .tabs a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;gap:0;padding:0;font-size:12px;color:var(--secondary-text-color)}
+:host(.narrow) .tabs i{padding:4px 16px;border-radius:99px}
+:host(.narrow) .tabs a[aria-selected=true]{background:none;color:var(--accent-text)}
+:host(.narrow) .tabs a[aria-selected=true] i{background:var(--accent-soft)}
+:host(.narrow) .tabs .count{position:absolute;top:-2px;left:calc(50% + 6px)}
+main{flex:1;width:100%;padding:4px 16px 24px}
+:host(.narrow) main{padding:4px 12px 24px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.cols>.all{grid-column:1/-1}
+:host(.narrow) .cols{grid-template-columns:minmax(0,1fr);gap:12px}
+/* states */
+.status{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:16px;border-radius:16px;background:var(--soft)}
+.status>div{flex:1;min-width:180px}
+.status.ok{background:var(--ok-soft)}.status.notice{background:var(--notice-soft)}.status.problem{background:var(--problem-soft)}
+.mark{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%}
+.mark.little{width:20px;height:20px}
+.mark.ok{background:var(--ok);color:#fff}.mark.notice{background:var(--notice);color:#212121}.mark.problem{background:var(--problem);color:#fff}
+.mark.unknown{border:2px dashed var(--secondary-text-color)}
+.loading{min-height:15px;border-radius:8px;background:var(--soft);animation:dp-breathe 1.6s ease-in-out infinite alternate}
+.empty{display:grid;justify-items:center;gap:8px;padding:48px 16px;text-align:center}
+@keyframes dp-turn{to{transform:rotate(1turn)}}@keyframes dp-breathe{to{opacity:.4}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* boxes and rows */
+.box{min-width:0;padding:16px;border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color)}
+.box h2{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}
+.box h2 span{font-variant-numeric:tabular-nums}
+.box h3{padding:8px 0 0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%;min-height:44px;padding:8px 0;border:0;border-top:1px solid var(--divider-color);background:none;color:inherit;text-align:start;text-decoration:none}
+h2+.row,h3+.row{border-top:0}
+button.row,a.row{flex-wrap:nowrap;cursor:pointer}
+.row>.t{flex:1;min-width:130px;overflow-wrap:anywhere}
+.row>.sym{flex:none;color:var(--secondary-text-color)}
+.round{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--soft)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.row.done>.t,.row.done>.mark,.row.done>.sym{opacity:.6}
+.more-in{flex-basis:100%;min-width:0;padding:8px 16px;border-radius:8px;background:var(--soft)}
+.more-in .btn{white-space:normal}
+.ask{display:grid;gap:8px;flex-basis:100%;padding:16px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color)}
+.ask .acts{margin:8px 0 0}
+ul{list-style:none}
+.bars{display:flex;align-items:flex-end;gap:2px;height:84px;margin-top:8px;border-bottom:1px solid var(--field-line)}
+.bars div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;font-size:13px;color:var(--secondary-text-color)}
+.bars u{width:100%;background:var(--problem);border-radius:4px 4px 0 0}
+.bars u.unknown{height:60px;border-radius:0;background:var(--hatch)}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--secondary-text-color)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--secondary-text-color)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+/* house */
+.floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(140px,calc(50% - 4px)),1fr));grid-auto-flow:row dense;gap:8px}
+.room{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:start;min-height:76px;padding:8px 12px;border:1px solid var(--divider-color);border-radius:8px;background:none;cursor:pointer}
+.room.problem{background:var(--problem-soft);border-color:transparent}.room.notice{background:var(--notice-soft);border-color:transparent}
+.room.unknown{background:var(--hatch)}
+.room.unknown .n,.room.unknown small{align-self:flex-start;padding:0 4px;margin-left:-4px;border-radius:4px;background:var(--card-background-color)}
+.room[aria-expanded=true]{border:2px solid var(--accent-text);padding:7px 11px}
+.room .n{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere;font-weight:600}
+.room .n span+span{flex:none;font-weight:400}
+.sq{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.sq i,.legend i{flex:none;width:14px;height:14px;border-radius:4px;background:var(--soft-strong)}
+i.problem{background:var(--problem)}i.notice{background:var(--notice)}i.know{background:var(--secondary-text-color)}
+i.unknown{background:none;border:2px dashed var(--secondary-text-color)}
+i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
+.here{grid-column:1/-1;padding:16px;border-radius:8px;background:var(--soft)}
+.gap{display:grid;gap:16px}:host(.narrow) .gap{gap:12px}
+/* setup */
+.field{display:grid;gap:4px;padding:8px 0}
+.field>span{font-weight:600}
+.field input,.field select,.time{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--field-line);border-radius:8px;background:var(--card-background-color)}
+.time{width:auto}
+.field [aria-invalid=true]{border:2px solid var(--problem)}
+.error{display:flex;align-items:center;gap:8px;font-size:13px}
+.check{display:flex;align-items:center;gap:12px;min-height:44px}
+.check input{flex:none;width:24px;height:24px;margin:0}
+.pick{max-height:280px;overflow:auto;padding:0 12px;border:1px solid var(--field-line);border-radius:8px;background:var(--card-background-color)}
+.back{display:flex;align-items:center;gap:4px;margin:0 0 4px -12px}
+`;
+
+/** The menu button is there when narrow or the sidebar is always hidden, never in kiosk mode. */
+export function showsMenu(hass, narrow) {
+  if (hass?.kioskMode) return false;
+  return Boolean(narrow) || hass?.dockedSidebar === 'always_hidden';
+}
+
+/** The address the page is at, from the route Home Assistant gives it. */
+function pathOf(route) {
+  if (route && typeof route.prefix === 'string') return `${route.prefix}${route.path ?? ''}`;
+  return window.location.pathname;
+}
+
+class DeadParrotPanel extends HTMLElement {
+  constructor() {
+    super();
+    this._hass = null;
+    this._narrow = false;
+    this._route = null;
+    this._connected = false;
+    this._sub = null;
+    this._drawn = null;
+    this._replaced = null;
+    const root = this.attachShadow({ mode: 'open' });
+    const style = document.createElement('style');
+    style.textContent = STYLE;
+    this._header = document.createElement('header');
+    this._main = el('main', { attrs: { id: 'tab' } });
+    root.append(style, this._header, this._main);
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._update();
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  set narrow(narrow) {
+    this._narrow = Boolean(narrow);
+    this._update();
+  }
+
+  get narrow() {
+    return this._narrow;
+  }
+
+  set route(route) {
+    this._route = route;
+    this._update();
+  }
+
+  get route() {
+    return this._route;
+  }
+
+  // Home Assistant sets it; nothing in it is used yet.
+  set panel(panel) {
+    this._panel = panel;
+  }
+
+  get panel() {
+    return this._panel;
+  }
+
+  connectedCallback() {
+    this._connected = true;
+    this._update();
+  }
+
+  disconnectedCallback() {
+    this._connected = false;
+    this._unsubscribe();
+  }
+
+  _update() {
+    const hass = this._hass;
+    const path = pathOf(this._route);
+    const tab = tabFor(path);
+    // Without or with an unknown path: the first tab, in the browser too.
+    if (this._connected && tabOfPath(path) === null && path.startsWith(BASE) && this._replaced !== path) {
+      this._replaced = path;
+      navigate(tab.path, { replace: true });
+    }
+    const admin = Boolean(hass?.user?.is_admin);
+    const lang = languageOf(hass);
+    if (this._connected && hass && admin) this._subscribe(tab.key, lang);
+    else this._unsubscribe();
+    this._draw(tab, lang, admin);
+  }
+
+  _subscribe(key, lang) {
+    if (this._sub && this._sub.key === key && this._sub.lang === lang) return;
+    this._unsubscribe();
+    const sub = { key, lang, content: null, unsub: null };
+    this._sub = sub;
+    sub.unsub = Promise.resolve(
+      this._hass.connection.subscribeMessage(
+        (content) => {
+          if (this._sub !== sub) return;
+          sub.content = content;
+          this._update();
+        },
+        { type: SUBSCRIBE, tab: key, language: lang },
+      ),
+    );
+    // A failed subscription is shown with page 5 of 17; until then it stays empty.
+    sub.unsub.catch(() => {});
+  }
+
+  _unsubscribe() {
+    const sub = this._sub;
+    if (!sub) return;
+    this._sub = null;
+    sub.unsub.then((unsub) => unsub()).catch(() => {});
+  }
+
+  _draw(tab, lang, admin) {
+    const hass = this._hass;
+    const dark = Boolean(hass?.themes?.darkMode);
+    const menu = showsMenu(hass, this._narrow);
+    const content = this._sub?.content ?? null;
+    const state = { tab: tab.key, lang, admin, dark, narrow: this._narrow, menu, content, known: Boolean(hass) };
+    const drawn = this._drawn;
+    if (drawn && Object.keys(state).every((k) => drawn[k] === state[k])) return;
+    this._drawn = state;
+    this.classList.toggle('dark', dark);
+    this.classList.toggle('narrow', this._narrow);
+    if (!drawn || drawn.lang !== lang || drawn.menu !== menu) this._drawHead(lang, menu);
+    if (!drawn || drawn.tab !== tab.key || drawn.lang !== lang || drawn.admin !== admin || drawn.content !== content || drawn.known !== state.known) {
+      this._main.replaceChildren(...this._body(tab, lang, admin, content, Boolean(hass)));
+    }
+  }
+
+  _drawHead(lang, menu) {
+    const button = menu
+      ? el(
+          'button',
+          { cls: 'btn icon', attrs: { type: 'button', 'aria-label': labels(lang).menu, title: labels(lang).menu } },
+          symbol(SYMBOLS.menu, 24),
+        )
+      : null;
+    button?.addEventListener('click', () => {
+      button.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true, detail: {} }));
+    });
+    this._header.replaceChildren(...[button, el('div', { cls: 'name' }, logo(34), text('h2', TITLE))].filter(Boolean));
+  }
+
+  _body(tab, lang, admin, content, known) {
+    if (!known) return [];
+    if (!admin) return [el('div', { cls: 'empty' }, logo(72), text('p', labels(lang).adminOnly))];
+    if (content === null) return [];
+    return [tab.render(content, lang)];
+  }
+}
+
+if (!customElements.get(PANEL_TAG)) customElements.define(PANEL_TAG, DeadParrotPanel);

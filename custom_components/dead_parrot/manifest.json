@@ -4,7 +4,7 @@
   "after_dependencies": ["bluetooth"],
   "codeowners": ["@chriguschneider"],
   "config_flow": true,
-  "dependencies": ["frontend", "http", "recorder"],
+  "dependencies": ["frontend", "http", "panel_custom", "recorder"],
   "documentation": "https://github.com/chriguschneider/hass-dead-parrot",
   "integration_type": "service",
   "iot_class": "calculated",

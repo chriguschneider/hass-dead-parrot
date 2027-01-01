@@ -18,10 +18,12 @@ release notes.
 - **Mute several devices at once.** `dead_parrot.mute` and `dead_parrot.unmute` take a list of devices. If one of them is unknown or lacks the check, nothing is muted and the error names it. *Requires restart.*
 - **Take back only the level or only the waiting time.** `dead_parrot.reset_check` has `fields` (`level`, `after`); the rest of the setting stays. *Requires restart.*
 - **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
+- **Dead Parrot in the sidebar.** Administrators get a page of its own. For now it says in one sentence how the house is, with the colour and mark of its state; the lists follow. Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
 
 ### Under the hood
 
 - The coming page in the sidebar can subscribe to what a tab shows (internal command `dead_parrot/subscribe`, administrators only). Nothing visible changes yet.
+- `npm run check` checks every `.js` file below `frontend/`, the card and the page.
 
 ## [v0.1.0-beta.3] — 2027-01-01
 

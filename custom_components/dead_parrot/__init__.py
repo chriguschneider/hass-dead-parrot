@@ -16,7 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from . import groups, websocket
+from . import groups, panel, websocket
 from .const import DOMAIN, VERSION
 from .coordinator import (
     IntegrationConfigEntry,
@@ -70,6 +70,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     # async_on_unload also runs when setup is retried.
     await _async_register_card(hass)
     entry.async_on_unload(lambda: remove_extra_js_url(hass, CARD_URL))
+    # Also before it: the page says that Dead Parrot is not running.
+    await panel.async_setup_entry(hass, entry)
 
     coordinator = IntegrationCoordinator(hass, entry)
     await coordinator.async_load_store()
@@ -119,8 +121,9 @@ async def async_remove_entry(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
     """Delete the stored incidents, devices, settings, battery data, sent
-    messages and measured statistics on removal, and the repair issues of
-    targets."""
+    messages and measured statistics on removal, the repair issues of
+    targets and the page in the sidebar."""
+    panel.async_remove(hass)
     await IncidentStore(hass).async_remove()
     await DeviceStore(hass).async_remove()
     await SettingsStore(hass).async_remove()
