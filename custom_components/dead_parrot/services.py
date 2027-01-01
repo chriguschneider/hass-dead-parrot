@@ -550,21 +550,29 @@ async def _async_accept(call: ServiceCall) -> None:
         return
 
     device_id = call.data[ATTR_DEVICE_ID]
-    registry_id = next(
-        (
-            rid
-            for rid, check in (coordinator.data or {}).items()
-            if check.device_id == device_id
-        ),
-        None,
-    )
-    if registry_id is None:
+    # The page sends the main device; the sensor may sit on another registry
+    # entry of the same device, and there may be several (#194).
+    main = coordinator.devices.main_of(device_id)
+    registry_ids = [
+        rid
+        for rid, check in (coordinator.data or {}).items()
+        if coordinator.devices.main_of(check.device_id) == main
+    ]
+    if not registry_ids:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="unknown_device",
             translation_placeholders={"device_id": device_id},
         )
-    if coordinator.incidents.open_problem(registry_id) is None:
+    registry_id = next(
+        (
+            rid
+            for rid in registry_ids
+            if coordinator.incidents.open_problem(rid) is not None
+        ),
+        None,
+    )
+    if registry_id is None:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="no_open_incident",

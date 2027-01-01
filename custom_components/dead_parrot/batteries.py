@@ -155,9 +155,16 @@ def with_change(battery: Battery, moment: datetime) -> Battery:
 
 
 def with_last(battery: Battery, moment: datetime) -> Battery:
-    """The newest change corrected, or the first one."""
+    """The newest change corrected, or the first one.
+
+    Moments that are no longer changes leave `detected`, so an old moment
+    cannot swallow a later press of the button (#194).
+    """
+    replaced = tuple(sorted({*battery.replaced[:-1], moment}))
     return replace(
-        battery, replaced=tuple(sorted((*battery.replaced[:-1], moment)))
+        battery,
+        replaced=replaced,
+        detected=tuple(m for m in battery.detected if m in replaced),
     )
 
 
@@ -222,6 +229,14 @@ class Batteries:
             detected=tuple(sorted(set(kept.detected) | set(moved.detected))),
         )
         return True
+
+    def close_questions(self, checked: Callable[[str], bool]) -> bool:
+        """Drop the questions of devices that are no longer checked (deleted
+        or left out); True if any closed. Nothing is counted: nobody answered."""
+        closed = [k for k, q in self.questions.items() if not checked(q.device)]
+        for key in closed:
+            del self.questions[key]
+        return bool(closed)
 
     def forget(self, exists: Callable[[str], bool], now: datetime) -> bool:
         """Mark the data of deleted devices, unmark those that came back,
