@@ -51,3 +51,9 @@ Decided by: owner.
 ## Amendment (2026-12-30): nothing to open when nothing is unusual
 
 The list of devices without a change was dropped after the first use. It says nothing anyone can act on, and that is the test for everything behind the arrow. Their number, and how many still learn, is in the closed line. A list of devices that are always weak was considered and dropped for the same reason. The card therefore no longer calls `get_devices`.
+
+## Amendment 2027-01-01: a page beside the card (ADR-0014)
+
+Dead Parrot also has a page in the sidebar. "The card decides nothing" holds for
+the page too. The card stays unchanged; what becomes of it is decided when the
+small line for the dashboard is built (ADR-0014 section 11). Decided by: ADR-0014.

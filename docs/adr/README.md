@@ -53,3 +53,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0010 — Groups of devices, with their settings on their own page](0010-groups-of-devices.md)
 - [0011 — Detect a battery change, ask first, stop asking once learned](0011-detect-a-battery-change.md)
 - [0012 — A library of devices with their default settings](0012-device-library.md)
+- [0014 — A page of its own in the sidebar](0014-a-page-of-its-own.md)
