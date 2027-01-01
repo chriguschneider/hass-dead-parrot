@@ -4,8 +4,9 @@ Pure Python on purpose: nothing here imports Home Assistant. A setting belongs
 to a check name and one scope: one sensor (`fault` only, by entity registry
 id), one device (main device registry id), one group (`offline` only, by the
 id of its config subentry) or all devices. Each field is resolved on its own,
-sensor before device before group before all before the built-in default, so
-a device that only changes the waiting time keeps the level set for all.
+sensor before device before group before all before the library (`offline`
+only, ADR-0012) before the built-in default, so a device that only changes
+the waiting time keeps the level set for all.
 """
 
 from __future__ import annotations
@@ -435,12 +436,14 @@ class Settings:
         device_id: str | None,
         sensor_id: str | None = None,
         group_id: str | None = None,
+        library: Setting | None = None,
     ) -> Setting:
         """Each field from the first scope that sets it; unset fields None.
 
         Without a device the setting of the group, after all devices.
+        `library` comes after all devices (ADR-0012 section 3).
         """
-        resolved = Setting()
+        resolved = Setting() if library is None else library
         for key in reversed(self._keys(check, device_id, sensor_id, group_id)):
             if (setting := self.checks.get(key)) is not None:
                 resolved = setting.over(resolved)
@@ -452,12 +455,13 @@ class Settings:
         device_id: str | None,
         sensor_id: str | None = None,
         group_id: str | None = None,
+        library: Setting | None = None,
     ) -> bool:
         """True when the scope that gives the level sets `critical` and
         neither it nor a scope before it sets `after` (ADR-0010 section 4):
-        then at most `CRITICAL_AFTER` applies."""
-        for key in self._keys(check, device_id, sensor_id, group_id):
-            setting = self.checks.get(key)
+        then at most `CRITICAL_AFTER` applies. `library` is the last scope."""
+        keys = self._keys(check, device_id, sensor_id, group_id)
+        for setting in (*(self.checks.get(key) for key in keys), library):
             if setting is None:
                 continue
             if setting.after is not None:
@@ -515,13 +519,16 @@ class Settings:
         default: Default | None,
         group_id: str | None = None,
         after: timedelta = OTHER_GROUP.after,
+        library: Setting | None = None,
     ) -> str:
         """The level of `offline` on a device without a level of its own:
         the built-in default after the settings for its group and for all
-        devices, or `off` (#73, ADR-0010 section 4). `after` is the waiting
-        time of its group."""
+        devices and the library, or `off` (#73, ADR-0010 section 4, #103).
+        `after` is the waiting time of its group."""
         rule = offline_rule(
-            default, self.resolve(OFFLINE, None, group_id=group_id), after=after
+            default,
+            self.resolve(OFFLINE, None, group_id=group_id, library=library),
+            after=after,
         )
         return OFF if rule is None else rule.level.value
 
