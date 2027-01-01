@@ -428,7 +428,7 @@ async def test_one_entry_for_four_of_a_model_and_muting_it(
         dev_reg.async_update_device(sensor.id, model="Acme TH1")
     await _setup(hass, config_entry)
     await clock.at(timedelta(seconds=1))
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Dead Parrot (4)", "dead-parrot:notice")
 
     content = await websocket.async_content(
         hass, _coordinator(config_entry), "overview", "en"
@@ -447,7 +447,7 @@ async def test_one_entry_for_four_of_a_model_and_muting_it(
     for call in mute["undo"]:
         await _call(hass, call["action"].split(".")[1], **call["data"])
     await clock.at(timedelta(seconds=61))
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Dead Parrot (4)", "dead-parrot:notice")
 
 
 async def test_the_number_is_that_of_the_subscription(

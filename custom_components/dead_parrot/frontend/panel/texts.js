@@ -24,7 +24,7 @@ const LABELS = Object.freeze({
     undo: 'Rückgängig',
     mutedPrefix: 'Stumm: ',
     openThisIntegration: 'Integration in Home Assistant öffnen',
-    mutedCount: (count) => (count === 1 ? '1 Problem ist stumm' : `${count} Probleme sind stumm`),
+    mutedCount: (count) => (count === 1 ? '1 Gerät ist stumm' : `${count} Geräte sind stumm`),
     barsTitle: (total) => `Aussetzer pro Stunde, letzte 24 Stunden: ${total}`,
     barsNone: 'Aussetzer pro Stunde: keine Daten',
     barsLabel: (total, worst, missing) =>
@@ -128,7 +128,7 @@ const LABELS = Object.freeze({
     undo: 'Undo',
     mutedPrefix: 'Muted: ',
     openThisIntegration: 'Open the integration in Home Assistant',
-    mutedCount: (count) => (count === 1 ? '1 problem is muted' : `${count} problems are muted`),
+    mutedCount: (count) => (count === 1 ? '1 device is muted' : `${count} devices are muted`),
     barsTitle: (total) => `Dropouts per hour, last 24 hours: ${total}`,
     barsNone: 'Dropouts per hour: no data',
     barsLabel: (total, worst, missing) =>

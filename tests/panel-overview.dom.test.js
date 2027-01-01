@@ -136,7 +136,7 @@ describe('the boxes', () => {
       [WEAK.title, WEAK.subtitle],
       [QUESTION.title, QUESTION.subtitle, QUESTION.text],
     ]);
-    expect($(page, 'p.all').textContent).toBe('2 problems are muted');
+    expect($(page, 'p.all').textContent).toBe('2 devices are muted');
     // The status field above both, the boxes beside each other.
     const cols = $(page, '.cols');
     expect([...cols.children].map((c) => c.className)).toEqual(['status all problem', 'box', 'box', 'all']);
@@ -189,12 +189,12 @@ describe('the boxes', () => {
     expect(buttonOf(rowOf(page, SWITCH.id), 'Stumm')).toBeDefined();
     expect(buttonOf(rowOf(page, QUESTION.id), 'Ja')).toBeDefined();
     expect(buttonOf(rowOf(page, QUESTION.id), 'Nein')).toBeDefined();
-    expect($(page, 'p.all').textContent).toBe('2 Probleme sind stumm');
+    expect($(page, 'p.all').textContent).toBe('2 Geräte sind stumm');
   });
 
   it('says one muted problem in the singular, and nothing without', async () => {
     const { page, send } = await open(house({ muted: 1 }));
-    expect($(page, 'p.all').textContent).toBe('1 problem is muted');
+    expect($(page, 'p.all').textContent).toBe('1 device is muted');
     // The line is a link to the area `muted` of the settings tab.
     expect($(page, 'p.all a').getAttribute('href')).toBe('/dead_parrot/setup/muted');
     send(house({ muted: 0 }));
@@ -204,7 +204,7 @@ describe('the boxes', () => {
   it('makes the muted line a link once there is a settings tab', () => {
     const drawn = renderOverview(house(), 'en', { settings: '/dead_parrot/setup' });
     const link = drawn.querySelector('p.all a.more');
-    expect(link.textContent).toBe('2 problems are muted');
+    expect(link.textContent).toBe('2 devices are muted');
     expect(link.getAttribute('href')).toBe('/dead_parrot/setup/muted');
     // Without a settings tab it is a plain line.
     expect(renderOverview(house(), 'en').querySelector('p.all a')).toBeNull();
@@ -219,7 +219,7 @@ describe('the states', () => {
     expect($(page, '.status').classList.contains('ok')).toBe(true);
     expect($(page, '[data-box="needs"]')).toBeNull();
     expect($(page, '[data-box="know"] .row').getAttribute('data-entry')).toBe(WEAK.id);
-    expect($(page, 'p.all').textContent).toBe('2 problems are muted');
+    expect($(page, 'p.all').textContent).toBe('2 devices are muted');
   });
 
   it('fine without anything to know: only the status field', async () => {

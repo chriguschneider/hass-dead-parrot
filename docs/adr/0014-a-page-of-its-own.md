@@ -184,6 +184,15 @@ JavaScript draws, translates fixed labels and calls actions.
   the number of entries in both, without muted ones. It is the number in the sidebar
   and on the tab. The sentence above counts devices, so the two can differ; that is why the heading
   shows it.
+  **Amendment 2027-01-01 (decided by the owner, #184): the page counts devices
+  everywhere.** The number is the sum of what the sentence on top says: each device in
+  *Now* or *Soon* once, also inside a merged entry, plus one for each integration that
+  does not run (three devices lost with their cloud are one problem, section 5).
+  A device is never counted twice; a device that only hangs on a broken one, anything
+  muted and anything in *Good to know* (a battery question, a device not back yet)
+  does not count. Merged entries keep saying how many devices they have. The line
+  below the blocks, "240 problems are muted", says devices too, each once.
+  The number is the same in the heading, on the tab and in the sidebar (section 13).
 - *Soon* was "Look at today" in the draft. On a tab called *Today* that would say that
   the other blocks are not for today.
 - **Good to know** (`info`) is the content below. It counts for nothing. **It has no

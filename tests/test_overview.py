@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -288,8 +289,8 @@ def test_fine_says_how_many_devices_are_muted() -> None:
         assert content["tone"] == overview.OK
         assert content["needs_you"] == 0
         assert content["subtitle"] == subtitle
-    # The field counts problems, the sentence devices.
-    assert build(found)["muted"] == 3
+    # The field and the sentence both count devices, each once (#184).
+    assert build(found)["muted"] == 2
 
 
 def test_muted_device_is_not_counted_twice() -> None:
@@ -377,7 +378,7 @@ def test_model_needs_three() -> None:
     (entry,) = block(content, overview.SOON)
     assert entry["title"] == MODEL
     assert entry["subtitle"] == "Battery low · 3 devices"
-    assert content["needs_you"] == 1
+    assert content["needs_you"] == 3
 
 
 def test_room_needs_three() -> None:
@@ -428,10 +429,10 @@ def test_fault_keys_of_different_sensors_merge() -> None:
     ]
 
 
-def test_four_merged_are_one_in_needs_you() -> None:
+def test_four_merged_are_four_in_needs_you() -> None:
     content = build(many(4, LOW, model=MODEL))
-    assert content["needs_you"] == 1
-    # The sentence on top counts devices.
+    assert content["needs_you"] == 4
+    # The sentence on top counts devices too.
     assert content["subtitle"] == "4 devices to look at today."
 
 
@@ -794,9 +795,9 @@ def test_the_sidebar_after_a_start() -> None:
     )
 
 
-def test_the_sidebar_counts_entries() -> None:
+def test_the_sidebar_counts_devices() -> None:
     assert _sidebar(many(4, LOW, model=MODEL)) == (
-        "Dead Parrot (1)",
+        "Dead Parrot (4)",
         "dead-parrot:notice",
     )
     quiet = many(4, muted(LOW), model=MODEL)
@@ -910,3 +911,67 @@ def test_overview_imports_nothing_from_home_assistant() -> None:
             assert node.level > 0 or not (node.module or "").startswith("homeassistant")
         elif isinstance(node, ast.Import):
             assert not any(a.name.startswith("homeassistant") for a in node.names)
+
+
+# --- the number of devices (#184) -------------------------------------------
+
+
+def test_shared_incident_counts_its_devices() -> None:
+    members = {f"d{i}": Member("weaker", NOW - HOUR) for i in range(5)}
+    incident = Incident("7", "zigbee", NOW - HOUR, shared=True, members=members)
+    found = house({d: {SIGNAL: WEAKER} for d in members}, incidents=[incident])
+    assert len(block(build(found), overview.SOON)) == 1
+    assert build(found)["needs_you"] == 5
+
+
+def test_room_counts_its_devices() -> None:
+    content = build(many(3, LOW, room=ROOM))
+    assert len(block(content, overview.SOON)) == 1
+    assert content["needs_you"] == 3
+
+
+def test_an_integration_counts_one_not_its_devices() -> None:
+    assert build(_vacuums(True))["needs_you"] == 1
+
+
+def test_a_device_with_two_problems_counts_one() -> None:
+    content = build(house({"a": {OFFLINE: GONE, BATTERY: LOW, SIGNAL: WEAKER}}))
+    assert content["needs_you"] == 1
+
+
+def test_what_hangs_on_a_broken_device_counts_nothing() -> None:
+    content = build(
+        house(
+            {
+                "bridge": {OFFLINE: GONE},
+                "lamp": {OFFLINE: explained("bridge")},
+                "plug": {OFFLINE: explained("bridge")},
+            }
+        )
+    )
+    assert content["needs_you"] == 1
+
+
+def test_muting_an_entry_of_four_takes_four_away() -> None:
+    found = many(4, LOW, model=MODEL)
+    assert build(found)["needs_you"] == 4
+    quiet = many(4, muted(LOW), model=MODEL)
+    assert build(quiet)["needs_you"] == 0
+    assert build(quiet)["muted"] == 4
+    assert overview.attention(quiet)["needs_you"] == 0
+    # Undo: the same house as before, the number is back.
+    assert overview.attention(found)["needs_you"] == 4
+
+
+def test_the_number_is_the_sentence_on_top_for_every_house() -> None:
+    # A battery question and a device that is not back yet are in *Good to
+    # know*, so they make no difference to either side.
+    numbers = re.compile(r"(\d+) (?:devices? need|more|devices? to look|integration)")
+    for found in HOUSES:
+        content = build(found)
+        said = sum(
+            int(n)
+            for n in numbers.findall(content["title"] + " " + content["subtitle"])
+        )
+        assert content["needs_you"] == said
+        assert overview.attention(found)["needs_you"] == said
