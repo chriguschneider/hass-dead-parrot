@@ -565,7 +565,9 @@ the facts about the sensors are in `docs/upstream.md`.
   watched device hangs on it. Some integrations keep this sensor available
   while everything else is gone, and such a device was never offline.
 - While a device is offline (waiting or a problem), its connection check is
-  `unknown` with `reason: offline`. One loss is one problem.
+  `unknown` with `reason: offline`. One loss is one problem. This holds also
+  when `offline` is off for the device: switching one check off must not bring
+  the same outage back as a lost connection (#132).
 
 ### 2. Connection lost
 

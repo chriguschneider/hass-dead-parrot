@@ -228,7 +228,8 @@ like the others (`fault:connectivity`, `fault:ethernet`). No setup is needed.
   the device), phones, sensors of helpers, sensors without a device and the
   connections of services.
 - **Not twice:** while the device is offline (waiting or a problem), the check
-  answers `unknown` with `reason: offline`. A sensor used by an own check has
+  answers `unknown` with `reason: offline`. This also holds when `offline` is
+  off for the device: an outage you silenced stays silent. A sensor used by an own check has
   no such check; removing the own check brings it back.
 - A lost connection explains the `offline` of what hangs on the device, as
   [below](#what-a-device-hangs-on).

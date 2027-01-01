@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any
 
+import pytest
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
@@ -28,6 +29,7 @@ from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
     _setup,
     _unmark_sources,
 )
+from .test_groups import _choose_group
 from .test_notify import PHONE, _options, _phone
 from .test_own_checks import _call, _checks, _own
 
@@ -343,3 +345,79 @@ async def test_an_own_check_on_the_sensor_goes_first(
     await _call(hass, "remove_own_check", check=key)
     assert _connection(hass, device)["answer"] == "problem"
     assert _connection(hass, device)["reason"] == "connection_lost"
+
+
+async def _offline_off_for_device(hass: HomeAssistant, device: dr.DeviceEntry) -> None:
+    await _call(hass, "set_check", check="offline", device_id=device.id, level="off")
+
+
+async def _offline_off_for_group(hass: HomeAssistant, device: dr.DeviceEntry) -> None:
+    await _choose_group(hass, "wifi", "off")
+
+
+async def _offline_off_for_all(hass: HomeAssistant, device: dr.DeviceEntry) -> None:
+    await _call(hass, "set_check", check="offline", level="off")
+
+
+async def _offline_off_by_default(hass: HomeAssistant, device: dr.DeviceEntry) -> None:
+    """Often off has no `offline` without a setting."""
+
+
+@pytest.mark.parametrize(
+    ("integration", "switch_off"),
+    [
+        ("esphome", _offline_off_for_device),
+        ("esphome", _offline_off_for_group),
+        ("esphome", _offline_off_for_all),
+        ("prusalink", _offline_off_by_default),
+    ],
+)
+async def test_an_offline_device_without_offline_stays_quiet(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, integration, switch_off
+) -> None:
+    """The status sensor `off` and everything else `unavailable` while
+    `offline` is off: no lost connection either (#132)."""
+    freezer.move_to(T0)
+    calls = _phone(hass)
+    device = _loaded(hass, add_device(hass, integration, (STATUS, SENSOR)))
+    status, others = _split(hass, device)
+    hass.config_entries.async_update_entry(config_entry, options=_options(PHONE))
+    await _setup(hass, config_entry)
+    await switch_off(hass, device)
+    await _at(hass, freezer, WEEK)
+    assert "offline" not in _checks(hass, device)
+    assert _connection(hass, device)["answer"] == "ok"
+    sent = len(calls)
+
+    await _set(hass, {status: "off"} | dict.fromkeys(others, STATE_UNAVAILABLE))
+    unknown = {"answer": "unknown", "reason": "offline"}
+    # Past the waiting time and past the next summary.
+    for delta in (
+        timedelta(minutes=16),
+        timedelta(days=1),
+        timedelta(days=2, minutes=1),
+    ):
+        await _at(hass, freezer, WEEK + delta)
+        assert {k: _connection(hass, device)[k] for k in unknown} == unknown
+        assert _health(hass, device).state not in ("daily", "critical")
+    assert calls[sent:] == []
+
+
+async def test_without_offline_a_lost_connection_alone_is_still_reported(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """Only the status sensor `off`, the rest still there (#132)."""
+    freezer.move_to(T0)
+    device, status, _ = _esphome(hass, STATUS, SENSOR)
+    await _setup(hass, config_entry)
+    await _offline_off_for_device(hass, device)
+    await _at(hass, freezer, WEEK)
+    assert "offline" not in _checks(hass, device)
+
+    await _set(hass, {status: "off"})
+    await _at(hass, freezer, WEEK + timedelta(minutes=14))
+    assert _connection(hass, device)["reason"] == "waiting"
+    await _at(hass, freezer, WEEK + timedelta(minutes=15))
+    assert _connection(hass, device)["answer"] == "problem"
+    assert _connection(hass, device)["reason"] == "connection_lost"
+    assert _health(hass, device).state == "daily"
