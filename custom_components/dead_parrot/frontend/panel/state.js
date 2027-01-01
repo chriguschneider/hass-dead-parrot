@@ -21,6 +21,9 @@ const kept = {
   busy: new Set(),
   errors: new Map(),
   asking: null,
+  // The bars of an entry whose details are open, by its id: what was asked,
+  // for which sentence, and the answer or the error.
+  bars: new Map(),
   // How far the page was scrolled, and the `data-keep` of the control with the focus.
   scroll: 0,
   focus: null,
@@ -56,6 +59,7 @@ export function forget() {
   kept.busy.clear();
   kept.errors.clear();
   kept.asking = null;
+  kept.bars.clear();
   kept.scroll = 0;
   kept.focus = null;
   kept.lostAt = null;
@@ -88,6 +92,12 @@ export const errorOf = (key) => kept.errors.get(key) ?? null;
 export function setError(key, error) {
   if (error === null || error === undefined) kept.errors.delete(key);
   else kept.errors.set(key, String(error));
+}
+
+export const barsOf = (key) => kept.bars.get(key) ?? null;
+export function setBars(key, bars) {
+  if (bars) kept.bars.set(key, bars);
+  else kept.bars.delete(key);
 }
 
 export const asking = () => kept.asking;
