@@ -513,7 +513,8 @@ def _needs_level(
     """A check that is not there by default needs a level on its sensor,
     device, group or all devices: `offline` of a device not checked by
     default, an `unset` fault. A group may stay without one: its level is
-    that of its devices. The level is looked up as the device does (#119)."""
+    that of its devices. The level is looked up as the device does (#119);
+    a service only by its own (#138)."""
     if key.id is None or key.scope == GROUP:
         return
     devices = coordinator.devices
@@ -529,6 +530,10 @@ def _needs_level(
         device_id = found[0].id
         group_id = devices.group_of(device_id)[0]
         level = changed.resolve(key.check, device_id, key.id, group_id).level
+    elif key.check == OFFLINE and raw[key.id].service:
+        # Only a level of the service itself switches `offline` on, not one
+        # of its group or all devices (#133, #138).
+        level = changed.checks.get(Key(OFFLINE, DEVICE, key.id), Setting()).level
     elif key.check == OFFLINE:
         group_id, group = devices.group_of(key.id)
         # The library may switch the check on or off for a model (#103).
@@ -536,7 +541,7 @@ def _needs_level(
         from_library = None if found is None else found.level
         if from_library is None:
             # The group of the device decides, one of one's own too.
-            if not raw[key.id].service and group.default is not None:
+            if group.default is not None:
                 return
         elif from_library != OFF:
             return

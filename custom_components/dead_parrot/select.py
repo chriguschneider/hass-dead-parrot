@@ -34,6 +34,7 @@ from .settings import (
     DEVICE,
     GROUP,
     LEVEL,
+    OFF,
     Invalid,
     Key,
     Setting,
@@ -143,10 +144,14 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
         raw = devices.raw.get(self._device_id)
         if raw is None:
             level = devices.settings.offline_default(None)
+        elif raw.service:
+            # Only a level of the service itself switches `offline` on, not
+            # one of its group or all devices (#133, #138).
+            level = OFF
         else:
             group_id, group = devices.group_of(self._device_id)
             level = devices.settings.offline_default(
-                None if raw.service else group.default,
+                group.default,
                 group_id,
                 group.after,
                 devices.offline_library(self._device_id),
