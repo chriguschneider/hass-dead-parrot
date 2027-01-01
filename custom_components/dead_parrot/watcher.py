@@ -154,11 +154,13 @@ class DeviceWatcher:
         self._battery_store = BatteryStore(hass)
         self.batteries = batteries.Batteries()
         self._models: dict[tuple[str, str], batteries.Kind] = {}
-        # The library, only what matches `_library_for`, and its battery type
-        # of every device with the check `battery` (#102).
+        # The library, only what matches `_library_for`, its battery type of
+        # every device with the check `battery` (#102) and its `offline` of
+        # every device, as a setting below all of the user's (#103).
         self._library = library.Known()
         self._library_for: frozenset[library.Model] = frozenset()
         self._from_library: dict[str, batteries.Kind] = {}
+        self._offline_library: dict[str, Setting] = {}
         # The devices as found, with their built-in defaults.
         self.raw: dict[str, Device] = {}
         # Devices of `raw` per config entry: an entry with one device is that
@@ -282,25 +284,37 @@ class DeviceWatcher:
             b.type for b in self.batteries.devices.values() if b.type is not None
         )
         self._from_library = {}
+        self._offline_library = {}
         for device_id, device in self.raw.items():
-            if device.battery and device.library_model is not None:
+            if device.library_model is None:
+                continue
+            if device.battery:
                 found = self._library.battery(device.library_model)
                 if found is not None:
                     self._from_library[device_id] = batteries.Kind(
                         found.type, found.quantity, batteries.LIBRARY
                     )
+            offline = self._library.own.offline(device.library_model)
+            if offline is not None:
+                self._offline_library[device_id] = Setting(
+                    level=offline.level, after=offline.after
+                )
+
+    def offline_library(self, device_id: str) -> Setting | None:
+        """Level and waiting time of `offline` the library has for a device
+        (#103); None when it has neither."""
+        return self._offline_library.get(device_id)
 
     async def async_update_library(self) -> bool:
-        """Read the library in the executor when a model with a battery is
-        there that it was not read for; True if it was read (#102).
+        """Read the library in the executor when a model is there that it was
+        not read for; True if it was read (#102, #103).
 
         Only what matches the models of this house stays in memory, so a new
-        model means reading both files again.
+        model means reading both files again. The devices are judged again:
+        `offline` may come from the library.
         """
         models = frozenset(
-            d.library_model
-            for d in self.raw.values()
-            if d.battery and d.library_model is not None
+            d.library_model for d in self.raw.values() if d.library_model is not None
         )
         if models <= self._library_for:
             return False
@@ -309,7 +323,7 @@ class DeviceWatcher:
             library.read_all, wanted
         )
         self._library_for = wanted
-        self._update_models()
+        self.async_update_devices()
         return True
 
     def battery_types(self) -> frozenset[str]:
@@ -803,11 +817,16 @@ class DeviceWatcher:
                 adjusted.add(name)
             return found.resolve(check, device_id, sensor_id, group_id)
 
-        setting = resolve(OFFLINE, OFFLINE)
+        # The library comes after every setting of the user and before the
+        # default of the group (ADR-0012 section 3); it is no setting of the
+        # device, so it does not count as adjusted.
+        from_library = self._offline_library.get(device_id)
+        resolve(OFFLINE, OFFLINE)
+        setting = found.resolve(OFFLINE, device_id, None, group_id, from_library)
         default = settings.offline_rule(
             device.default,
             setting,
-            quick=found.quick(OFFLINE, device_id, group_id=group_id),
+            quick=found.quick(OFFLINE, device_id, None, group_id, from_library),
             after=GROUP_BY_KEY[device.group].after,
         )
         if default is not None and setting.urgent:

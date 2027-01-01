@@ -381,12 +381,16 @@ Aktion zeigt sich dort sofort, und umgekehrt.
   ausgeschaltet ist.
   Die erste Auswahl ist der Standard und sagt, welcher es ist, etwa
   *Vorgabe: morgen*: die Stufe der Gruppe des Geräts, nach einer Einstellung
-  für die Gruppe oder für alle Geräte. Dann
+  für die Gruppe oder für alle Geräte und nach der Gerätebibliothek, wo sie
+  das Modell kennt. Dann
   `critical`, `daily`, `info` und `off`. Eine Stufe zu wählen ist
   `dead_parrot.set_check` mit `check: offline`, diesem Gerät und dieser
   Stufe als `level` und behält eine für dieses Gerät gesetzte Wartezeit; der
-  Standard nimmt Stufe und Wartezeit dieses Geräts zurück. Das Attribut
-  `after` zeigt die Wartezeit, die jetzt gilt, in Minuten.
+  Standard nimmt Stufe und Wartezeit dieses Geräts zurück, dann gelten die
+  Werte der Bibliothek wieder. Das Attribut `after` zeigt die Wartezeit, die
+  jetzt gilt, in Minuten; `source` ist `library`, wenn die Bibliothek die
+  Stufe oder die Wartezeit gibt, die der Standard zurückbringt, sonst
+  `default`.
 - **Offline nach** (`number.<device>_offline_after`), auf denselben Geräten:
   die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis
   20160 (14 Tage). Sie zu setzen ist `dead_parrot.set_check` mit
@@ -430,8 +434,17 @@ unter dem Gerät Dead Parrot, unter *Geräte*, mit:
   gezählt oder überwacht.
 
 `<group>` ist der Schlüssel der Gruppe. Beide Einstellungen sind nur für
-Administratoren. Eine Einstellung eines Geräts gilt vor seiner Gruppe, eine
-Gruppe vor allen Geräten. Eine Änderung einer Gruppe gilt sofort und lädt Dead
+Administratoren. Stufe und Wartezeit kommen je für sich vom ersten, der sie
+setzt: das Gerät, seine Gruppe, alle Geräte, die Gerätebibliothek, die
+Tabelle. Eine Einstellung eines Geräts gilt also vor seiner Gruppe, eine
+Gruppe vor allen Geräten und jede eigene Einstellung vor der Bibliothek. Eine
+Stufe oder Wartezeit auf der Seite einer Gruppe verdeckt, was die Bibliothek
+über ein Modell darin weiss; der Ausweg ist eine Einstellung auf dem Gerät.
+Die Bibliothek verschiebt nie ein Gerät in eine andere Gruppe. `off` aus der
+Bibliothek schaltet die Prüfung für ein Modell aus, etwa für eine Art Gerät,
+die den grössten Teil des Tages weg ist; `critical` aus der Bibliothek ohne
+eigene Wartezeit wartet höchstens 15 Minuten. Die mitgelieferte Bibliothek
+hat noch keinen solchen Wert. Eine Änderung einer Gruppe gilt sofort und lädt Dead
 Parrot nicht neu, die ruhigen zehn Minuten nach einem Start beginnen also
 nicht von vorn.
 
@@ -570,7 +583,9 @@ Stufe, die für alle Geräte gesetzt ist.
   und Entity-ID und dem eingebauten Standard, den sie ersetzt, und jede
   Stummschaltung mit Geräte-ID, Name, Prüfung und Ende (`until`, null ohne
   Ende). Eine Einstellung einer Gruppe hat `group_id`, ihren Schlüssel
-  (`group`) und ihren Namen (`name`). Unter `defaults`
+  (`group`) und ihren Namen (`name`). Für `offline` eines Geräts, dessen
+  Modell die Bibliothek kennt, sind Stufe und Wartezeit der Bibliothek über
+  denen seiner Gruppe der Standard, mit `source: library`. Unter `defaults`
   stehen die eingebauten Standards für alle Geräte von `offline` (die Zeile
   «alles andere»), `dropouts`, `battery` und `signal` sowie die Wartezeit
   eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle und
@@ -832,7 +847,7 @@ und es löst kein Ereignis aus.
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
-| `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`: die Stufe seiner Gruppe, nach einer Einstellung für die Gruppe oder für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Eine Stufe behält die für dieses Gerät gesetzte Wartezeit; der Standard nimmt Stufe und Wartezeit zurück. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
+| `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`: die Stufe seiner Gruppe, nach einer Einstellung für die Gruppe oder für alle Geräte und nach der Gerätebibliothek), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist; `source` ist `library`, wenn die Bibliothek die Stufe oder die Wartezeit gibt, die der Standard zurückbringt, sonst `default`. Eine Stufe behält die für dieses Gerät gesetzte Wartezeit; der Standard nimmt Stufe und Wartezeit zurück. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `number.<device>_offline_after` | Auf denselben Geräten, unter *Konfiguration*: die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis 20160. Sie setzt `after` dieses Geräts. Nicht verfügbar, solange die Prüfung aus ist. Nur Administratoren. |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
 | `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor`, `same_model` oder `library`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
@@ -868,7 +883,7 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 | `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät, eine Gruppe (`group_id`) oder alle entfernen. |
 | `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt, ohne `until` bis zum Beenden; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. |
 | `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden; ohne `check` jede des Geräts. |
-| `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung mit dem eingebauten Standard zurück, den sie ersetzt (eine Einstellung einer Gruppe mit `group_id`, ihrem Schlüssel `group` und `name`), jede Stummschaltung (`until` null ohne Ende), die eigenen Prüfungen (`own`, wenn es eine gibt) und unter `defaults` die eingebauten Standards für alle Geräte von `offline` (die Zeile «alles andere»), `dropouts`, `battery`, `signal` und die Wartezeit eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle stehen nicht in `defaults`, sondern oben. |
+| `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung mit dem eingebauten Standard zurück, den sie ersetzt (für `offline` eines Geräts die Werte der Bibliothek über denen seiner Gruppe, dann mit `source: library`; eine Einstellung einer Gruppe mit `group_id`, ihrem Schlüssel `group` und `name`), jede Stummschaltung (`until` null ohne Ende), die eigenen Prüfungen (`own`, wenn es eine gibt) und unter `defaults` die eingebauten Standards für alle Geräte von `offline` (die Zeile «alles andere»), `dropouts`, `battery`, `signal` und die Wartezeit eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle stehen nicht in `defaults`, sondern oben. |
 | `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende, solange `urgent_breaks_through` eingeschaltet ist. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
 | `dead_parrot.set_own_check` | Administratoren: eine eigene Prüfung anlegen (`name`, `entity_id`, `condition`, `value`, `level`, `after` oder `steps`, `urgent`) oder mit `check` eine ändern. Die Antwort nennt ihr `check`. |
 | `dead_parrot.remove_own_check` | Administratoren: eine eigene Prüfung (`check`) samt ihren Stummschaltungen entfernen. |

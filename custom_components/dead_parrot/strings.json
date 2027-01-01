@@ -129,6 +129,13 @@
         "state_attributes": {
           "after": {
             "name": "Waiting time"
+          },
+          "source": {
+            "name": "Source",
+            "state": {
+              "library": "Library",
+              "default": "Default"
+            }
           }
         }
       },
