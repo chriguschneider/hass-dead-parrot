@@ -302,6 +302,11 @@ Read 2026-12-31 in the source of Home Assistant 2026.12.4 (#99, #100).
   `f6499349723d38baf5046feb8e521c7299386b9b`, licence MIT
   (`LICENSE`, Copyright (c) 2023-2026 Andrew Jackson). Not in this repo yet
   (#102).
+- **Copied** (entry of 2027-01-01, #102): that commit is now
+  `custom_components/dead_parrot/library/battery_notes.json`, with the licence
+  as `battery_notes.LICENSE`, both unchanged. One device has `"model_id": ""`
+  (Ember, `Ember Mug 2 (14oz)`); Dead Parrot reads an empty `model_id` or
+  `hw_version` as none.
 - **Size:** 2,432 devices, 409 KB. `manufacturer`, `model` and `battery_type`
   always; `battery_quantity` in 1,063, omitted for one battery
   (`library/schema.json`); `model_id` in 570, `hw_version` in 321,

@@ -209,3 +209,8 @@ layout and automation come from [repo-standard](https://github.com/chriguschneid
 ## Licence
 
 [MIT](LICENSE)
+
+Battery types come partly from the library of
+[Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) by
+Andrew Jackson, MIT, shipped unchanged with
+[its licence](custom_components/dead_parrot/library/battery_notes.LICENSE).
