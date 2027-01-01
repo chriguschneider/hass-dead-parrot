@@ -89,6 +89,17 @@ main{flex:1;width:100%;padding:4px 16px 24px}
 .empty .btn{white-space:normal;max-width:100%}
 @keyframes dp-turn{to{transform:rotate(1turn)}}@keyframes dp-breathe{to{opacity:.4}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* expressions and the deadly joke (shared design a73b3e5) */
+.quip{color:var(--secondary-text-color);font-weight:400}
+li>.quip{display:block;overflow-wrap:anywhere}
+.joke{flex:none;width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.joke .censored{stroke-width:2.8;stroke-linecap:butt;stroke-dasharray:11;stroke-dashoffset:11;transition:stroke-dashoffset .35s}
+.joke :is(.grin,.straight){transition:opacity .2s}
+.joke .straight,.joke[data-state=locked] .grin{opacity:0}
+.joke[data-state=locked] .straight{opacity:1}
+.joke[data-state=locked] .censored{stroke-dashoffset:0}
+.joke[data-state=laughing]{animation:laugh .11s 7 alternate}
+@keyframes laugh{from{transform:rotate(-7deg)}to{transform:rotate(7deg) translateY(-2px)}}
 /* boxes and rows */
 .box{min-width:0;padding:16px;border:1px solid var(--divider-color);border-radius:16px;background:var(--card-background-color)}
 .box h2{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}

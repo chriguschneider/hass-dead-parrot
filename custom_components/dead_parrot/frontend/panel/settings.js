@@ -4,7 +4,7 @@
 // calls the actions `set_messages`, `set_check`, `reset_check` and `unmute`.
 import * as kept from './state.js';
 import { labels } from './texts.js';
-import { SYMBOLS, el, linkTo, mark, navigate, pressButton, reasonOf, savedMark, symbol, text } from './ui.js';
+import { SYMBOLS, el, jokeSheet, linkTo, mark, navigate, pressButton, quipped, reasonOf, savedMark, symbol, text } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';
 import { groupsArea } from './groups.js';
 
@@ -358,7 +358,7 @@ function muteRow(found, index, ctx) {
   return el(
     'div',
     { cls: done ? 'row done' : 'row', attrs: { 'data-mute': key } },
-    el('div', { cls: 't' }, text('span', whose || about), text('small', whose ? `${about} · ${until}` : until)),
+    el('div', { cls: 't' }, el('span', {}, ...quipped(whose || about, found.quip)), text('small', whose ? `${about} · ${until}` : until)),
     done ? button : el('span', { cls: 'acts' }, button),
     errorLine(kept.errorOf(key)),
   );
@@ -370,6 +370,80 @@ function mutedArea(ctx) {
     'section',
     { cls: 'box', attrs: { 'data-box': 'muted' } },
     mutes.length ? mutes.map((found, index) => muteRow(found, index, ctx)) : text('p', ctx.words.nothingMuted),
+  );
+}
+
+// --- the switch "no humour" (ADR-0014 section 10) ---------------------------
+
+export const SET_PAGE = 'dead_parrot.set_page';
+const PLAIN = 'plain';
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The switch as shown: what is on its way, else what was saved, else what the server says. */
+function plainShown(ctx) {
+  const pending = kept.jokePending();
+  if (pending !== null) return pending;
+  const sent = kept.sentOf(PLAIN);
+  return (sent === undefined ? object(ctx.content.page).plain : sent) === true;
+}
+
+async function savePlain(ctx, wanted) {
+  const key = fieldKey(PLAIN);
+  if (kept.isBusy(key)) return;
+  kept.setBusy(key, true);
+  kept.setError(key, null);
+  kept.setSavedRow(null);
+  kept.setJokePending(wanted);
+  // The laugh starts with the press: the action is sent at once, not after it.
+  if (wanted && !reducedMotion()) kept.startLaugh();
+  else kept.stopLaugh();
+  kept.changed();
+  try {
+    await makeCalls(ctx.hass(), [{ action: SET_PAGE, data: { plain: wanted } }]);
+    kept.setSent(PLAIN, wanted);
+    kept.setSavedRow(key);
+  } catch (error) {
+    kept.stopLaugh();
+    kept.setError(key, reasonOf(error));
+  } finally {
+    kept.setJokePending(null);
+    kept.setBusy(key, false);
+    kept.changed();
+  }
+}
+
+function humourRow(ctx) {
+  const { words } = ctx;
+  const key = fieldKey(PLAIN);
+  const on = plainShown(ctx);
+  const busy = kept.isBusy(key);
+  const sheetState = on ? (kept.jokeLaughing() ? 'laughing' : 'locked') : 'open';
+  const saved = kept.savedRow() === key;
+  const node = el('button', {
+    cls: 'switch',
+    attrs: {
+      type: 'button',
+      role: 'switch',
+      'aria-checked': String(on),
+      'aria-labelledby': `l-${PLAIN}`,
+      'aria-disabled': busy ? 'true' : null,
+      'data-keep': key,
+    },
+  });
+  node.addEventListener('click', () => {
+    if (node.getAttribute('aria-disabled') === 'true') return;
+    savePlain(ctx, !on);
+  });
+  const more = saved
+    ? text('small', on ? words.noHumourOn : words.noHumourOff, { attrs: { role: 'status' } })
+    : text('small', words.noHumourMore);
+  return el(
+    'div',
+    { cls: 'row', attrs: { 'data-field': PLAIN } },
+    jokeSheet(sheetState),
+    el('div', { cls: 't' }, text('span', words.noHumour, { attrs: { id: `l-${PLAIN}` } }), more),
+    node,
+    errorLine(kept.errorOf(key)),
   );
 }
 
@@ -405,6 +479,7 @@ function firstView(ctx) {
         el('span', { cls: 't' }, words.otherOptions, text('small', words.otherOptionsMore)),
         el('span', { cls: 'sym', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS.go, 20)),
       ),
+      humourRow(ctx),
     ),
   );
 }

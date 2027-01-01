@@ -3,7 +3,7 @@
 // what the user did in state.js and makes the calls of a button.
 import * as kept from './state.js';
 import { labels } from './texts.js';
-import { SYMBOLS, ask, barsBlock, barsError, barsLoading, el, emptyTab, linkTo, mark, pressButton, reasonOf, savedMark, symbol, text, toneOf } from './ui.js';
+import { SYMBOLS, ask, barsBlock, barsError, barsLoading, el, emptyTab, linkTo, mark, pressButton, quipped, reasonOf, savedMark, symbol, text, toneOf } from './ui.js';
 
 // The states that are an empty tab instead of the status field, with the
 // label of their one button.
@@ -228,7 +228,9 @@ function device(found, entry, place, ctx) {
     return control(action, key, { ...place, entry: null }, ctx);
   });
   const error = keys.map((key) => kept.errorOf(key)).find((found) => found !== null) ?? null;
-  return el('li', {}, head, controls.length ? el('div', { cls: 'acts' }, ...controls) : null, errorLine(error));
+  // Outside the link, so that the name of the link stays the same.
+  const quip = typeof found?.quip === 'string' && found.quip ? text('span', found.quip, { cls: 'quip' }) : null;
+  return el('li', {}, head, quip, controls.length ? el('div', { cls: 'acts' }, ...controls) : null, errorLine(error));
 }
 
 // --- the bars of a dropout problem (ADR-0014 section 6) ---------------------
@@ -344,7 +346,7 @@ function row(entry, block, index, ctx) {
     el(
       'div',
       { cls: 't' },
-      text('span', entry.title),
+      el('span', {}, ...quipped(entry.title, entry.quip)),
       el('small', {}, muted ? text('span', words.mutedPrefix) : null, entry.subtitle ?? ''),
       answers && entry.text ? text('small', entry.text) : null,
     ),
