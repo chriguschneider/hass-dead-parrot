@@ -295,6 +295,18 @@ class DeviceWatcher:
             if d.checked and d.config_entry_id in wanted
         )
 
+    def dropouts_over(self, now: datetime) -> dict[str, tuple[datetime, datetime]]:
+        """Start and last dropout of the `dropouts` problems that ended by
+        themselves, by main id, until 24 hours after that dropout (ADR-0014
+        section 5)."""
+        return {
+            device_id: over
+            for device_id, over in self._records.dropouts_over.items()
+            if device_id in self.devices
+            and self.devices[device_id].has_dropouts
+            and now - over[1] < dropouts.SHOWN
+        }
+
     @property
     def pending(self) -> frozenset[str]:
         """Offline devices whose outage has not started: during the startup
@@ -997,7 +1009,12 @@ class DeviceWatcher:
         for device_id in records.offline_since.keys() - checked:
             del records.offline_since[device_id]
         network = {d.id for d in self.devices.values() if d.has_dropouts}
-        for kept in (records.dropouts, records.dropouts_since, self._last_network):
+        for kept in (
+            records.dropouts,
+            records.dropouts_since,
+            records.dropouts_over,
+            self._last_network,
+        ):
             for device_id in kept.keys() - network:
                 del kept[device_id]
         for device_id in records.access_point.keys() - self.devices.keys():
@@ -1199,6 +1216,8 @@ class DeviceWatcher:
             | self._pending
             | records.dropouts.keys()
             | records.dropouts_since.keys()
+            # A problem that is over is shown for 24 hours (ADR-0014).
+            | records.dropouts_over.keys()
             | records.fault_since.keys()
             # A connection or app sensor's check appears after 7 days (#98, #99).
             | self._learning
@@ -1460,6 +1479,22 @@ class DeviceWatcher:
         moments = dropouts.recent(kept, now)
         old_since = records.dropouts_since.get(device.id)
         since = dropouts.problem_since(moments, old_since, now, rule.limit)
+        over = records.dropouts_over.get(device.id)
+        if since is not None and old_since is None:
+            # A new problem is shown as such, not as the one that was over.
+            over = None
+        elif since is None and old_since is not None and kept:
+            # Over by itself, 3 hours after the last dropout; a changed number
+            # or `off` does not come here (ADR-0014 section 5).
+            over = (old_since, max(kept))
+        if over is not None and now - over[1] >= dropouts.SHOWN:
+            over = None
+        if over != records.dropouts_over.get(device.id):
+            if over is None:
+                records.dropouts_over.pop(device.id, None)
+            else:
+                records.dropouts_over[device.id] = over
+            self._store.async_delay_save(records)
         if moments != kept or since != old_since:
             if moments:
                 records.dropouts[device.id] = moments

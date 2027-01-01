@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -137,3 +138,93 @@ def test_replay_of_the_measured_access_point_is_one_problem() -> None:
                 problems.add(since)
     assert problems == {T0}
     assert since == T0
+
+
+# --- the last 24 hours on the page (ADR-0014 section 6, #150) -----------------
+
+NOW = T0 + timedelta(hours=24)
+START = NOW - timedelta(hours=24)
+
+
+def _hourly(*states: tuple[float, str]):
+    """States at minutes after the start of the 24 hours."""
+    return dropouts.hourly([(START + timedelta(minutes=m), s) for m, s in states], NOW)
+
+
+def test_hourly_several_in_one_hour() -> None:
+    start, hours = _hourly(
+        (-60, "online"),
+        (70, "disconnected"),
+        (71, "online"),
+        (80, "disconnected"),
+        (81, "online"),
+        (90, "heartbeat_missed"),
+        (91, "online"),
+    )
+    assert start == START
+    assert hours == [0, 3, *[0] * 22]
+
+
+def test_hourly_one_at_the_edge_of_an_hour() -> None:
+    # 60 minutes after the start belongs to the second hour.
+    _, hours = _hourly((-5, "online"), (60, "disconnected"), (61, "online"))
+    assert hours == [0, 1, *[0] * 22]
+    _, hours = _hourly((-5, "online"), (59.99, "disconnected"), (61, "online"))
+    assert hours == [1, *[0] * 23]
+
+
+def test_hourly_unavailable_between_two_states() -> None:
+    """online, disconnected, unavailable, disconnected: one dropout; online,
+    unavailable, disconnected: one too, as the check counts it."""
+    _, hours = _hourly(
+        (-5, "online"),
+        (10, "disconnected"),
+        (11, "unavailable"),
+        (12, "disconnected"),
+        (13, "online"),
+        (70, "unavailable"),
+        (71, "disconnected"),
+        (72, "online"),
+    )
+    assert hours == [1, 1, *[0] * 22]
+
+
+def test_hourly_offline_already_before_the_24_hours() -> None:
+    _, hours = _hourly((-300, "disconnected"), (125, "online"), (130, "disconnected"))
+    assert hours == [0, 0, 1, *[0] * 21]
+    _, hours = _hourly((-300, "disconnected"))
+    assert hours == [0] * 24
+
+
+def test_hourly_nobody_knows_is_none_never_zero() -> None:
+    # Before the first state nothing is known; an hour that is unavailable
+    # from its start to its end neither; one that is so for 59 minutes is.
+    _, hours = _hourly((150, "online"), (181, "unavailable"), (300, "online"))
+    assert hours[:3] == [None, None, 0]
+    assert hours[3] == 0  # online for its first minute
+    assert hours[4] is None  # unavailable from its start to its end
+    assert hours[5:] == [0] * 19
+    _, hours = _hourly((-60, "unknown"))
+    assert hours == [None] * 24
+
+
+def test_hourly_without_states() -> None:
+    start, hours = dropouts.hourly([], NOW)
+    assert start == START
+    assert hours == [None] * 24
+
+
+def test_hourly_over_the_change_to_summer_time() -> None:
+    """On 29 March 2026 Zurich has a day of 23 hours: still 24 bars of 60
+    minutes, the last one the last 60 minutes."""
+    zurich = ZoneInfo("Europe/Zurich")
+    now = datetime(2026, 3, 29, 12, 0, tzinfo=zurich)
+    # 03:30 summer time is 01:30 UTC, 15.5 hours after 10:00 UTC the day before.
+    drop = datetime(2026, 3, 29, 3, 30, tzinfo=zurich)
+    start, hours = dropouts.hourly(
+        [(now - timedelta(days=2), "online"), (drop, "disconnected")], now
+    )
+    assert now - start == timedelta(hours=24)
+    assert len(hours) == 24
+    assert hours.index(1) == 15
+    assert sum(h or 0 for h in hours) == 1

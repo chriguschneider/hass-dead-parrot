@@ -135,6 +135,10 @@ keep(
 )
 # An own check without a device is named by its check.
 keep(house({OWN: {OWN: problem(Level.DAILY, "above", value=3.0)}}, devices={}))
+# A `dropouts` problem that is over (#150).
+LAST = datetime(2026, 12, 10, 6, 40, tzinfo=UTC)
+OVER = {"switch": (LAST - 6 * HOUR, LAST)}
+keep(house({"switch": {OFFLINE: OK, DROPOUTS: OK}}, dropouts_over=OVER))
 
 
 # --- the state and the tone -------------------------------------------------
@@ -712,6 +716,65 @@ def test_content_is_plain_json() -> None:
 
     for found in HOUSES:
         json.dumps(build(found))
+
+
+# --- dropouts that are over (ADR-0014 section 5, #150) -----------------------
+
+
+def test_dropouts_over_is_good_to_know() -> None:
+    found = house({"switch": {OFFLINE: OK, DROPOUTS: OK}}, dropouts_over=OVER)
+    content = build(found)
+    assert ids(content, "know") == ["dropped:switch"]
+    (entry,) = block(content, "know")
+    assert entry["level"] is None
+    assert entry["actions"] == []
+    assert entry["history"] == "switch"
+    assert entry["subtitle"] == "Kept dropping out until 06:40"
+    assert entry["link"] == "/config/devices/device/switch"
+    assert content["tone"] == "ok"
+    assert content["needs_you"] == 0
+    assert overview.attention(found) == {"tone": "ok", "needs_you": 0}
+    assert content["subtitle"] == "1 thing good to know."
+    german = block(build(found, DE), "know")[0]
+    assert german["subtitle"] == "Fiel bis 06:40 oft kurz aus"
+
+
+def test_dropouts_over_yesterday_says_so() -> None:
+    found = house({"switch": {DROPOUTS: OK}}, dropouts_over=OVER)
+    later = NOW + 14 * HOUR
+    assert block(build(found, now=later), "know")[0]["subtitle"] == (
+        "Kept dropping out until 06:40 yesterday"
+    )
+    assert block(build(found, DE, now=later), "know")[0]["subtitle"] == (
+        "Fiel bis gestern 06:40 oft kurz aus"
+    )
+
+
+def test_dropouts_over_not_while_muted_or_with_a_new_problem() -> None:
+    muted_ok = replace(OK, muted_until=FOREVER)
+    content = build(house({"switch": {DROPOUTS: muted_ok}}, dropouts_over=OVER))
+    assert content["blocks"] == {}
+    # A new problem is one entry, in *Now*.
+    dropping = problem(Level.CRITICAL, DROPOUTS, value=5.0)
+    content = build(house({"switch": {DROPOUTS: dropping}}, dropouts_over=OVER))
+    assert ids(content, "now") == ["device:switch"]
+    assert "know" not in content["blocks"]
+    # Without the check (switched off) there is nothing to show.
+    content = build(house({"switch": {OFFLINE: OK}}, dropouts_over=OVER))
+    assert content["blocks"] == {}
+
+
+def test_dropouts_over_in_the_entry_of_another_problem() -> None:
+    found = house({"switch": {OFFLINE: GONE, DROPOUTS: OK}}, dropouts_over=OVER)
+    content = build(found)
+    assert ids(content, "soon") == ["device:switch"]
+    assert "know" not in content["blocks"]
+    (entry,) = block(content, "soon")
+    assert entry["history"] == "switch"
+    assert entry["devices"][0]["sentences"] == [
+        "Offline for 1 hour.",
+        "Kept dropping out until 06:40.",
+    ]
 
 
 def test_overview_imports_nothing_from_home_assistant() -> None:

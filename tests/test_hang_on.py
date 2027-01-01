@@ -28,7 +28,12 @@ from custom_components.dead_parrot.const import CONF_SUMMARY_TIME, CONF_TARGETS
 from custom_components.dead_parrot.diagnostics import (
     async_get_config_entry_diagnostics,
 )
-from custom_components.dead_parrot.store import DEVICES_KEY
+from custom_components.dead_parrot.store import (
+    DEVICES_KEY,
+    SAVE_DELAY,
+    DeviceRecords,
+    DeviceStore,
+)
 
 from .helpers import add_device, device_entities
 from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
@@ -152,6 +157,182 @@ async def test_dropouts_of_an_access_point(
     await _at(hass, freezer, timedelta(hours=3, minutes=40))
     assert _checks(hass, ap)["dropouts"]["answer"] == "ok"
     assert _health(hass, ap).state == "ok"
+
+
+NIGHT = timedelta(hours=14)  # 02:00 the next day
+LAST = NIGHT + timedelta(minutes=4 * 14)  # the 15th dropout
+
+
+def _minutes(delta: timedelta) -> float:
+    return delta.total_seconds() / 60
+
+
+async def _night(hass: HomeAssistant, freezer, state_id: str) -> None:
+    """15 dropouts in a night, one every 4 minutes, the last at `LAST`."""
+    for n in range(15):
+        await _drop(hass, freezer, state_id, _minutes(NIGHT) + 4 * n)
+
+
+def _over(hass: HomeAssistant, config_entry: MockConfigEntry) -> dict[str, Any]:
+    watcher = config_entry.runtime_data.coordinator.devices
+    return watcher.dropouts_over(dt_util.utcnow())
+
+
+async def test_dropouts_over_are_kept_for_24_hours(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+) -> None:
+    """ADR-0014 section 5: critical until 3 hours after the last dropout,
+    then only on the page until 24 hours after it."""
+    freezer.move_to(T0)
+    ap, state_id = _equipment(hass, _unifi(hass), AP_1)
+    await _setup(hass, config_entry)
+    await _night(hass, freezer, state_id)
+    assert _health(hass, ap).state == "critical"
+    assert _over(hass, config_entry) == {}
+
+    await _at(hass, freezer, LAST + timedelta(hours=2, minutes=59))
+    assert _health(hass, ap).state == "critical"
+    await _at(hass, freezer, LAST + timedelta(hours=3))
+    # The health, the sensor and the messages do not change.
+    assert _health(hass, ap).state == "ok"
+    assert hass.states.get(HOUSE).state == "ok"
+    assert _over(hass, config_entry) == {ap.id: (T0 + NIGHT, T0 + LAST)}
+    await _at(hass, freezer, LAST + timedelta(hours=3, seconds=SAVE_DELAY + 1))
+    stored = hass_storage[DEVICES_KEY]["data"]["devices"][ap.id]
+    assert stored["dropouts_over"] == {
+        "since": (T0 + NIGHT).isoformat(),
+        "last": (T0 + LAST).isoformat(),
+    }
+    assert "dropouts_since" not in stored
+
+    await _at(hass, freezer, LAST + timedelta(hours=23, minutes=59))
+    assert ap.id in _over(hass, config_entry)
+    await _at(hass, freezer, LAST + timedelta(hours=24))
+    assert _over(hass, config_entry) == {}
+    await _at(hass, freezer, LAST + timedelta(hours=24, seconds=SAVE_DELAY + 1))
+    assert "dropouts_over" not in hass_storage[DEVICES_KEY]["data"]["devices"][ap.id]
+
+
+async def test_dropouts_over_survive_a_long_restart(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """Home Assistant is down from 30 minutes after the last dropout for
+    more than the 3 hours: the problem is over by itself, and kept."""
+    freezer.move_to(T0)
+    ap, state_id = _equipment(hass, _unifi(hass), AP_1)
+    await _setup(hass, config_entry)
+    await _night(hass, freezer, state_id)
+    await _at(hass, freezer, LAST + timedelta(minutes=30))
+    assert _health(hass, ap).state == "critical"
+
+    await _restart(hass, config_entry, freezer, LAST + timedelta(hours=4))
+    assert _checks(hass, ap)["dropouts"]["answer"] == "ok"
+    assert _over(hass, config_entry) == {ap.id: (T0 + NIGHT, T0 + LAST)}
+    # And a second restart keeps it.
+    await _restart(hass, config_entry, freezer, LAST + timedelta(hours=5))
+    assert _over(hass, config_entry) == {ap.id: (T0 + NIGHT, T0 + LAST)}
+
+
+def test_dropouts_over_follow_the_new_main_entry() -> None:
+    over = (T0, T0 + timedelta(hours=1))
+    records = DeviceRecords(known={"old"}, dropouts_over={"old": over})
+    records.move("old", "new")
+    assert records.dropouts_over == {"new": over}
+    assert records.to_json()["devices"]["new"]["dropouts_over"] == {
+        "since": T0.isoformat(),
+        "last": (T0 + timedelta(hours=1)).isoformat(),
+    }
+
+
+async def test_a_stored_file_without_dropouts_over_loads(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    ap, _ = _equipment(hass, _unifi(hass), AP_1)
+    other, _ = _equipment(hass, _unifi(hass), AP_2)
+    store = DeviceStore(hass)
+    records = DeviceRecords(known={ap.id, other.id})
+    await store.async_save(records)
+    found = await store.async_load()
+    assert found.dropouts_over == {}
+    # One that cannot be read is left out, the rest stays.
+    data = found.to_json()
+    data["devices"][ap.id] = {"dropouts_over": {"since": "never", "last": None}}
+    data["devices"][other.id] = {
+        "dropouts_over": {
+            "since": (T0 - timedelta(hours=4)).isoformat(),
+            "last": (T0 - timedelta(hours=3)).isoformat(),
+        }
+    }
+    await store._store.async_save(data)
+    await _setup(hass, config_entry)
+    assert _over(hass, config_entry) == {
+        other.id: (T0 - timedelta(hours=4), T0 - timedelta(hours=3))
+    }
+
+
+async def test_dropouts_over_end_with_a_new_problem_or_off(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    ap, state_id = _equipment(hass, _unifi(hass), AP_1)
+    await _setup(hass, config_entry)
+    await _night(hass, freezer, state_id)
+    await _at(hass, freezer, LAST + timedelta(hours=3))
+    assert ap.id in _over(hass, config_entry)
+
+    # A new problem within the 24 hours is that one.
+    for n in range(5):
+        await _drop(
+            hass, freezer, state_id, _minutes(LAST + timedelta(hours=4)) + 2 * n
+        )
+    assert _health(hass, ap).state == "critical"
+    assert _over(hass, config_entry) == {}
+    await _at(hass, freezer, LAST + timedelta(hours=7, minutes=9))
+    assert _health(hass, ap).state == "ok"
+    assert ap.id in _over(hass, config_entry)
+
+    # Switching the check off shows nothing, and nothing comes back with it.
+    await hass.services.async_call(
+        "dead_parrot",
+        "set_check",
+        {"check": "dropouts", "device_id": ap.id, "level": "off"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert _over(hass, config_entry) == {}
+    await hass.services.async_call(
+        "dead_parrot",
+        "reset_check",
+        {"check": "dropouts", "device_id": ap.id},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert _over(hass, config_entry) == {}
+
+
+async def test_dropouts_over_not_kept_when_a_changed_number_ends_it(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    ap, state_id = _equipment(hass, _unifi(hass), AP_1)
+    await _setup(hass, config_entry)
+    for minute in (0, 10, 20, 30, 40):
+        await _drop(hass, freezer, state_id, minute)
+    assert _health(hass, ap).state == "critical"
+    await hass.services.async_call(
+        "dead_parrot",
+        "set_check",
+        {"check": "dropouts", "device_id": ap.id, "count": 10},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert _health(hass, ap).state == "ok"
+    await _at(hass, freezer, timedelta(hours=5))
+    assert _over(hass, config_entry) == {}
 
 
 async def test_dropouts_unknown_while_the_controller_is_missing(

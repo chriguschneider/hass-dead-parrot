@@ -13,6 +13,12 @@ floor changes, and once a minute for the durations. It outlives a reload of
 the entry and follows the new coordinator; while the entry is not loaded
 nothing is sent, and after 10 seconds, or at the start, `not_loaded`.
 
+A second command, `dead_parrot/history` with `device_id` and `language`,
+answers once with the dropouts of one piece of network equipment in the last
+24 hours and what its uptime sensor proves (ADR-0014 section 6). The states
+of that one entity are read from the recorder, in its own thread, and not
+kept (ADR-0002, amendment 2027-01-01).
+
 The reason Home Assistant gives for an integration that does not load can
 contain an address or an account: it goes to this command only, never to a
 log line, a sensor, a message or the diagnostics (ADR-0014 section 5).
@@ -21,14 +27,17 @@ log line, a sensor, a message or the diagnostics (ADR-0014 section 5).
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
+from homeassistant.components.recorder import history
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import (
     SIGNAL_CONFIG_ENTRY_CHANGED,
     SOURCE_REAUTH,
@@ -38,15 +47,17 @@ from homeassistant.config_entries import (
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import Integration, async_get_integrations
 from homeassistant.util import dt as dt_util
 
 from . import causes, overview, questions, texts
-from .checks import OFFLINE
+from .checks import OFFLINE, dropouts
 from .checks.offline import WAITING
 from .const import DOMAIN, SIGNAL_HEALTH
 from .messages import Problem
@@ -58,6 +69,11 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 SUBSCRIBE = f"{DOMAIN}/subscribe"
+HISTORY = f"{DOMAIN}/history"
+# Far more than the 336 changes a day of the access point measured in #46
+# (docs/upstream.md, "Dropouts"): the query stays bounded.
+HISTORY_LIMIT = 5000
+RECORDER = "recorder"
 # ADR-0014 section 3: at most once a second; section 13: not running for more
 # than ten seconds is not known.
 THROTTLE = timedelta(seconds=1)
@@ -92,6 +108,7 @@ BUILDERS: dict[str, Callable[[Page], Mapping[str, Any]]] = {OVERVIEW: _overview}
 def async_setup(hass: HomeAssistant) -> None:
     """Register the command, once per run of Home Assistant."""
     websocket_api.async_register_command(hass, ws_subscribe)
+    websocket_api.async_register_command(hass, ws_history)
 
 
 @websocket_api.require_admin
@@ -128,6 +145,122 @@ def ws_subscribe(
     connection.subscriptions[msg_id] = hub.subscribe(
         tab, texts.language(msg["language"]), _send
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): HISTORY,
+        vol.Required("device_id"): str,
+        vol.Required("language"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_history(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """The dropouts of the last 24 hours of one piece of network equipment,
+    with or without a problem, and the hint (ADR-0014 section 6)."""
+    coordinator = _loaded_coordinator(hass)
+    device = None
+    if coordinator is not None:
+        watcher = coordinator.devices
+        device = watcher.devices.get(watcher.main_of(msg["device_id"]))
+    if device is None or not device.has_dropouts or device.network_state is None:
+        connection.send_error(
+            msg["id"],
+            websocket_api.ERR_NOT_FOUND,
+            "No network equipment with the check dropouts",
+        )
+        return
+    now = dt_util.utcnow()
+    states = await _async_states(hass, device.network_state, now)
+    start, hours = dropouts.hourly(states, now)
+    known = [h for h in hours if h is not None]
+    hint = None
+    if (started := _started(hass, device.members, now)) is not None:
+        hint = texts.restart_hint(
+            started,
+            start,
+            texts.language(msg["language"]),
+            now,
+            texts.Names(tz=dt_util.get_default_time_zone()),
+        )
+    connection.send_result(
+        msg["id"],
+        {
+            "hours": hours,
+            "start": start.isoformat(),
+            "total": sum(known) if known else None,
+            "hint": hint,
+        },
+    )
+
+
+async def _async_states(
+    hass: HomeAssistant, entity_id: str, now: datetime
+) -> list[tuple[datetime, str]]:
+    """The states of one entity in the last 24 hours, the one in force at
+    their start included; none without a recorder or when it leaves the
+    entity out."""
+    if RECORDER not in hass.config.components:
+        return []
+    instance = get_instance(hass)
+    if instance.entity_filter is not None and not instance.entity_filter(entity_id):
+        return []
+    # One indexed query for one entity, without attributes, in the recorder's
+    # own thread (ADR-0014 section 6).
+    found = await instance.async_add_executor_job(
+        partial(
+            history.state_changes_during_period,
+            hass,
+            now - dropouts.SHOWN,
+            now,
+            entity_id,
+            no_attributes=True,
+            limit=HISTORY_LIMIT,
+        )
+    )
+    return [(state.last_changed, state.state) for state in found.get(entity_id, [])]
+
+
+@callback
+def _started(
+    hass: HomeAssistant, device_ids: Iterable[str], now: datetime
+) -> datetime | None:
+    """The last start from an enabled `uptime` sensor of the device; None
+    without one or while it has no valid time (docs/upstream.md, "Panels")."""
+    registry = er.async_get(hass)
+    entries = sorted(
+        (
+            entry
+            for device_id in device_ids
+            for entry in er.async_entries_for_device(registry, device_id)
+        ),
+        key=lambda entry: entry.entity_id,
+    )
+    for entry in entries:
+        if (
+            entry.domain != "sensor"
+            or entry.disabled_by is not None
+            or (entry.device_class or entry.original_device_class)
+            != SensorDeviceClass.UPTIME
+        ):
+            continue
+        state = hass.states.get(entry.entity_id)
+        started = None if state is None else dt_util.parse_datetime(state.state)
+        if started is not None and started.tzinfo is not None and started <= now:
+            return started
+    return None
+
+
+@callback
+def _loaded_coordinator(hass: HomeAssistant) -> IntegrationCoordinator | None:
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        return entry.runtime_data.coordinator
+    return None
 
 
 class _Feed:
@@ -267,9 +400,7 @@ class _Hub:
 
     @callback
     def _loaded(self) -> IntegrationCoordinator | None:
-        for entry in self.hass.config_entries.async_loaded_entries(DOMAIN):
-            return entry.runtime_data.coordinator
-        return None
+        return _loaded_coordinator(self.hass)
 
     @callback
     def _set_coordinator(self, coordinator: IntegrationCoordinator | None) -> None:
@@ -395,6 +526,7 @@ async def _async_house(
         questions=open_questions,
         grace=grace,
         grace_end=None if coordinator.started is None else grace_end,
+        dropouts_over=watcher.dropouts_over(now),
     )
     return house, names_of(hass, coordinator, device_ids, problems)
 

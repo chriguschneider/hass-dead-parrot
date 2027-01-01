@@ -996,3 +996,41 @@ def together(count: int, lang: str) -> tuple[str, str]:
         f"{_devices(count, lang)} · at the same time",
         "They began together, probably for one reason.",
     )
+
+
+def dropped_until(last: datetime, lang: str, now: datetime, names: Names) -> str:
+    """A `dropouts` problem that is over: "fiel bis 06:40 oft kurz aus", with
+    the day when that was yesterday (ADR-0014 section 5)."""
+    at = clock(last, names)
+    yesterday = names.local_day(last) != names.local_day(now)
+    if lang == DE:
+        return f"fiel bis {'gestern ' if yesterday else ''}{at} oft kurz aus"
+    return f"kept dropping out until {at}{' yesterday' if yesterday else ''}"
+
+
+def dropped_sentence(last: datetime, lang: str, now: datetime, names: Names) -> str:
+    """The same as a sentence, among the other problems of the device."""
+    return f"{_capitalized(dropped_until(last, lang, now, names))}."
+
+
+def dropped_subtitle(last: datetime, lang: str, now: datetime, names: Names) -> str:
+    """The same as the subtitle of its entry."""
+    return _capitalized(dropped_until(last, lang, now, names))
+
+
+def restart_hint(
+    started: datetime, first: datetime, lang: str, now: datetime, names: Names
+) -> str:
+    """What the uptime sensor proves about the dropouts since `first`, the
+    start of the first of the 24 hours (ADR-0014 section 6). Nothing about
+    cables: that would be a guess."""
+    if started < first:
+        on = day(names.local_day(started), lang, now)
+        if lang == DE:
+            return f"Kein Neustart seit dem {on}, also war es nicht ohne Strom."
+        return f"It has not restarted since {on}, so it was not without power."
+    today = names.local_day(started) == names.local_day(now)
+    at = clock(started, names)
+    if lang == DE:
+        return f"Neu gestartet {'heute' if today else 'gestern'} um {at}."
+    return f"It restarted {'today' if today else 'yesterday'} at {at}."
