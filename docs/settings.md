@@ -54,8 +54,8 @@ option, or another level, switches the check on again and brings Health and
 *Muted* back. Waiting times for all devices, battery limits and mutes with a
 date are changed with the actions.
 
-Switching a check off, in any way, is not the end of a problem: nothing is
-sent, not even "fine again". When the check is on again and the device has
+Switching a check off, in any way, or leaving a device out is not the end of a
+problem: nothing is sent, not even "fine again". When it is checked again and has
 been offline without a break, the outage keeps its old start; if it came back
 in between, or that cannot be known, it starts anew. A critical problem that
 had been sent is not sent a second time.
