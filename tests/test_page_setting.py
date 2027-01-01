@@ -182,7 +182,7 @@ async def test_the_sidebar_follows_the_setting_at_once_and_keeps_the_number(
     _with_battery(hass, "5")
     await _setup(hass, config_entry)
     await clock.at(timedelta(seconds=1))
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
 
     # A second later, not ten: no wait for the end of the quiet time between
     # two changes.
@@ -192,7 +192,7 @@ async def test_the_sidebar_follows_the_setting_at_once_and_keeps_the_number(
 
     await clock.at(timedelta(seconds=3))
     await _call(hass, "set_page", plain=False)
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
 
 
 @pytest.mark.parametrize(

@@ -34,7 +34,14 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryChange,
 )
-from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    HassJob,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import (
     async_call_later,
@@ -42,7 +49,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from . import overview, websocket
+from . import overview, texts, websocket
 from .const import CONF_PLAIN, DOMAIN, OWN_SYMBOLS, SIGNAL_HEALTH
 
 if TYPE_CHECKING:
@@ -160,6 +167,7 @@ class _Sidebar:
         self._wanted: tuple[str, str] | None = None
         self._changed_at: datetime | None = None
         self._plain: bool | None = None
+        self._found: dict[str, Any] | None = None
         self._building = False
         self._dirty = False
         # Home Assistant unloads the entry when it stops: nothing is left to
@@ -183,6 +191,9 @@ class _Sidebar:
             async_dispatcher_connect(
                 self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._entry_changed
             ),
+            self.hass.bus.async_listen(
+                EVENT_CORE_CONFIG_UPDATE, self._language_changed
+            ),
         ]
         self._follow()
 
@@ -198,6 +209,7 @@ class _Sidebar:
         self._unsub_down = self._unsub_due = None
         self._cancel_grace()
         self._wanted = None
+        self._found = None
         self._dirty = False
 
     @callback
@@ -268,6 +280,7 @@ class _Sidebar:
     def _went_down(self, _now: datetime) -> None:
         self._unsub_down = None
         if self._coordinator is None:
+            self._found = None
             self._show(
                 overview.sidebar(
                     overview.UNKNOWN, 0, OWN_SYMBOLS, _plain(self.hass)
@@ -301,15 +314,34 @@ class _Sidebar:
         finally:
             self._building = False
         if found is not None and coordinator is self._coordinator:
+            self._found = found
             plain = _plain(self.hass, coordinator.config_entry)
-            self._show(
-                overview.sidebar(
-                    found["tone"], found["needs_you"], OWN_SYMBOLS, plain
-                ),
-                plain,
-            )
+            self._show(self._name_and_symbol(found, plain), plain)
         if self._dirty:
             self._refresh()
+
+    def _name_and_symbol(self, found: dict[str, Any], plain: bool) -> tuple[str, str]:
+        # The name is the same for every user: the language of Home Assistant,
+        # not the one of a user (#210).
+        return overview.sidebar(
+            found["tone"],
+            found["needs_you"],
+            OWN_SYMBOLS,
+            plain,
+            found["alarm"],
+            texts.language(self.hass.config.language),
+        )
+
+    @callback
+    def _language_changed(self, _event: Event) -> None:
+        """Home Assistant's language may have changed: the name is worked out
+        again from the last state, without reading the house."""
+        if self._found is not None and self._coordinator is not None:
+            self._show(
+                self._name_and_symbol(
+                    self._found, _plain(self.hass, self._coordinator.config_entry)
+                )
+            )
 
     @callback
     def _show(self, wanted: tuple[str, str], plain: bool | None = None) -> None:

@@ -50,7 +50,7 @@ VALUE = "value:disk_use"
 # check, result, German, English
 ROWS = [
     (OFFLINE, GONE_CRITICAL, "Ex-Papagei", "Ex-parrot"),
-    (DROPOUTS, DROPS, "Nur betäubt", "Only stunned"),
+    (DROPOUTS, DROPS, "Nur betäubt", "Just stunned"),
     (SIGNAL, WEAKER, "Sehnt sich nach den Fjorden", "Pining for the fjords"),
     (SIGNAL, WEAK, "Sehnt sich nach den Fjorden", "Pining for the fjords"),
     (BATTERY, LOW, "Müde vom Krächzen", "Tired from squawking"),
@@ -289,8 +289,8 @@ def test_the_four_symbols_with_plain(
 ) -> None:
     for own in (True, False):
         assert overview.sidebar(tone, needs_you, own, True) == (title, icon)
-    # The name and the number are those of the parrot.
-    assert overview.sidebar(tone, needs_you, True, False)[0] == title
+    # Without `plain` the symbols are the parrot's, and the name follows the
+    # tone (#210).
     assert overview.sidebar(tone, needs_you, True, False)[1] != icon
 
 

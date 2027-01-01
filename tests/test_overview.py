@@ -724,10 +724,10 @@ def test_attention_is_the_tone_and_needs_you_of_the_content() -> None:
     assert len(HOUSES) > 10
     for found in HOUSES:
         content = build(found)
-        assert overview.attention(found) == {
-            "tone": content["tone"],
-            "needs_you": content["needs_you"],
-        }
+        found_attention = overview.attention(found)
+        assert found_attention["tone"] == content["tone"]
+        assert found_attention["needs_you"] == content["needs_you"]
+        assert isinstance(found_attention["alarm"], bool)
 
 
 def test_attention_is_fast_for_450_devices() -> None:
@@ -750,11 +750,14 @@ def test_attention_is_fast_for_450_devices() -> None:
 @pytest.mark.parametrize(
     ("tone", "needs_you", "title", "icon"),
     [
-        ("problem", 6, "Dead Parrot (6)", "dead-parrot:problem"),
-        ("notice", 5, "Dead Parrot (5)", "dead-parrot:notice"),
+        ("problem", 6, "Ex-parrot (6)", "dead-parrot:problem"),
+        ("problem", 1, "Ex-parrot (1)", "dead-parrot:problem"),
+        ("notice", 6, "Just stunned (6)", "dead-parrot:notice"),
+        ("notice", 1, "Just stunned (1)", "dead-parrot:notice"),
         ("ok", 0, "Dead Parrot", "dead-parrot:ok"),
         ("unknown", 0, "Dead Parrot (?)", "mdi:bird"),
-        ("unknown", 2, "Dead Parrot (2)", "mdi:bird"),
+        ("unknown", 6, "Dead Parrot (6)", "mdi:bird"),
+        ("unknown", 1, "Dead Parrot (1)", "mdi:bird"),
     ],
 )
 def test_the_rows_of_the_sidebar(
@@ -763,6 +766,68 @@ def test_the_rows_of_the_sidebar(
     assert overview.sidebar(tone, needs_you, True) == (title, icon)
     # Without our symbols only the bird.
     assert overview.sidebar(tone, needs_you, False) == (title, "mdi:bird")
+
+
+@pytest.mark.parametrize(
+    ("tone", "needs_you", "plain", "alarm", "title"),
+    [
+        ("problem", 6, False, False, "Ex-Papagei (6)"),
+        ("problem", 1, False, False, "Ex-Papagei (1)"),
+        ("notice", 6, False, False, "Nur betäubt (6)"),
+        ("notice", 1, False, False, "Nur betäubt (1)"),
+        ("ok", 0, False, False, "Dead Parrot"),
+        ("unknown", 0, False, False, "Dead Parrot (?)"),
+        ("unknown", 6, False, False, "Dead Parrot (6)"),
+        ("problem", 6, True, False, "Dead Parrot (6)"),
+        ("notice", 1, True, False, "Dead Parrot (1)"),
+        ("ok", 0, True, False, "Dead Parrot"),
+        ("problem", 1, False, True, "Dead Parrot (1)"),
+        ("notice", 1, False, True, "Dead Parrot (1)"),
+    ],
+)
+def test_the_name_in_german(
+    tone: str, needs_you: int, plain: bool, alarm: bool, title: str
+) -> None:
+    assert overview.sidebar(tone, needs_you, True, plain, alarm, DE)[0] == title
+    # The same rows in English, the words of `plain` and of an alarm aside.
+    english = overview.sidebar(tone, needs_you, True, plain, alarm, EN)[0]
+    assert (english == title) is (plain or alarm or tone in ("ok", "unknown"))
+
+
+FAULT_MOISTURE = "fault:moisture:abc"
+WET = problem(Level.DAILY, "fault")
+
+
+def test_an_alarm_is_smoke_alone_or_beside_other_problems() -> None:
+    assert overview.attention(house({"a": {SMOKE: FIRE}}))["alarm"] is True
+    found = house({"a": {SMOKE: FIRE}, "b": {OFFLINE: GONE_CRITICAL}})
+    assert overview.attention(found)["alarm"] is True
+    # Also when another problem of the same device is the main one.
+    both = house({"a": {SMOKE: FIRE, OFFLINE: GONE_CRITICAL, BATTERY: LOW}})
+    assert overview.attention(both)["alarm"] is True
+    assert _sidebar(found) == ("Dead Parrot (2)", "dead-parrot:problem")
+
+
+def test_a_moisture_sensor_is_an_alarm_at_any_level() -> None:
+    found = house({"a": {FAULT_MOISTURE: WET}})
+    assert overview.attention(found)["alarm"] is True
+    assert _sidebar(found) == ("Dead Parrot (1)", "dead-parrot:notice")
+    # Beside a main problem of the same device, too.
+    beside = house({"a": {FAULT_MOISTURE: WET, OFFLINE: GONE_CRITICAL}})
+    assert overview.attention(beside)["alarm"] is True
+
+
+def test_a_muted_smoke_problem_is_no_alarm() -> None:
+    found = house({"a": {SMOKE: muted(FIRE)}, "b": {OFFLINE: GONE_CRITICAL}})
+    assert overview.attention(found)["alarm"] is False
+    assert _sidebar(found) == ("Ex-parrot (1)", "dead-parrot:problem")
+
+
+def test_a_fault_that_is_no_moisture_at_daily_is_no_alarm() -> None:
+    found = house({"a": {"fault:problem:abc": WET}})
+    assert overview.attention(found)["alarm"] is False
+    assert _sidebar(found) == ("Just stunned (1)", "dead-parrot:notice")
+    assert overview.attention(house({"a": {OFFLINE: GONE}}))["alarm"] is False
 
 
 def test_the_sidebar_is_never_in_order_while_not_known() -> None:
@@ -776,12 +841,14 @@ def test_the_sidebar_is_never_in_order_while_not_known() -> None:
                 assert title != "Dead Parrot"
                 assert icon == "mdi:bird"
             if attention["needs_you"]:
-                assert title == f"Dead Parrot ({attention['needs_you']})"
+                assert title.endswith(f"({attention['needs_you']})")
 
 
 def _sidebar(found: House) -> tuple[str, str]:
     attention = overview.attention(found)
-    return overview.sidebar(attention["tone"], attention["needs_you"], True)
+    return overview.sidebar(
+        attention["tone"], attention["needs_you"], True, False, attention["alarm"]
+    )
 
 
 def test_the_sidebar_after_a_start() -> None:
@@ -804,14 +871,14 @@ def test_the_sidebar_after_a_start() -> None:
 
 def test_the_sidebar_counts_devices() -> None:
     assert _sidebar(many(4, LOW, model=MODEL)) == (
-        "Dead Parrot (4)",
+        "Just stunned (4)",
         "dead-parrot:notice",
     )
     quiet = many(4, muted(LOW), model=MODEL)
     assert _sidebar(quiet) == ("Dead Parrot", "dead-parrot:ok")
     # Critical is never merged.
     assert _sidebar(many(2, FIRE, model=MODEL)) == (
-        "Dead Parrot (2)",
+        "Ex-parrot (2)",
         "dead-parrot:problem",
     )
 
@@ -866,7 +933,7 @@ def test_dropouts_over_is_good_to_know() -> None:
     assert entry["link"] == "/config/devices/device/switch"
     assert content["tone"] == "ok"
     assert content["needs_you"] == 0
-    assert overview.attention(found) == {"tone": "ok", "needs_you": 0}
+    assert overview.attention(found) == {"tone": "ok", "needs_you": 0, "alarm": False}
     assert content["subtitle"] == "1 thing good to know."
     german = block(build(found, DE), "know")[0]
     assert german["subtitle"] == "Fiel bis 06:40 oft kurz aus"
