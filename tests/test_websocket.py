@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta
 from typing import Any
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from homeassistant.config_entries import (
@@ -16,9 +18,12 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
+    CLIENT_ID,
     MockConfigEntry,
     MockModule,
     async_fire_time_changed,
@@ -27,14 +32,18 @@ from pytest_homeassistant_custom_component.common import (
     mock_integration,
     mock_platform,
 )
+from pytest_homeassistant_custom_component.components.recorder.common import (
+    async_wait_recording_done,
+)
 
 from custom_components.dead_parrot import causes, overview, texts, websocket
+from custom_components.dead_parrot.checks import dropouts
 from custom_components.dead_parrot.const import CONF_SUMMARY_TIME, CONF_TARGETS
 from custom_components.dead_parrot.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 
-from .helpers import add_device
+from .helpers import add_device, device_entities
 from .test_battery_page import _ids, _with_battery
 from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
     _loaded,
@@ -653,3 +662,271 @@ async def test_not_back_since_the_restart(
     content = (await page.contents())[-1]
     assert _ids_in(content, overview.KNOW) == []
     assert calls == []
+
+
+# --- the dropouts of the last 24 hours (ADR-0014 section 6, #150) -------------
+
+HISTORY = "dead_parrot/history"
+ZURICH = ZoneInfo("Europe/Zurich")
+HINT_NAMES = texts.Names(tz=ZURICH)
+HINT_NOW = datetime(2026, 11, 20, 12, 0, tzinfo=ZURICH)
+FIRST = HINT_NOW - timedelta(hours=24)
+
+
+@pytest.mark.parametrize(
+    ("started", "lang", "expected"),
+    [
+        (
+            datetime(2026, 11, 4, 9, 0, tzinfo=ZURICH),
+            texts.DE,
+            "Kein Neustart seit dem 4. November, also war es nicht ohne Strom.",
+        ),
+        (
+            datetime(2026, 11, 4, 9, 0, tzinfo=ZURICH),
+            texts.EN,
+            "It has not restarted since 4 November, so it was not without power.",
+        ),
+        (
+            datetime(2026, 11, 20, 4, 12, tzinfo=ZURICH),
+            texts.DE,
+            "Neu gestartet heute um 04:12.",
+        ),
+        (
+            datetime(2026, 11, 20, 4, 12, tzinfo=ZURICH),
+            texts.EN,
+            "It restarted today at 04:12.",
+        ),
+        (
+            datetime(2026, 11, 19, 22, 5, tzinfo=ZURICH),
+            texts.DE,
+            "Neu gestartet gestern um 22:05.",
+        ),
+        (
+            datetime(2026, 11, 19, 22, 5, tzinfo=ZURICH),
+            texts.EN,
+            "It restarted yesterday at 22:05.",
+        ),
+    ],
+)
+def test_restart_hint(started: datetime, lang: str, expected: str) -> None:
+    assert texts.restart_hint(started, FIRST, lang, HINT_NOW, HINT_NAMES) == expected
+
+
+def _network(
+    hass: HomeAssistant, *, uptime: bool = False, state: str | None = "online"
+) -> tuple[dr.DeviceEntry, str, str | None]:
+    """A UniFi access point, with an `uptime` sensor when asked."""
+    source = MockConfigEntry(domain="unifi")
+    source.add_to_hass(hass)
+    source.mock_state(hass, ConfigEntryState.LOADED)
+    entities: tuple[tuple[str, str | None] | tuple[str, str | None, str], ...] = (
+        ("sensor", "device_state"),
+    )
+    if uptime:
+        entities += (("sensor", None, "uptime"),)
+    device = add_device(hass, "unifi", entities, source=source, state=state)
+    found = device_entities(hass, device)
+    return device, found[0], (found[1] if uptime else None)
+
+
+async def _fresh_page(hass: HomeAssistant, hass_ws_client, user) -> Page:
+    """A connection after the clock moved on: the access token of the
+    fixture lasts 30 minutes, and its connection with it."""
+    refresh = await hass.auth.async_create_refresh_token(user, CLIENT_ID)
+    token = hass.auth.async_create_access_token(refresh)
+    return await _page(hass, hass_ws_client, token)
+
+
+async def _history(page: Page, device_id: str, language: str = "en") -> dict[str, Any]:
+    await page.client.send_json_auto_id(
+        {"type": HISTORY, "device_id": device_id, "language": language}
+    )
+    return await page.client.receive_json()
+
+
+async def test_history_counts_real_states(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client,
+    hass_admin_user,
+    freezer,
+) -> None:
+    clock = Clock(hass, freezer)
+    ap, state_id, _ = _network(hass)
+    await _setup(hass, config_entry)
+    # Two dropouts in one hour, and one with `unavailable` before it.
+    for minutes, state in (
+        (30, "disconnected"),
+        (31, "online"),
+        (40, "disconnected"),
+        (41, "online"),
+        (125, STATE_UNAVAILABLE),
+        (126, "disconnected"),
+        (127, "online"),
+    ):
+        await clock.at(timedelta(minutes=minutes))
+        hass.states.async_set(state_id, state)
+    await clock.at(timedelta(hours=3, minutes=30))
+    await async_wait_recording_done(hass)
+
+    page = await _fresh_page(hass, hass_ws_client, hass_admin_user)
+    result = await _history(page, ap.id)
+    assert result["success"], result
+    # The first state is 20.5 hours after the start of the 24 hours: the
+    # hours before it are not known.
+    assert result["result"] == {
+        "hours": [*[None] * 20, 0, 2, 1, 0],
+        "start": (clock.start - timedelta(hours=20, minutes=30)).isoformat(),
+        "total": 3,
+        "hint": None,
+    }
+
+
+async def test_history_one_query_for_one_entity(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_ws_client, freezer
+) -> None:
+    Clock(hass, freezer)
+    ap, state_id, _ = _network(hass)
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    original = websocket.history.state_changes_during_period
+    with patch.object(
+        websocket.history, "state_changes_during_period", wraps=original
+    ) as query:
+        assert (await _history(page, ap.id))["success"]
+    query.assert_called_once()
+    args, kwargs = query.call_args
+    assert args[3] == state_id
+    assert args[2] - args[1] == timedelta(hours=24)
+    assert kwargs == {"no_attributes": True, "limit": websocket.HISTORY_LIMIT}
+
+
+async def test_history_without_states_is_not_known(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_ws_client, freezer
+) -> None:
+    Clock(hass, freezer)
+    ap, _, _ = _network(hass, state=None)
+    excluded, excluded_id, _ = _network(hass)
+    await _setup(hass, config_entry)
+    await async_wait_recording_done(hass)
+    page = await _page(hass, hass_ws_client)
+    answer = (await _history(page, ap.id))["result"]
+    assert answer["hours"] == [None] * 24
+    assert answer["total"] is None
+
+    # An entity the recorder leaves out: not a single hour is known.
+    with patch.object(
+        get_instance(hass), "entity_filter", lambda entity_id: entity_id != excluded_id
+    ):
+        answer = (await _history(page, excluded.id))["result"]
+    assert answer["hours"] == [None] * 24
+
+
+async def test_history_refused(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client,
+    hass_read_only_access_token: str,
+    freezer,
+) -> None:
+    Clock(hass, freezer)
+    ap, _, _ = _network(hass)
+    lamp = add_device(hass, "hue", (LIGHT,))
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    for device_id in (lamp.id, "no_such_device"):
+        result = await _history(page, device_id)
+        assert not result["success"]
+        assert result["error"]["code"] == "not_found"
+    # Switched off, it has no check `dropouts`.
+    await hass.services.async_call(
+        "dead_parrot",
+        "set_check",
+        {"check": "dropouts", "device_id": ap.id, "level": "off"},
+        blocking=True,
+    )
+    assert not (await _history(page, ap.id))["success"]
+
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id(
+        {"type": HISTORY, "device_id": ap.id, "language": "en"}
+    )
+    result = await client.receive_json()
+    assert not result["success"]
+    assert result["error"]["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize("case", ["before", "within", "unknown", "none", "disabled"])
+async def test_history_hint(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client,
+    freezer,
+    case: str,
+) -> None:
+    clock = Clock(hass, freezer)
+    ap, _, uptime = _network(hass, uptime=case != "none")
+    tz = dt_util.get_default_time_zone()
+    expected = None
+    if case == "before":
+        started = clock.start - timedelta(days=16)
+        hass.states.async_set(uptime, started.isoformat())
+        on = texts.day(started.astimezone(tz).date(), texts.EN, clock.start)
+        expected = f"It has not restarted since {on}, so it was not without power."
+    elif case == "within":
+        started = clock.start - timedelta(minutes=5)
+        hass.states.async_set(uptime, started.isoformat())
+        local = started.astimezone(tz)
+        today = local.date() == clock.start.astimezone(tz).date()
+        when = "today" if today else "yesterday"
+        expected = f"It restarted {when} at {local.strftime('%H:%M')}."
+    elif case == "unknown":
+        hass.states.async_set(uptime, "unknown")
+    elif case == "disabled":
+        hass.states.async_set(uptime, (clock.start - timedelta(days=3)).isoformat())
+        er.async_get(hass).async_update_entity(
+            uptime, disabled_by=er.RegistryEntryDisabler.USER
+        )
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    assert (await _history(page, ap.id))["result"]["hint"] == expected
+
+
+async def test_history_and_the_entry_after_the_end(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client,
+    hass_admin_user,
+    freezer,
+) -> None:
+    """Critical while it drops out; afterwards in *Good to know* with the
+    bars, which still count the dropouts."""
+    clock = Clock(hass, freezer)
+    ap, state_id, _ = _network(hass)
+    await _setup(hass, config_entry)
+    for n in range(5):
+        await clock.at(timedelta(minutes=10 + 2 * n))
+        hass.states.async_set(state_id, "disconnected")
+        await clock.at(timedelta(minutes=11 + 2 * n))
+        hass.states.async_set(state_id, "online")
+    page = await _fresh_page(hass, hass_ws_client, hass_admin_user)
+    await page.subscribe()
+    content = (await page.contents())[-1]
+    (entry,) = _entries(content, overview.NOW)
+    assert entry["history"] == ap.id
+
+    last = clock.start + timedelta(minutes=18)
+    await clock.at(timedelta(minutes=18 + 3 * 60))
+    page = await _fresh_page(hass, hass_ws_client, hass_admin_user)
+    await page.subscribe()
+    content = (await page.contents())[-1]
+    assert _ids_in(content, overview.NOW) == []
+    (entry,) = _entries(content, overview.KNOW)
+    assert entry["id"] == f"dropped:{ap.id}"
+    assert entry["history"] == ap.id
+    at = last.astimezone(dt_util.get_default_time_zone()).strftime("%H:%M")
+    assert entry["subtitle"].startswith(f"Kept dropping out until {at}")
+    await async_wait_recording_done(hass)
+    answer = (await _history(page, ap.id))["result"]
+    assert answer["total"] == 5
+    assert len(answer["hours"]) == dropouts.HOURS
