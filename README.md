@@ -44,6 +44,11 @@ already has. It never reconnects, restarts or changes anything.
 > **Status: beta**, for people who like to test. Please report what you find
 > in the [issues](https://github.com/chriguschneider/hass-dead-parrot/issues).
 
+Administrators get a page in the sidebar that says what needs you, shows the
+whole house and sets up groups and messages; see [Settings](docs/settings.md#the-page-in-the-sidebar).
+
+![The Dead Parrot page in the sidebar](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page.png)
+
 A German guide is in [`docs/de/anleitung.md`](docs/de/anleitung.md).
 
 ## Installation

@@ -9,6 +9,7 @@ Change a check, mute what is known, and make checks of your own. Back to the
 - [Changing a check](#changing-a-check)
 - [Muting what is known](#muting-what-is-known)
 - [Own checks](#own-checks)
+- [The page in the sidebar](#the-page-in-the-sidebar)
 - [The entry in the sidebar](#the-entry-in-the-sidebar)
 
 The built-in defaults are in [checks.md](checks.md); every action and its
@@ -400,6 +401,61 @@ data:
   value: 30
   level: critical
 ```
+
+## The page in the sidebar
+
+Administrators get a page of Dead Parrot in the sidebar, with three tabs. Other
+users do not see it, and it calls only actions of `dead_parrot`.
+
+![The tab Today of the page, with what needs you now and soon](images/page.png)
+
+- **Today** says in one sentence how the house is, then what needs you now and
+  soon, and what is good to know. An integration that is not running is one
+  entry with the devices that hang on it; it is listed after 15 minutes, with
+  the reason Home Assistant gives. Dropouts of network equipment that are over
+  are still listed under *Good to know*, with their bars. Devices
+  that are not back since a restart of Home Assistant are one entry with the
+  time Home Assistant started; it goes when they are back.
+- **House** shows each floor and room with a square per device. At the end it
+  says which devices are not checked and why: you switched the check off, the
+  device is left out in the options, it is often switched off, or it is no
+  device to watch, such as a phone.
+- **Setup** has the areas *Messages*, *Groups* and *Muted*. What you switch or
+  choose there works at once and says *Saved* in its row; what is a form has
+  *Save*. *All other options* leads to the page of the integration.
+
+Hide or move the page with *Edit sidebar* in Home Assistant. The number in its
+entry and the symbol are explained [below](#the-entry-in-the-sidebar).
+
+### Groups of your own, on the page
+
+*Setup → Groups* lists every group with its level, waiting time and number of
+devices; *Change* opens level and waiting time. Below the list, **Add a group
+of your own** opens a form in its place: a name, a search field and a list of
+devices, each with its room and the group it is in now. The search looks in
+name and room and ignores case; what you chose stays chosen while you search,
+and the number chosen is shown. A device that is in another group of your own
+says *moves from* that group. **Save** makes the group, the form closes and the
+row of the new group says *Saved*.
+
+![Setup, Groups: a group of your own with the question before it is deleted](images/page-groups.png)
+
+A group of your own has two more buttons under *Change*: **Name and devices**,
+the same form, and **Delete group**. Deleting cannot be undone, so it asks
+first, in place of the buttons: its devices go back to their automatic groups,
+and what is set for it is gone. *Keep* and Escape send nothing. An error, such
+as a name another group has, stands below the field it is about, and what you
+typed in the other fields stays. The form calls `dead_parrot.set_group`, the
+delete button `dead_parrot.remove_group`.
+
+The page says the levels in other words than a device page:
+
+| On the page | On a device page |
+|---|---|
+| Report at once | `critical` (*Critical*) |
+| Once a day | `daily` (*Daily*) |
+| Only show | `info` (*Info*) |
+| Do not check | `off` (*Off*) |
 
 ## The entry in the sidebar
 

@@ -33,6 +33,9 @@ const kept = {
   area: undefined,
   savedRow: null,
   sent: new Map(),
+  // The devices a group of one's own can be chosen from (`dead_parrot/devices`):
+  // null, or { status: 'loading' | 'done' | 'error', list, error }.
+  devices: null,
   // How far the page was scrolled, and the `data-keep` of the control with the focus.
   scroll: 0,
   focus: null,
@@ -74,6 +77,7 @@ export function forget() {
   kept.area = undefined;
   kept.savedRow = null;
   kept.sent.clear();
+  kept.devices = null;
   kept.scroll = 0;
   kept.focus = null;
   kept.lostAt = null;
@@ -158,6 +162,12 @@ export const setSavedRow = (key) => {
 /** What was sent and saved and no content has confirmed yet, by field. */
 export const sentOf = (field) => (kept.sent.has(field) ? kept.sent.get(field) : undefined);
 export const setSent = (field, value) => kept.sent.set(field, value);
+
+/** The devices of the form of a group, as they are being loaded or were; null before. */
+export const devicesState = () => kept.devices;
+export const setDevicesState = (state) => {
+  kept.devices = state ?? null;
+};
 
 // Every element draws anew when something here changes that it cannot see:
 // an answer can come after Home Assistant built the page anew.

@@ -32,6 +32,16 @@ const WIFI = group({
 });
 const OFTEN = group({ group_id: 'g_often', key: 'often_off', name: 'Often off', devices: 6, level: 'off', after: 720, level_set: true, default: { level: 'daily', after: 720 } });
 
+const HOLIDAY = group({ group_id: 'g_holiday', key: null, name: 'Holiday lamps', own: true, devices: 2, level: 'daily', after: 720 });
+const dev = (id, name, room, group_id = null) => ({ device_id: id, name, room, group_id });
+const DEVICES = [
+  dev('d_lamp_1', 'Hall lamp', 'Hall', 'g_wifi'),
+  dev('d_lamp_2', 'Garden lamp', 'Garden', 'g_holiday'),
+  dev('d_lamp_3', 'Porch lamp', 'Garden', 'g_holiday'),
+  dev('d_sensor', 'Garden sensor', 'Garden', 'g_network'),
+  dev('d_plug', 'Kitchen plug', null, null),
+];
+
 const content = (groups = [group(), WIFI, OFTEN]) => ({
   messages: { targets: [], summary_time: '08:00:00', urgent_breaks_through: true, say_when_over: false, language: 'auto' },
   groups,
@@ -40,7 +50,7 @@ const content = (groups = [group(), WIFI, OFTEN]) => ({
   needs_you: 0,
 });
 
-async function open(first = content(), language = 'en') {
+async function open(first = content(), language = 'en', devices = DEVICES) {
   const subs = [];
   const made = [];
   const hass = {
@@ -52,6 +62,7 @@ async function open(first = content(), language = 'en') {
     dockedSidebar: 'docked',
     connected: true,
     connection: {
+      sendMessagePromise: vi.fn(async () => ({ devices })),
       subscribeMessage: vi.fn(async (callback, msg) => {
         subs.push({ callback, msg });
         return () => {};
@@ -275,5 +286,257 @@ describe('new content', () => {
     await tick();
     expect(words(row(page, 'g_network'))[0]).toBe('Network gear');
     expect(levelSelect(page, 'g_network')).not.toBeNull();
+  });
+});
+
+const byId = (page, id) => $(page, `[data-device="${id}"] input`);
+const nameInput = (page, id = 'new') => $(page, `#f-gname-${id}`);
+const typeIn = (input, value) => {
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+const addButton = (page) => $(page, '[data-keep="group:add"]');
+const buttonNamed = (page, label) => $$(page, 'button').find((node) => node.textContent === label);
+const ownContent = () => content([group(), WIFI, HOLIDAY]);
+
+describe("adding a group of one's own", () => {
+  it('opens a form in place of the button, with the devices, their room and present group', async () => {
+    const { page } = await open(ownContent());
+    expect(addButton(page).textContent).toBe('Add a group of your own');
+    addButton(page).click();
+    await tick();
+    expect(addButton(page)).toBeNull();
+    const labelsOf = $$(page, '[data-form="new"] label.field > span').map((node) => node.textContent);
+    expect(labelsOf).toEqual(['Name', 'Search']);
+    expect(page.shadowRoot.activeElement).toBe(nameInput(page));
+    expect($$(page, '[data-device]').map((node) => node.textContent)).toEqual([
+      'Hall lampHall · Wi-Fi',
+      'Garden lampGarden · Holiday lamps',
+      'Porch lampGarden · Holiday lamps',
+      'Garden sensorGarden · Network',
+      'Kitchen plug',
+    ]);
+    expect($(page, '[data-form="new"] [role=status]').textContent).toBe('0 chosen');
+    expect(buttonNamed(page, 'Cancel')).toBeDefined();
+    expect(buttonNamed(page, 'Save')).toBeDefined();
+  });
+
+  it('sends set_group with exactly what was chosen, in the order of the list', async () => {
+    const { page, made } = await open(ownContent());
+    addButton(page).click();
+    await tick();
+    typeIn(nameInput(page), '  Cellar  ');
+    byId(page, 'd_plug').click();
+    byId(page, 'd_lamp_1').click();
+    expect($(page, '[data-form="new"] [role=status]').textContent).toBe('2 chosen');
+    buttonNamed(page, 'Save').click();
+    expect(calls(made)).toEqual([
+      { action: 'dead_parrot.set_group', data: { name: 'Cellar', devices: ['d_lamp_1', 'd_plug'] } },
+    ]);
+    expect(buttonNamed(page, 'Saving')).toBeDefined();
+  });
+
+  it('closes after saving, says Saved in the row of the new group and puts the focus on it', async () => {
+    const { page, made, send } = await open(ownContent());
+    addButton(page).click();
+    await tick();
+    typeIn(nameInput(page), 'Cellar');
+    buttonNamed(page, 'Save').click();
+    made[0].resolve({ response: { group_id: 'g_cellar' } });
+    await tick();
+    expect($(page, '[data-form]')).toBeNull();
+    expect(addButton(page)).not.toBeNull();
+    send(content([group(), WIFI, HOLIDAY, group({ group_id: 'g_cellar', key: null, name: 'Cellar', own: true, devices: 0 })]));
+    await tick();
+    expect(row(page, 'g_cellar').querySelector('.saved').textContent).toBe('Saved');
+    expect(page.shadowRoot.activeElement).toBe(row(page, 'g_cellar').querySelector('button'));
+  });
+
+  it('says where a device moves from, only once it is chosen', async () => {
+    const { page } = await open(ownContent());
+    addButton(page).click();
+    await tick();
+    expect(byId(page, 'd_lamp_2').closest('label').querySelector('small').textContent).toBe('Garden · Holiday lamps');
+    byId(page, 'd_lamp_2').click();
+    expect(byId(page, 'd_lamp_2').closest('label').querySelector('small').textContent).toBe('Garden · moves from Holiday lamps');
+    byId(page, 'd_sensor').click();
+    expect(byId(page, 'd_sensor').closest('label').querySelector('small').textContent).toBe('Garden · Network');
+  });
+
+  it('shows the error of an existing name at the field and keeps what was typed', async () => {
+    const { page, made } = await open(ownContent());
+    addButton(page).click();
+    await tick();
+    typeIn(nameInput(page), 'Holiday lamps');
+    byId(page, 'd_plug').click();
+    buttonNamed(page, 'Save').click();
+    made[0].reject(Object.assign(new Error('Another group is called Holiday lamps.'), { translation_key: 'group_name_exists' }));
+    await tick();
+    const input = nameInput(page);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.value).toBe('Holiday lamps');
+    expect(byId(page, 'd_plug').checked).toBe(true);
+    const error = $(page, '[data-form] .error');
+    expect(error.textContent).toContain('Another group is called');
+    expect(input.getAttribute('aria-describedby')).toBe(error.id);
+    expect(page.shadowRoot.activeElement).toBe(input);
+  });
+
+  it('cancel changes nothing and forgets the form', async () => {
+    const { page, made } = await open(ownContent());
+    addButton(page).click();
+    await tick();
+    typeIn(nameInput(page), 'Cellar');
+    byId(page, 'd_plug').click();
+    buttonNamed(page, 'Cancel').click();
+    await tick();
+    expect(made).toHaveLength(0);
+    expect($(page, '[data-form]')).toBeNull();
+    expect(page.shadowRoot.activeElement).toBe(addButton(page));
+    addButton(page).click();
+    await tick();
+    expect(nameInput(page).value).toBe('');
+    expect(byId(page, 'd_plug').checked).toBe(false);
+  });
+});
+
+describe('the list of devices', () => {
+  const many = Array.from({ length: 450 }, (_, i) => dev(`d_${i}`, `Lamp ${i}`, i % 2 ? 'Garden' : 'Hall'));
+
+  it('is built once: searching hides rows and never loses a chosen device', async () => {
+    const { page, made } = await open(ownContent(), 'en', many);
+    addButton(page).click();
+    await tick();
+    const first = $(page, '[data-device="d_7"]');
+    expect($$(page, '[data-device]')).toHaveLength(450);
+    byId(page, 'd_7').click();
+    const search = $(page, '[data-form="new"] input[type=search]');
+    typeIn(search, 'LAMP 44');
+    expect($(page, '[data-device="d_7"]')).toBe(first);
+    expect($$(page, '[data-device]').filter((node) => !node.hidden)).toHaveLength(11);
+    typeIn(search, 'garden');
+    expect($$(page, '[data-device]').filter((node) => !node.hidden)).toHaveLength(225);
+    typeIn(search, 'nothing like it');
+    expect($$(page, '[data-device]').filter((node) => !node.hidden)).toHaveLength(0);
+    expect($(page, '[data-form] .pick > p').hidden).toBe(false);
+    typeIn(search, '');
+    byId(page, 'd_9').click();
+    expect($(page, '[data-form="new"] [role=status]').textContent).toBe('2 chosen');
+    typeIn(nameInput(page), 'Two');
+    buttonNamed(page, 'Save').click();
+    expect(made[0].data).toEqual({ name: 'Two', devices: ['d_7', 'd_9'] });
+  });
+
+  it('keeps the name, search and chosen devices when new content comes while typing, and after a new element', async () => {
+    const { page, send } = await open(ownContent());
+    addButton(page).click();
+    await tick();
+    typeIn(nameInput(page), 'Cel');
+    byId(page, 'd_plug').click();
+    typeIn($(page, '[data-form="new"] input[type=search]'), 'plug');
+    nameInput(page).focus();
+    send(content([group({ name: 'Network gear' }), WIFI, HOLIDAY]));
+    await tick();
+    expect(nameInput(page).value).toBe('Cel');
+    expect(words(row(page, 'g_network'))[0]).toBe('Network');
+    document.body.replaceChildren();
+    const again = await open(ownContent());
+    await tick();
+    expect(nameInput(again.page).value).toBe('Cel');
+    expect($(again.page, '[data-form="new"] input[type=search]').value).toBe('plug');
+    expect(byId(again.page, 'd_plug').checked).toBe(true);
+  });
+
+  it('says why it is empty when the devices cannot be loaded', async () => {
+    const { page } = await open(ownContent());
+    page.hass.connection.sendMessagePromise.mockRejectedValueOnce(new Error('Dead Parrot is not loaded'));
+    addButton(page).click();
+    await tick();
+    expect($(page, '[data-form] .error').textContent).toContain('The devices cannot be loaded. Dead Parrot is not loaded');
+  });
+});
+
+describe("a group of one's own", () => {
+  it('has Name and devices and Delete group, only when it is its own', async () => {
+    const { page } = await open(ownContent());
+    opens(page, 'g_network');
+    expect(buttonNamed(page, 'Delete group')).toBeUndefined();
+    opens(page, 'g_holiday');
+    expect(row(page, 'g_holiday').querySelector('.acts button.plain').textContent).toBe('Name and devices');
+    expect(buttonNamed(page, 'Delete group').classList.contains('plain')).toBe(true);
+  });
+
+  it('changes the name and the devices: the form has what is in the group', async () => {
+    const { page, made } = await open(ownContent());
+    opens(page, 'g_holiday');
+    buttonNamed(page, 'Name and devices').click();
+    await tick();
+    expect(nameInput(page, 'g_holiday').value).toBe('Holiday lamps');
+    expect($(page, '[data-form="g_holiday"] [role=status]').textContent).toBe('2 chosen');
+    expect(byId(page, 'd_lamp_2').checked).toBe(true);
+    expect(byId(page, 'd_lamp_1').checked).toBe(false);
+    typeIn(nameInput(page, 'g_holiday'), 'Summer lamps');
+    byId(page, 'd_lamp_3').click();
+    byId(page, 'd_plug').click();
+    buttonNamed(page, 'Save').click();
+    expect(calls(made)).toEqual([
+      { action: 'dead_parrot.set_group', data: { name: 'Summer lamps', group_id: 'g_holiday', devices: ['d_lamp_2', 'd_plug'] } },
+    ]);
+    made[0].resolve({ response: { group_id: 'g_holiday' } });
+    await tick();
+    expect($(page, '[data-form]')).toBeNull();
+    expect(row(page, 'g_holiday').querySelector('.saved').textContent).toBe('Saved');
+    expect(page.shadowRoot.activeElement).toBe(row(page, 'g_holiday').querySelector('button'));
+  });
+
+  it('asks before deleting, with the number of devices, and sends remove_group only after Delete group', async () => {
+    const { page, made } = await open(ownContent());
+    opens(page, 'g_holiday');
+    buttonNamed(page, 'Delete group').click();
+    await tick();
+    expect(made).toHaveLength(0);
+    const asking = $(page, '.ask');
+    expect(asking.querySelector('strong').textContent).toBe('Delete “Holiday lamps”?');
+    expect(asking.querySelector('p').textContent).toBe(
+      'Its 2 devices go back to their automatic groups, and what is set here is gone. This cannot be undone.',
+    );
+    expect([...asking.querySelectorAll('button')].map((node) => node.textContent)).toEqual(['Keep', 'Delete group']);
+    expect(asking.querySelectorAll('button')[1].classList.contains('danger')).toBe(true);
+    expect(page.shadowRoot.activeElement).toBe(asking.querySelector('button'));
+    asking.querySelectorAll('button')[1].click();
+    expect(calls(made)).toEqual([{ action: 'dead_parrot.remove_group', data: { group_id: 'g_holiday' } }]);
+    made[0].resolve();
+    await tick();
+    expect($(page, '.ask')).toBeNull();
+  });
+
+  it('sends nothing on Keep and on Escape', async () => {
+    const { page, made } = await open(ownContent());
+    opens(page, 'g_holiday');
+    buttonNamed(page, 'Delete group').click();
+    await tick();
+    buttonNamed(page, 'Keep').click();
+    await tick();
+    expect($(page, '.ask')).toBeNull();
+    expect(page.shadowRoot.activeElement).toBe(buttonNamed(page, 'Delete group'));
+    buttonNamed(page, 'Delete group').click();
+    await tick();
+    $(page, '.ask').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await tick();
+    expect($(page, '.ask')).toBeNull();
+    expect(made).toHaveLength(0);
+  });
+
+  it('says it in German', async () => {
+    const { page } = await open(ownContent(), 'de');
+    expect(addButton(page).textContent).toBe('Eigene Gruppe hinzufügen');
+    opens(page, 'g_holiday');
+    buttonNamed(page, 'Gruppe löschen').click();
+    await tick();
+    expect($(page, '.ask strong').textContent).toBe('«Holiday lamps» löschen?');
+    expect($(page, '.ask p').textContent).toBe(
+      'Ihre 2 Geräte gehen zurück in ihre automatischen Gruppen, und was hier eingestellt ist, ist weg. Das lässt sich nicht rückgängig machen.',
+    );
+    expect(buttonNamed(page, 'Behalten')).toBeDefined();
   });
 });
