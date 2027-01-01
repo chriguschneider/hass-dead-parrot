@@ -164,7 +164,8 @@ at that time, the look is made up once after the startup grace.
 - **A change found is a question.** *Battery change: yes* enters it at the
   moment it was found, *Battery change: no* enters nothing. Both are
   unavailable while there is no question; a question closes by itself after
-  14 days. `dead_parrot.get_batteries` shows it as `question`. With a message
+  14 days. `dead_parrot.get_batteries` shows it as `question`,
+  `dead_parrot.answer_battery_change` answers it. With a message
   target the question also comes to the phone ([messages.md](messages.md)).
 - **It stops asking once learned.** After 5 Yes in a row to `sure` questions,
   over the whole house, a `sure` change is entered without asking; the date
@@ -234,7 +235,8 @@ changes its waiting time keeps the level set for all devices.
   limit. The same holds for `dead_parrot.reset_check` and for an edited own
   check.
 - `dead_parrot.reset_check` removes the setting of one scope: what is below it
-  applies again.
+  applies again. With `fields: [level]` or `[after]` only that field goes back
+  and the rest of the setting stays.
 - `dead_parrot.get_settings` returns every setting with its registry id,
   name and entity id and the built-in default it replaces, and every mute
   with its device id, name, check and end (`until`, null without an end). A
@@ -299,7 +301,8 @@ the device does not change and the check gets `muted_until`. Only
 level and does not decide its state, and the attribute `muted` counts the
 devices with at least one muted problem. A mute ends by itself at that moment,
 noticed within a minute; `dead_parrot.unmute` ends it earlier, without
-`check` every mute of the device.
+`check` every mute of the device. Both take a list of devices too; a mute of
+a list is all or nothing.
 
 ```yaml
 # The garden sensor is put away for the winter.

@@ -9,6 +9,12 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Mute several devices at once.** `dead_parrot.mute` and `dead_parrot.unmute` take a list of devices. If one of them is unknown or lacks the check, nothing is muted and the error names it. *Requires restart.*
+- **Take back only the level or only the waiting time.** `dead_parrot.reset_check` has `fields` (`level`, `after`); the rest of the setting stays. *Requires restart.*
+- **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
+
 ## [v0.1.0-beta.3] — 2027-01-01
 
 ![Left, the form Add group with a name, its devices, the level when offline and the waiting time in minutes; right, the page of a group that is critical after 15 minutes offline and has one device.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/groups.png)

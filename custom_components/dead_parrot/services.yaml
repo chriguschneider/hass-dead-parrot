@@ -74,11 +74,20 @@ reset_check:
       example: "locks"
       selector:
         text:
+    fields:
+      example: '["level"]'
+      selector:
+        select:
+          multiple: true
+          options:
+            - level
+            - after
 mute:
   fields:
     device_id:
       selector:
         device:
+          multiple: true
     check:
       example: "battery"
       selector:
@@ -92,6 +101,7 @@ unmute:
     device_id:
       selector:
         device:
+          multiple: true
     check:
       example: "battery"
       selector:
@@ -188,3 +198,13 @@ set_battery:
       selector:
         object:
 get_batteries:
+answer_battery_change:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device:
+    changed:
+      required: true
+      selector:
+        boolean:
