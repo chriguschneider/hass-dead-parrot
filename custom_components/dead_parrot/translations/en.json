@@ -77,11 +77,25 @@
       },
       "battery_replaced_now": {
         "name": "Battery replaced now"
+      },
+      "battery_change_yes": {
+        "name": "Battery change: yes"
+      },
+      "battery_change_no": {
+        "name": "Battery change: no"
       }
     },
     "date": {
       "battery_replaced": {
-        "name": "Battery replaced"
+        "name": "Battery replaced",
+        "state_attributes": {
+          "source": {
+            "name": "Source",
+            "state": {
+              "detected": "Detected"
+            }
+          }
+        }
       }
     },
     "event": {
@@ -128,7 +142,8 @@
             "name": "Source",
             "state": {
               "sensor": "The device",
-              "same_model": "Same model"
+              "same_model": "Same model",
+              "library": "Library"
             }
           }
         }
@@ -172,7 +187,8 @@
             "name": "Source",
             "state": {
               "sensor": "The device",
-              "same_model": "Same model"
+              "same_model": "Same model",
+              "library": "Library"
             }
           }
         }

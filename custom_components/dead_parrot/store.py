@@ -1,8 +1,8 @@
 """Open incidents and accepted moments in `.storage/dead_parrot`, the start of
 outages and the new devices in `.storage/dead_parrot.devices`, changed checks
 and mutes in `.storage/dead_parrot.settings`, what was sent to the phone in
-`.storage/dead_parrot.messages`, battery type and changes in
-`.storage/dead_parrot.batteries`.
+`.storage/dead_parrot.messages`, battery type, changes and open questions
+about a change in `.storage/dead_parrot.batteries`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
 Incidents are keyed by entity registry id, devices by device registry id, so a
@@ -100,6 +100,8 @@ class DeviceRecords:
     of an own check, so a running waiting time survives a restart (#54).
     `reports` is the latest report of the sensors of a `not_reported` check,
     by its key, so that a reload or a restart does not end its problem (#60).
+    `connected_since` is since when each connection sensor has been `on`, by
+    its entity registry id: its check is there after 7 days (#98).
     `members` are the registry ids of the group of a device with more than
     one, so that its main entry stays and what is kept moves along when the
     main entry goes; `names` the check name of each fault and value sensor by
@@ -117,6 +119,7 @@ class DeviceRecords:
     fault_since: dict[str, dict[str, datetime]] = field(default_factory=dict)
     values: dict[str, dict[Level, datetime]] = field(default_factory=dict)
     reports: dict[str, datetime] = field(default_factory=dict)
+    connected_since: dict[str, datetime] = field(default_factory=dict)
     members: dict[str, set[str]] = field(default_factory=dict)
     names: dict[str, str] = field(default_factory=dict)
     first_run: bool = False
@@ -188,6 +191,11 @@ class DeviceRecords:
             data["reports"] = {
                 key: last.isoformat() for key, last in sorted(self.reports.items())
             }
+        if self.connected_since:
+            data["connected_since"] = {
+                ref: since.isoformat()
+                for ref, since in sorted(self.connected_since.items())
+            }
         if self.names:
             data["names"] = dict(sorted(self.names.items()))
         return data
@@ -255,6 +263,10 @@ class DeviceStore:
         for key, last in reports.items() if isinstance(reports, dict) else ():
             if (moment := _moment(last)) is not None:
                 records.reports[str(key)] = moment
+        connected = data.get("connected_since")
+        for ref, since in connected.items() if isinstance(connected, dict) else ():
+            if (moment := _moment(since)) is not None:
+                records.connected_since[str(ref)] = moment
         names = data.get("names")
         for registry_id, name in names.items() if isinstance(names, dict) else ():
             if isinstance(name, str):

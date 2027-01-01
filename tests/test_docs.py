@@ -34,9 +34,9 @@ def _read(path: Path) -> str:
 
 # Platforms whose entities sit on the device page of every watched device
 # (ADR-0009): their ids begin with the device's name, so the guides name them
-# as `select.<device>_when_offline`. Of the buttons only these do (#74).
+# as `select.<device>_when_offline`. Of the buttons only these do (#74, #95).
 DEVICE_PLATFORMS = ("date", "number", "select", "switch")
-DEVICE_BUTTONS = ("battery_replaced_now",)
+DEVICE_BUTTONS = ("battery_replaced_now", "battery_change_yes", "battery_change_no")
 # Entities on the page of each group (ADR-0010), named after the key of the
 # group: the sensor of its own, and the two settings the device page has too.
 GROUP_SENSORS = ("devices",)

@@ -70,6 +70,7 @@ from .const import (
     signal_device_health,
 )
 from .levels import Answer, CheckResult, worse
+from .replacements import BatteryChanges
 from .settings import OFF
 from .store import IncidentStore
 from .watcher import DeviceWatcher
@@ -198,6 +199,14 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # Before the first look at the devices: a setting of a group that has
         # no subentry is forgotten then (ADR-0010).
         self.devices.group_ids = group_ids(entry)
+        # The daily look for battery changes (#95).
+        self.battery_changes = BatteryChanges(
+            hass,
+            entry,
+            self.devices,
+            lambda: self._count_from,
+            self.async_update_listeners,
+        )
         # Sensors seen with a state other than `unavailable` since setup; one
         # that never was is not reported as gone.
         self._seen: set[str] = set()
@@ -278,6 +287,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if self._count_from is _NOT_YET:
             entry.async_on_unload(async_at_started(self.hass, self._async_started))
         self.devices.async_start(entry)
+        self.battery_changes.async_start()
 
     @property
     def grace_end(self) -> datetime:
@@ -364,6 +374,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if device_ids is None:
             self.async_update_listeners()
             return
+        # A device that gains or loses its last check gains or loses its
+        # Health, which the listeners add and remove (#99).
+        if before.keys() != self.health.keys():
+            self.async_update_listeners()
         changed = device_ids | {
             device_id
             for device_id in before.keys() | self.health.keys()
@@ -574,6 +588,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
 
     async def _async_update_data(self) -> dict[str, DeviceCheck]:
         self.devices.async_update_devices()
+        await self.devices.async_update_library()
         # A device left out, or on a radio left out, is simply not there: an
         # open problem of it ends like that of a vanished device.
         found = {

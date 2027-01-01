@@ -8,6 +8,7 @@ import pytest
 
 from custom_components.dead_parrot import texts
 from custom_components.dead_parrot.checks import BATTERY, DROPOUTS, OFFLINE, SIGNAL
+from custom_components.dead_parrot.checks.fault import LOST
 from custom_components.dead_parrot.defaults import FAULT_CLASSES
 from custom_components.dead_parrot.levels import Level
 from custom_components.dead_parrot.messages import (
@@ -156,6 +157,59 @@ def test_the_examples_of_the_issue() -> None:
         "Access Point Attic: Batterie 8 %",
         "Front Door Lock: Batterie 9.5 %",
     ]
+
+
+@pytest.mark.parametrize("key", ["connectivity", "ethernet", "connection_state"])
+def test_a_lost_connection_says_so(key: str) -> None:
+    """Whatever the key of the sensor: the connection is lost (#98)."""
+    bridge = Problem(
+        "d",
+        f"fault:{key}",
+        Level.CRITICAL,
+        LOST,
+        NOW - timedelta(minutes=15),
+        affected=10,
+        entity="binary_sensor.leak",
+    )
+    assert render(Message(CRITICAL, "t", (bridge,)), DE, NOW, NAMES) == (
+        "Garden Sensor",
+        "Seit 15 Minuten keine Verbindung. 10 Geräte sind betroffen.",
+    )
+    assert render(Message(CRITICAL, "t", (bridge,)), EN, NOW, NAMES) == (
+        "Garden Sensor",
+        "Connection lost for 15 minutes. 10 devices are affected.",
+    )
+    ended = Ended(bridge, NOW + timedelta(minutes=45))
+    assert texts.over_text(ended, DE, NAMES) == "hatte 1 Stunde keine Verbindung"
+    assert texts.over_text(ended, EN, NAMES) == "had no connection for 1 hour"
+    for lang in LANGUAGES:
+        assert texts.label(bridge, lang, NAMES) == texts._pick(texts._LOST, lang)
+        assert "problem" not in texts.line(bridge, lang, NOW, NAMES).lower()
+
+
+def test_a_stopped_app_is_not_running() -> None:
+    """An app of the Supervisor that has stopped (#99)."""
+    app = Problem(
+        "d",
+        "fault:running",
+        Level.DAILY,
+        "fault",
+        NOW - timedelta(minutes=15),
+        entity="binary_sensor.leak",
+    )
+    assert render(Message(CRITICAL, "t", (app,)), DE, NOW, NAMES) == (
+        "Garden Sensor",
+        "Läuft seit 15 Minuten nicht.",
+    )
+    assert render(Message(CRITICAL, "t", (app,)), EN, NOW, NAMES) == (
+        "Garden Sensor",
+        "Not running for 15 minutes.",
+    )
+    assert texts.label(app, DE, NAMES) == "läuft nicht"
+    assert texts.label(app, EN, NAMES) == "is not running"
+    ended = Ended(app, NOW + timedelta(minutes=45))
+    assert texts.over_text(ended, DE, NAMES) == "lief 1 Stunde nicht"
+    assert texts.over_text(ended, EN, NAMES) == "was not running for 1 hour"
 
 
 def test_a_battery_says_what_is_needed() -> None:

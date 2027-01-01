@@ -209,6 +209,9 @@ Helfern. Es gilt die erste passende Zeile:
 | `huawei_solar` | Sensoren `alarm`, `alarms`, alles ausser `None` | `daily` | 5 Minuten |
 | jede | Klasse `moisture` | kein Standard: ein Leck oder einfach Regen | |
 | jede andere | Klasse `problem`, `safety` | kein Standard | |
+| `aiper`; jede mit dem Schlüssel `cloud`, `internet` oder `vpn` | Klasse `connectivity` | nicht überwacht | |
+| jede andere | Klasse `connectivity`, `off` ist das Problem ([Verbindung verloren](#verbindung-verloren)) | `daily`, `critical` bei einer Bridge | 15 Minuten |
+| `hassio` | Klasse `running`, `off` ist das Problem ([eine App ist gestoppt](#eine-app-ist-gestoppt)) | `daily` | 15 Minuten |
 
 Der Sensor muss die ganze Zeit der letzten Spalte im Störungszustand sein
 (`on`, `jammed`, ein Fehler); bis dahin antwortet die Prüfung `ok` mit
@@ -221,6 +224,82 @@ Problem. Ein Störungssensor, der `unavailable` ist, ist unbekannt.
 Ein Störungssensor ohne Standard antwortet `unset`: Er wird aufgeführt, hat
 keine Stufe und ändert den Zustand des Geräts nie. `sensor.dead_parrot_health`
 zählt solche Sensoren in `unset`.
+
+#### Verbindung verloren
+
+Ein Gerät, das da ist, aber seine Verbindung verloren hat, ist ein Problem: zum
+Beispiel die Bridge von Zigbee2MQTT, deren *Connection state* `off` ist,
+während Home Assistant und MQTT laufen. Jeder binäre Sensor der Klasse
+`connectivity` der eigenen Integration des Geräts ist ein Störungssensor, dessen
+Störungszustand `off` ist, benannt wie die anderen (`fault:connectivity`,
+`fault:ethernet`). Es braucht keine Einrichtung.
+
+- Er ist nach 15 Minuten `daily`, und nach 15 Minuten `critical`, wenn ein
+  anderes überwachtes Gerät am Gerät hängt (eine Bridge), mit `reason:
+  connection_lost`. Die Meldungen sagen, dass die Verbindung verloren ist.
+- **Nur, was sonst `on` ist:** Die Prüfung gibt es, sobald der Sensor 7 Tage
+  lang `on` war. Ein `off`, das kürzer ist als seine Wartezeit, unterbricht die
+  7 Tage nicht, `unavailable` und `unknown` auch nicht; ein längeres beginnt
+  sie von vorn. Ein unbenutzter Netzwerkanschluss ist nie `on` und meldet darum
+  nie etwas. Eine Stufe für diesen einen Sensor mit `dead_parrot.set_check`
+  (`entity_id`) startet die Prüfung sofort.
+- Nicht überwacht: `aiper` (ein Poolroboter ist unter Wasser nicht erreichbar),
+  die Schlüssel `cloud`, `internet` und `vpn` jeder Integration (ein Dienst
+  oder eine Wahl, nicht das Gerät), Telefone, Sensoren von Helfern, Sensoren
+  ohne Gerät und die Verbindungen von Diensten.
+- **Nicht doppelt:** Solange das Gerät offline ist (Wartezeit oder Problem),
+  antwortet die Prüfung `unknown` mit `reason: offline`. Ein Sensor, den eine
+  eigene Prüfung verwendet, hat keine solche Prüfung; wird die eigene Prüfung
+  entfernt, ist sie wieder da.
+- Eine verlorene Verbindung erklärt das `offline` dessen, was am Gerät hängt,
+  wie [unten](#woran-ein-gerät-hängt).
+
+Die 7 Tage, die 15 Minuten, die Stufen und was nicht überwacht wird, sind
+Annahmen, nicht gemessen (ADR-0008, Nachtrag 2026-12-31).
+
+#### Eine App ist gestoppt
+
+Eine App von Home Assistant (Add-on), die sonst läuft und gestoppt ist, ist
+ein Problem: `fault:running`, nach 15 Minuten `daily`, auf dem Gerät der App.
+Die Meldung sagt, dass sie nicht läuft.
+
+- **Zuerst den Sensor aktivieren.** Home Assistant legt für jede App einen
+  binären Sensor *Running* an, aber deaktiviert. Öffne das Gerät der App
+  (Integration *Home Assistant Supervisor*) und aktiviere seinen Sensor
+  *Running*. Überwacht werden nur Apps, deren Sensor du aktiviert hast; Dead
+  Parrot aktiviert nichts.
+- **Nur, was sonst läuft:** Wie bei einer
+  [verlorenen Verbindung](#verbindung-verloren) gibt es die Prüfung, sobald der
+  Sensor 7 Tage lang `on` war, oder sofort, wenn du mit `dead_parrot.set_check`
+  (`entity_id`) eine Stufe für diesen Sensor setzt. Home Assistant sagt nicht,
+  ob eine App von selbst startet; eine App, die nur bei Bedarf läuft, eine
+  Stunde am Tag, bekommt die Prüfung darum nie. Ein Stopp unter 15 Minuten, etwa
+  für ein Update oder ein Backup, bleibt still.
+- Das Gerät der App hat kein `offline` und bekommt seinen Health-Sensor erst,
+  wenn es die Prüfung gibt. Solange der Supervisor weg ist, ist der Sensor
+  `unavailable` und die Prüfung antwortet `unknown`, ohne Meldung.
+- Eine App, die du für immer gestoppt hast: Schalte die Prüfung mit `set_check`
+  (`level: off`) aus oder stelle sie stumm. Für eine wichtige App setze
+  `level: critical` und `urgent: true`.
+- Ein Sensor, den eine eigene Prüfung verwendet, hat keine solche Prüfung.
+
+Die 7 Tage, die 15 Minuten und die Stufe sind Annahmen, nicht gemessen
+(ADR-0008, Nachtrag 2026-12-31).
+
+#### Offene Updates
+
+Wie viele Updates warten, ist eine Zahl für das ganze Haus, keine Prüfung: das
+Attribut `updates` von `sensor.dead_parrot_health`, mit `count` und
+`by_integration` (`integration`, `count`, die höchste zuerst). Gezählt wird
+jede aktivierte `update`-Entität, die `on` ist; eine übersprungene Version ist
+`off` und zählt nicht, ebenso wenig `unavailable` oder ein Gerät, das du
+ausgelassen hast.
+
+Es ist nur eine Information: keine Meldung, kein Ereignis, keine Zeile in einer
+Zusammenfassung, keine Prüfung auf einem Gerät, und es ändert weder den
+Health-Zustand eines Geräts noch den Zustand des Hauses. Ein Haus mit Hunderten
+von Update-Entitäten würde sonst verdecken, was zählt. Die Liste der Updates
+steht in Home Assistant unter *Einstellungen*.
 
 ### Das System und andere Werte
 
@@ -259,7 +338,8 @@ Ein Gerät hängt an seiner Bridge (dem Gerät, über das es in Home Assistant
 verbunden ist) und, bei einem WLAN-Gerät, das UniFi auch als Client sieht, am
 Access Point, mit dem der Client zuletzt verbunden war. Begann das Problem
 `offline` oder `weaker` des Geräts höchstens 30 Minuten vor dem Problem
-(`offline` oder `dropouts`) dessen, woran es hängt, oder währenddessen, ist es
+(`offline`, `dropouts` oder eine [verlorene Verbindung](#verbindung-verloren))
+dessen, woran es hängt, oder währenddessen, ist es
 erklärt: Es erhält `cause` mit der Geräte-ID der Bridge oder des Access Points,
 und seine Stufe sinkt auf `info`. Ein solches Gerät zählt in
 `sensor.dead_parrot_health` als `affected`, nicht unter einer Stufe; seine
@@ -361,7 +441,7 @@ Einstellungen sind weg.
 
 ### Batterietyp und Wechsel
 
-Jedes Gerät mit der Prüfung `battery` hat vier weitere Bedienelemente unter
+Jedes Gerät mit der Prüfung `battery` hat sechs weitere Bedienelemente unter
 *Konfiguration*, nur für Administratoren. Sie ersetzen, wofür viele Battery
 Notes brauchen.
 
@@ -373,17 +453,24 @@ Notes brauchen.
   Typ, der nicht in der Liste steht, tragen Sie mit `dead_parrot.set_battery`
   ein; danach ist er eine Option. Solange nichts eingetragen ist, zeigt er,
   was das Gerät selbst nennt (Matter), sonst den Typ, der bei einem anderen
-  Gerät desselben Herstellers und Modells im Haus eingetragen ist; dann hat er
-  das Attribut `source` (`sensor` oder `same_model`). Sonst ist er unbekannt.
+  Gerät desselben Herstellers und Modells im Haus eingetragen ist, sonst den
+  Typ der Gerätebibliothek und danach der Bibliothek von Battery Notes; dann
+  hat er das Attribut `source` (`sensor`, `same_model` oder `library`). Sonst
+  ist er unbekannt. Einen eingetragenen Typ ändert die Bibliothek nie. Ein Typ
+  der Bibliothek, der nicht in der Liste steht, ist ebenfalls eine Option.
 - **Batterieanzahl** (`number.<device>_battery_quantity`): wie viele, eine
   ganze Zahl von 1 bis 100. Ein gewählter Typ behält die angezeigte Anzahl
   und umgekehrt. Solange nichts eingetragen ist, kommt sie mit dem Typ, mit
   derselben `source`.
 - **Batterie gewechselt** (`date.<device>_battery_replaced`): der Tag des
   letzten Wechsels. Ein Datum hier korrigiert den letzten Wechsel, oder ist
-  der erste.
+  der erste. Das Attribut `source` ist `detected`, wenn Dead Parrot den
+  Wechsel selbst eingetragen hat.
 - **Batterie jetzt gewechselt** (`button.<device>_battery_replaced_now`): ein
   Wechsel jetzt. Jeder Wechsel bleibt gespeichert, keiner wird überschrieben.
+- **Batteriewechsel: ja** und **Batteriewechsel: nein**
+  (`button.<device>_battery_change_yes`, `button.<device>_battery_change_no`):
+  die Antwort auf einen erkannten Wechsel, siehe unten.
 
 Mit `dead_parrot.set_battery` setzen Sie Typ (`type`), Anzahl (`quantity`),
 Notiz (`note`) und alle Wechsel (`replaced`, Zeitpunkte mit Zeitzone; ersetzt
@@ -398,6 +485,35 @@ gibt Home Assistant einem wieder hinzugefügten Gerät seine alte ID zurück.
 Solange Battery Notes seinen Sensor `battery_plus` an ein Gerät hängt, liest
 Dead Parrot den Stand dort. Fehlt er, übernimmt der eigene Batteriesensor des
 Geräts, ohne Meldung und ohne dass ein laufendes Problem neu beginnt.
+
+#### Erkannte Batteriewechsel
+
+Einmal am Tag, zur Zeit der Zusammenfassung (Option `summary_time`, auch ohne
+Ziel für Meldungen), liest Dead Parrot die stündlichen Statistiken der letzten
+60 Tage jedes Batteriesensors und sucht nach einer neuen Batterie. Nicht dabei
+sind binäre Batteriesensoren, der Typ `Rechargeable`, Geräte, die sich selbst
+laden, und Sensoren ohne Statistik. Lief Home Assistant zu dieser Zeit nicht,
+wird die Suche nach der Schonfrist beim Start einmal nachgeholt.
+
+- **Ein gefundener Wechsel ist eine Frage.** *Batteriewechsel: ja* trägt ihn
+  zum gefundenen Zeitpunkt ein, *Batteriewechsel: nein* trägt nichts ein.
+  Ohne Frage sind beide nicht verfügbar; eine Frage schliesst sich nach 14
+  Tagen von selbst. `dead_parrot.get_batteries` zeigt sie als `question`.
+- **Ausgelernt hört das Fragen auf.** Nach 5 Ja hintereinander auf `sure`-Fragen,
+  im ganzen Haus, wird ein `sure`-Wechsel ohne Frage eingetragen; das Datum
+  hat dann `source: detected`. *Batteriewechsel: nein* nimmt einen solchen
+  Eintrag 30 Tage lang zurück, ebenso, wenn er in `replaced` von
+  `dead_parrot.set_battery` fehlt; beides setzt die Zählung auf 0. Ein
+  `unsure`-Wechsel wird immer gefragt.
+- **Nie doppelt.** Ein von Hand eingetragener Wechsel innerhalb von 3 Tagen
+  um einen gefundenen ist derselbe: Er wird weder gefragt noch nochmals
+  eingetragen. Das Datum oder *Batterie jetzt gewechselt* innerhalb von 3
+  Tagen um eine offene Frage beantworten sie mit Ja, zum gefundenen
+  Zeitpunkt. Nach einer Frage oder einem Eintrag bleibt das Gerät 14 Tage in
+  Ruhe.
+- **Neue Firmware** innerhalb eines Tages um den Anstieg macht einen Wechsel
+  nie `sure`: Dead Parrot behält den Zeitpunkt der letzten neuen
+  Firmware-Version eines Geräts 14 Tage.
 
 ### Eine Prüfung ändern
 
@@ -686,7 +802,7 @@ Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
 `fault:…`, `value:…`, `own:…`), je mit `answer` (`problem`, `ok`, `unknown`,
 oder `unset` für einen Störungssensor ohne Standard), `level`, `reason`
 (`weaker`, `weak`, `learning_rule`, `gone`, `waiting`, `dropouts`, `integration`, `low`,
-`fault`, `missing` oder die Bedingung einer Wert- oder eigenen Prüfung:
+`fault`, `connection_lost`, `offline`, `missing` oder die Bedingung einer Wert- oder eigenen Prüfung:
 `above`, `below`, `on`, `off`, `equal`, `not_equal`, `older_than`,
 `not_reported`), `value` (dBm, `lqi` bei Zigbee, Aussetzer der letzten Stunde, Batterie in
 Prozent, die Zahl einer Wertprüfung oder das Alter eines Zeitpunkts in
@@ -712,17 +828,19 @@ und es löst kein Ereignis aus.
 
 | Entität | Was sie ist |
 |---|---|
-| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm oder erklärt sind, zählt unter keiner Stufe, auch nicht unter `ok` oder `unknown`. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. |
+| `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm oder erklärt sind, zählt unter keiner Stufe, auch nicht unter `ok` oder `unknown`. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. `updates` sagt, wie viele Updates offen sind: `count`, und `by_integration` mit `integration` und `count`, die höchste zuerst; gezählt werden aktivierte `update`-Entitäten, die `on` sind (eine übersprungene Version ist `off`), nicht die eines ausgelassenen Geräts. Es ist nur eine Information: Es ändert weder den Zustand noch einen Health-Sensor, sendet nichts und wird nicht in der Datenbank gespeichert ([Offene Updates](#offene-updates)). |
 | `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 | `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`: die Stufe seiner Gruppe, nach einer Einstellung für die Gruppe oder für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist. Eine Stufe behält die für dieses Gerät gesetzte Wartezeit; der Standard nimmt Stufe und Wartezeit zurück. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `number.<device>_offline_after` | Auf denselben Geräten, unter *Konfiguration*: die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis 20160. Sie setzt `after` dieses Geräts. Nicht verfügbar, solange die Prüfung aus ist. Nur Administratoren. |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
-| `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor` oder `same_model`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
+| `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor`, `same_model` oder `library`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
 | `number.<device>_battery_quantity` | Auf denselben Geräten: wie viele Batterien, 1 bis 100; unbekannt, solange nichts eine Anzahl nennt. Eine nicht eingetragene Anzahl kommt mit dem Typ und hat dieselbe `source`. Nur Administratoren. |
-| `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel. Nur Administratoren. |
-| `button.<device>_battery_replaced_now` | Auf denselben Geräten: ein Batteriewechsel jetzt. Jeder Wechsel bleibt. Nur Administratoren. |
+| `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel; innerhalb von 3 Tagen um eine offene Frage beantwortet es sie mit Ja. Das Attribut `source` ist `detected`, wenn Dead Parrot den Wechsel selbst eingetragen hat, sonst null. Nur Administratoren. |
+| `button.<device>_battery_replaced_now` | Auf denselben Geräten: ein Batteriewechsel jetzt. Jeder Wechsel bleibt. Innerhalb von 3 Tagen um eine offene Frage beantwortet er sie mit Ja. Nur Administratoren. |
+| `button.<device>_battery_change_yes` | Auf denselben Geräten: Ja auf die Frage, ob die Batterie gewechselt wurde; der Wechsel wird zum gefundenen Zeitpunkt eingetragen. Ohne offene Frage nicht verfügbar. Nur Administratoren; siehe [Erkannte Batteriewechsel](#erkannte-batteriewechsel). |
+| `button.<device>_battery_change_no` | Auf denselben Geräten: Nein auf die offene Frage, nichts wird eingetragen. Ohne Frage nimmt er einen Wechsel, den Dead Parrot selbst eingetragen hat, 30 Tage lang zurück. Sonst nicht verfügbar. Nur Administratoren. |
 | `select.dead_parrot_<group>_when_offline` | Auf der Seite jeder Gruppe, unter dem Gerät Dead Parrot, unter *Konfiguration*: die Stufe von `offline` für ihre Geräte. Der Standard der Gruppe (`default_…`: die Tabelle nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die für ihre Geräte gilt, in Minuten. Der Standard nimmt Stufe und Wartezeit der Gruppe zurück. Nur Administratoren; siehe [Gruppen](#gruppen). |
 | `number.dead_parrot_<group>_offline_after` | Auf derselben Seite: die Wartezeit von `offline` für ihre Geräte, in Minuten, 1 bis 20160. Sie setzt `after` der Gruppe. Nur Administratoren. |
 | `sensor.dead_parrot_<group>_devices` | Auf derselben Seite, Diagnose: wie viele Geräte in der Gruppe sind. |
@@ -733,8 +851,8 @@ nicht mehr.
 Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
 und die IDs des Zustandssensors und der Bedienelemente eines Geräts enden nach
 dem Namen des Geräts auf `_health`, `_when_offline`, `_offline_after`, `_muted`,
-`_battery_type`, `_battery_quantity`, `_battery_replaced` und
-`_battery_replaced_now`; die
+`_battery_type`, `_battery_quantity`, `_battery_replaced`,
+`_battery_replaced_now`, `_battery_change_yes` und `_battery_change_no`; die
 angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 `pets`, `often_off`, `network`, `locks`, `solar`, `bluetooth`, `matter`,
 `zwave`, `zigbee`, `wifi` oder `other`.
@@ -754,8 +872,8 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 | `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende, solange `urgent_breaks_through` eingeschaltet ist. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
 | `dead_parrot.set_own_check` | Administratoren: eine eigene Prüfung anlegen (`name`, `entity_id`, `condition`, `value`, `level`, `after` oder `steps`, `urgent`) oder mit `check` eine ändern. Die Antwort nennt ihr `check`. |
 | `dead_parrot.remove_own_check` | Administratoren: eine eigene Prüfung (`check`) samt ihren Stummschaltungen entfernen. |
-| `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
-| `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note` und `replaced` (jeder Wechsel, der älteste zuerst). |
+| `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel; fehlt ein Wechsel, den Dead Parrot selbst eingetragen hat, ist er zurückgenommen). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
+| `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note`, `replaced` (jeder Wechsel, der älteste zuerst) und `question` (die offene Frage zu einem erkannten Wechsel mit `moment`, `sure` und `asked`, sonst null). Einmal für alle Geräte: `yes_in_a_row` (Ja auf `sure`-Fragen hintereinander) und `yes_needed` (5: ab dann wird ein `sure`-Wechsel ohne Frage eingetragen). |
 
 Eine falsche Kombination (eine unbekannte Prüfung, `after` für `battery`, ein
 Zeitpunkt in der Vergangenheit, ein Sensor einer anderen Prüfung) wird mit

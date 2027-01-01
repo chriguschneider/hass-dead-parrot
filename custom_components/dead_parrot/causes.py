@@ -3,9 +3,9 @@
 Pure Python on purpose: nothing here imports Home Assistant. A device hangs on
 its bridge (`via_device`) and on the access point last named by its network
 client; the caller finds those. The problem of what it hangs on is the start
-of its `offline` or `dropouts` problem, kept as a span with an end once it is
-over. The incidents do not take the cause over; that is planned with the new
-card in #11.
+of its `offline` or `dropouts` problem or of a lost connection (#98), kept as
+a span with an end once it is over. The incidents do not take the cause over;
+that is planned with the new card in #11.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from .checks import DROPOUTS, OFFLINE, SIGNAL
+from .checks.fault import LOST
 from .checks.offline import GONE
 from .checks.signal import WEAKER
 from .levels import Answer, CheckResult, Level
@@ -54,12 +55,17 @@ class Span:
 
 
 def problem_start(results: Mapping[str, CheckResult]) -> datetime | None:
-    """Start of the device's own problem that can explain others, if any."""
+    """Start of the device's own problem that can explain others, if any.
+
+    A lost connection explains too, like `offline` (#98).
+    """
     return min(
         (
             r.since
             for name, r in results.items()
-            if name in CAUSING and r.answer is Answer.PROBLEM and r.since is not None
+            if (name in CAUSING or r.reason == LOST)
+            and r.answer is Answer.PROBLEM
+            and r.since is not None
         ),
         default=None,
     )

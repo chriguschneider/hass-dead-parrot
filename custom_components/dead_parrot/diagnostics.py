@@ -25,6 +25,7 @@ from homeassistant.core import HomeAssistant
 from .const import CONF_TARGETS, VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .levels import count_unset, house_counts, house_entry, is_affected, is_muted
+from .sensor import updates_attributes
 from .settings import kind, setting_to_json
 
 TO_REDACT = {
@@ -109,20 +110,39 @@ async def async_get_config_entry_diagnostics(
             "unset": count_unset(coordinator.health.values()),
             "messages": _messages(entry),
             "batteries": _batteries(coordinator),
+            # Integrations and counts only, as `devices_by_integration` (#100).
+            "updates": updates_attributes(coordinator.devices.updates),
         },
         TO_REDACT,
     )
 
 
-def _batteries(coordinator: IntegrationCoordinator) -> dict[str, int]:
+def _batteries(coordinator: IntegrationCoordinator) -> dict[str, Any]:
     """Counts only: a type, a note or a moment can name a device (#74)."""
-    found = coordinator.devices.batteries.devices.values()
+    data = coordinator.devices.batteries
+    found = data.devices.values()
+    open_questions = Counter(
+        "sure" if q.sure else "unsure" for q in data.questions.values()
+    )
     return {
         "devices": len(found),
         "with_type": sum(b.type is not None for b in found),
         "with_note": sum(b.note is not None for b in found),
         "changes": sum(len(b.replaced) for b in found),
         "deleted": sum(b.deleted is not None for b in found),
+        # How the questions ended, so that the assumptions of ADR-0011 can be
+        # checked on real changes (#95): `sure_yes`, `unsure_none`, ...
+        "questions": {
+            "open": {k: open_questions[k] for k in ("sure", "unsure")},
+            "answers": {
+                f"{kind}_{answer}": data.answers.get(f"{kind}_{answer}", 0)
+                for kind in ("sure", "unsure")
+                for answer in ("yes", "no", "none")
+            },
+            "entered": data.answers.get("entered", 0),
+            "taken_back": data.answers.get("taken_back", 0),
+            "yes_in_a_row": data.streak,
+        },
     }
 
 

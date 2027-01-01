@@ -24,6 +24,7 @@ from .checks.value import Rule as ValueRule
 from .const import DOMAIN
 from .defaults import (
     BINARY_SENSOR,
+    CONNECTIVITY,
     NETWORK_EQUIPMENT_KEY,
     NO_BATTERY_TO_CHANGE,
     OTHER_GROUP,
@@ -36,6 +37,7 @@ from .defaults import (
     is_network_equipment,
     value_default,
 )
+from .library import Model
 
 # Integrations that register a device for every network client they see,
 # with the client's MAC: the client's own integration has the real one. Their
@@ -53,10 +55,6 @@ SHARED_CONNECTIONS = frozenset({dr.CONNECTION_NETWORK_MAC, dr.CONNECTION_BLUETOO
 # and scenes have no state of the device, and an `update` entity often comes
 # from somewhere else.
 SILENT_DOMAINS = frozenset({"button", "event", "scene", "update"})
-
-# docs/upstream.md, "Connection sensors": some integrations keep this binary
-# sensor available while every other entity of the device is gone.
-CONNECTIVITY = "connectivity"
 
 # The battery sources of a device in order (#48): the sensor that Battery
 # Notes, a helper, adds to the device comes before the device's own.
@@ -80,6 +78,8 @@ class FaultSensor:
     `registry_id` is the entity registry id, which a rename keeps (#48).
     `key` is the check name a setting uses, `fault:<key>`, without the
     registry id that two sensors with the same key get in `name` (#50).
+    `chosen`: a level is set for this one sensor, so a connection sensor's
+    check is there at once (#98).
     """
 
     name: str
@@ -87,6 +87,7 @@ class FaultSensor:
     registry_id: str
     fault: Fault
     key: str = ""
+    chosen: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +124,9 @@ class Device:
     are its fault sensors (#48), `values` its sensors of the built-in value
     table (#54). `battery_type` is the entity id of the battery type the
     device names itself, `model` its manufacturer and model (#74).
+    `library_model` is what the library may look at: the manufacturer, model,
+    model id and hardware version of the main entry and its integration
+    (#102, ADR-0012).
 
     The rules of `dropouts` and `battery` are the built-in ones until the
     watcher applies the settings (#50): then `default`, `battery` and
@@ -148,6 +152,7 @@ class Device:
     battery_type: str | None = None
     battery_quantity: str | None = None
     model: tuple[str, str] | None = None
+    library_model: Model | None = None
     faults: tuple[FaultSensor, ...] = ()
     values: tuple[ValueSensor, ...] = ()
     dropouts_rule: DropoutsRule | None = DropoutsRule()
@@ -442,6 +447,17 @@ def _device(
             if device.manufacturer and device.model
             else None
         ),
+        library_model=(
+            Model(
+                manufacturer=device.manufacturer,
+                model=device.model,
+                model_id=device.model_id,
+                hw_version=device.hw_version,
+                integrations=frozenset({main.integration}),
+            )
+            if device.manufacturer and device.model
+            else None
+        ),
         faults=_faults(group, names),
         values=_values(group, names),
     )
@@ -501,12 +517,17 @@ def _faults(
     once given stays (#59). A name chosen by the user has no influence.
     """
     found: list[tuple[str, er.RegistryEntry, Fault]] = []
-    for entity in (e for c in group for e in c.own):
-        device_class = _device_class(entity)
-        default = fault_default(
-            Entity(entity.platform, entity.domain, device_class, entity.translation_key)
-        )
-        if default is not None:
+    for candidate in group:
+        for entity in candidate.own:
+            device_class = _device_class(entity)
+            default = fault_default(
+                Entity(
+                    entity.platform, entity.domain, device_class, entity.translation_key
+                )
+            )
+            # The connection of a service is not that of a device (#98).
+            if default is None or (default.connection and candidate.is_service):
+                continue
             key = entity.translation_key or device_class or entity.domain
             found.append((fault.name(key), entity, default))
     named = stable_names([(base, entity) for base, entity, _ in found], names)

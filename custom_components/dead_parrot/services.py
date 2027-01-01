@@ -26,7 +26,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
-from . import batteries, groups, settings
+from . import batteries, groups, questions, settings
 from .checks import (
     BATTERY,
     DROPOUTS,
@@ -736,11 +736,9 @@ async def _async_set_battery(call: ServiceCall) -> None:
             battery = replace(battery, quantity=data[ATTR_QUANTITY])
         if ATTR_NOTE in data:
             battery = replace(battery, note=_text(data[ATTR_NOTE]))
+        replaced = None
         if ATTR_REPLACED in data:
-            battery = replace(
-                battery,
-                replaced=batteries.changes(data[ATTR_REPLACED], dt_util.utcnow()),
-            )
+            replaced = batteries.changes(data[ATTR_REPLACED], dt_util.utcnow())
     except (Invalid, batteries.Invalid) as err:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
@@ -748,6 +746,9 @@ async def _async_set_battery(call: ServiceCall) -> None:
             translation_placeholders=err.placeholders or None,
         ) from err
     found.set(main, battery)
+    if replaced is not None:
+        # A detected change left out is taken back (#95).
+        questions.replaced_by_hand(found, main, replaced, dt_util.utcnow())
     coordinator.devices.async_batteries_changed()
     coordinator.async_update_listeners()
 
@@ -760,9 +761,11 @@ async def _async_get_batteries(call: ServiceCall) -> ServiceResponse:
     dev_reg = dr.async_get(hass)
     area_reg = ar.async_get(hass)
     devices = []
+    now = dt_util.utcnow()
     for device_id, device in watcher.raw.items():
         if not device.battery or (entry := dev_reg.async_get(device_id)) is None:
             continue
+        question = questions.open_question(watcher.batteries, device_id, now)
         area = None if entry.area_id is None else area_reg.async_get_area(entry.area_id)
         result = coordinator.health.get(device_id, {}).get(BATTERY)
         battery = watcher.batteries.get(device_id)
@@ -779,10 +782,24 @@ async def _async_get_batteries(call: ServiceCall) -> ServiceResponse:
                 "source": None if kind is None else kind.source,
                 "note": battery.note,
                 "replaced": [m.isoformat() for m in battery.replaced],
+                # The detected change waiting for Yes or No (#95).
+                "question": None
+                if question is None
+                else {
+                    "moment": question.moment.isoformat(),
+                    "sure": question.sure,
+                    "asked": question.start.isoformat(),
+                },
             }
         )
     devices.sort(key=lambda d: (d["name"] or "", d["device_id"]))
-    return {"devices": devices}
+    return {
+        "devices": devices,
+        # Yes to `sure` questions in a row, and how many make it enter a
+        # `sure` change without asking (ADR-0011 section 2).
+        "yes_in_a_row": watcher.batteries.streak,
+        "yes_needed": questions.LEARNED,
+    }
 
 
 def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:

@@ -199,7 +199,9 @@ class Fault:
 
     The sensor has a problem in one of the `problem` states or, with `fine`,
     in any state but those. `urgent`: its critical message breaks through a
-    silent phone.
+    silent phone. `learned`: the check is there only once the sensor has been
+    `on` for a while (#98, #99). `connection`: a connection sensor, whose
+    problem is a lost connection and can explain others (#98).
     """
 
     level: Level | None
@@ -207,6 +209,8 @@ class Fault:
     urgent: bool = False
     problem: frozenset[str] = frozenset({"on"})
     fine: frozenset[str] | None = None
+    learned: bool = False
+    connection: bool = False
 
     def is_problem(self, state: str) -> bool:
         if self.fine is not None:
@@ -258,6 +262,38 @@ def _binary(e: Entity, integration: str, *keys: str) -> bool:
 
 def _of_class(e: Entity, *classes: str) -> bool:
     return e.domain == BINARY_SENSOR and e.device_class in classes
+
+
+# docs/upstream.md, "Connection sensors": binary sensors of this class say
+# whether the device is connected; `off` is the connection lost.
+CONNECTIVITY = "connectivity"
+# Set by the owner in #98 (ADR-0008, amendment 2026-12-31, section 2): a pool
+# robot is out of reach under water, and these keys speak of a service or a
+# choice, not of the device.
+NO_CONNECTION_CHECK = frozenset({"aiper"})
+NOT_THE_DEVICE = frozenset({"cloud", "internet", "vpn"})
+# Assumptions of the owner in #98, not measured.
+CONNECTION = Fault(
+    Level.DAILY,
+    timedelta(minutes=15),
+    problem=frozenset({"off"}),
+    learned=True,
+    connection=True,
+)
+# The check is there once the sensor has been `on` this long: the shortest
+# history ADR-0003 learns from.
+CONNECTED_FOR = timedelta(days=7)
+
+# docs/upstream.md, "Apps and updates": one binary sensor per app of the
+# Supervisor, disabled by default, `on` only while the app is started. Nothing
+# says whether an app starts by itself, so only one that ran for 7 days is
+# watched. Assumptions of the owner in #99 (ADR-0008, amendment 2026-12-31,
+# section 3), not measured.
+HASSIO = "hassio"
+RUNNING = "running"
+APP_RUNNING = Fault(
+    Level.DAILY, timedelta(minutes=15), problem=frozenset({"off"}), learned=True
+)
 
 
 def _sensor(e: Entity, integration: str, *keys: str) -> bool:
@@ -337,6 +373,19 @@ FAULT_RULES: tuple[tuple[Callable[[Entity], bool], Fault | None], ...] = (
     # A leak, or just rain.
     (lambda e: _of_class(e, "moisture"), UNSET),
     (lambda e: _of_class(e, "problem", "safety"), UNSET),
+    (
+        lambda e: (
+            _of_class(e, CONNECTIVITY)
+            and (
+                e.integration in NO_CONNECTION_CHECK
+                or e.translation_key in NOT_THE_DEVICE
+            )
+        ),
+        None,
+    ),
+    # `critical` when another device hangs on it: the watcher knows (#98).
+    (lambda e: _of_class(e, CONNECTIVITY), CONNECTION),
+    (lambda e: e.integration == HASSIO and _of_class(e, RUNNING), APP_RUNNING),
 )
 
 
