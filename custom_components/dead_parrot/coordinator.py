@@ -71,7 +71,7 @@ from .const import (
 )
 from .levels import Answer, CheckResult, worse
 from .replacements import BatteryChanges
-from .settings import OFF
+from .settings import GROUP, OFF, Key, Setting
 from .store import IncidentStore
 from .watcher import DeviceWatcher
 
@@ -114,6 +114,17 @@ def group_ids(entry: ConfigEntry) -> dict[str, str]:
         for subentry_id, subentry in entry.subentries.items()
         if subentry.subentry_type == groups.SUBENTRY_TYPE
         and isinstance(subentry.data.get(groups.KEY), str)
+    }
+
+
+def own_groups(entry: ConfigEntry) -> dict[str, tuple[str, ...]]:
+    """The devices chosen for each group of one's own, by its subentry id,
+    in the order they were added (ADR-0010)."""
+    return {
+        subentry_id: groups.chosen(subentry.data)
+        for subentry_id, subentry in entry.subentries.items()
+        if subentry.subentry_type == groups.SUBENTRY_TYPE
+        and groups.row(subentry.data) is groups.OWN
     }
 
 
@@ -199,6 +210,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         # Before the first look at the devices: a setting of a group that has
         # no subentry is forgotten then (ADR-0010).
         self.devices.group_ids = group_ids(entry)
+        self.devices.own_groups = own_groups(entry)
+        self.devices.on_groups_followed = self._async_groups_followed
+        # Level and waiting time chosen in "Add group", by the unique id of
+        # the subentry that is not there yet: the flow cannot know its id,
+        # and they are kept in the settings only (ADR-0010 section 3).
+        self.new_groups: dict[str, Setting] = {}
         # The daily look for battery changes (#95).
         self.battery_changes = BatteryChanges(
             hass,
@@ -489,12 +506,41 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
 
     @callback
     def async_groups_changed(self) -> None:
-        """A group subentry was added or deleted: its devices follow it."""
-        found = group_ids(self.config_entry)
-        if found == self.devices.group_ids:
+        """A group subentry was added, changed or deleted: its devices follow
+        it, a new group of one's own gets the level and waiting time chosen
+        for it."""
+        entry = self.config_entry
+        found, own = group_ids(entry), own_groups(entry)
+        added = False
+        for subentry_id in own.keys() - self.devices.own_groups.keys():
+            unique_id = entry.subentries[subentry_id].unique_id
+            setting = self.new_groups.pop(unique_id or "", None)
+            if setting is not None:
+                self.devices.settings = self.devices.settings.with_fields(
+                    Key(OFFLINE, GROUP, subentry_id), setting
+                )
+                added = True
+        if not added and (found, own) == (
+            self.devices.group_ids,
+            self.devices.own_groups,
+        ):
             return
         self.devices.group_ids = found
+        self.devices.own_groups = own
         self.async_settings_changed()
+
+    @callback
+    def _async_groups_followed(self, changed: dict[str, tuple[str, ...]]) -> None:
+        """A device of a group of one's own moved to another main entry or
+        was deleted: its subentry follows, as the settings do (#59)."""
+        entry = self.config_entry
+        for subentry_id, device_ids in changed.items():
+            if (subentry := entry.subentries.get(subentry_id)) is not None:
+                self.hass.config_entries.async_update_subentry(
+                    entry,
+                    subentry,
+                    data={**subentry.data, groups.DEVICES: list(device_ids)},
+                )
 
     @callback
     def async_settings_changed(self) -> None:

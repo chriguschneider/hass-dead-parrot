@@ -110,7 +110,8 @@ class Device:
     `entities` are the entity ids whose states tell whether it is offline;
     `network_state` replaces them for network equipment. `default` is None
     when `offline` is not checked for this kind of device. `group` is the key
-    of its automatic group (ADR-0010). `connections` are those of `entities`
+    of its automatic group (ADR-0010); `service` is True for a service, which
+    has no `offline` in any group (#48). `connections` are those of `entities`
     that are connection sensors, only when there is another one besides them
     (#97).
 
@@ -143,6 +144,7 @@ class Device:
     network_state: str | None
     default: Default | None
     group: str = OTHER_GROUP.key
+    service: bool = False
     connections: frozenset[str] = frozenset()
     via: frozenset[str] = frozenset()
     trackers: tuple[str, ...] = ()
@@ -400,6 +402,7 @@ def _device(
         # A service has only its fault sensors (#48).
         default=None if main.is_service else automatic.default,
         group=automatic.key,
+        service=main.is_service,
         # A connection sensor alone is the device: it stays as before.
         connections=connections if len(telling) > len(connections) else frozenset(),
         via=frozenset(

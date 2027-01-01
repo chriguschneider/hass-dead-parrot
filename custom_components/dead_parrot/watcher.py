@@ -51,7 +51,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import batteries, library, settings
+from . import batteries, groups, library, settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
 from .checks import (
     BATTERY,
@@ -64,7 +64,7 @@ from .checks import (
     value,
 )
 from .const import DOMAIN
-from .defaults import CONNECTED_FOR, GROUP_BY_KEY
+from .defaults import CONNECTED_FOR, GROUP_BY_KEY, OTHER_GROUP, Group
 from .devices import Device, FaultSensor, async_discover
 from .levels import Answer, CheckResult, Level
 from .settings import SENSOR, Key, OwnCheck, Setting, Settings
@@ -149,6 +149,15 @@ class DeviceWatcher:
         # The config subentry id of each automatic group, by its key; a group
         # without one has no setting of its own (ADR-0010).
         self.group_ids: dict[str, str] = {}
+        # The device ids chosen for each group of one's own, by subentry id,
+        # and its group of each device they hold, by main id (ADR-0010).
+        self.own_groups: dict[str, tuple[str, ...]] = {}
+        self._member_of: dict[str, str] = {}
+        # Told the groups of one's own whose devices a move or a deletion in
+        # the registry changed, so that their subentries follow (#59).
+        self.on_groups_followed: Callable[[dict[str, tuple[str, ...]]], None] = (
+            lambda _: None
+        )
         # Battery type and changes, by main id; they move and leave like the
         # settings, but a deleted device keeps them for 30 days (#74).
         self._battery_store = BatteryStore(hass)
@@ -217,10 +226,18 @@ class DeviceWatcher:
         """Main ids of the devices seen after the first run, not confirmed."""
         return self._records.new
 
+    def group_of(self, device_id: str) -> tuple[str | None, Group]:
+        """The subentry id of the group of a device, None without one, and
+        its row: a group of one's own goes before the automatic one."""
+        if (own := self._member_of.get(device_id)) is not None:
+            return own, groups.OWN
+        device = self.raw.get(device_id)
+        key = OTHER_GROUP.key if device is None else device.group
+        return self.group_ids.get(key), GROUP_BY_KEY[key]
+
     def group_id(self, device_id: str) -> str | None:
         """The subentry id of the group of a device; None without one."""
-        device = self.raw.get(device_id)
-        return None if device is None else self.group_ids.get(device.group)
+        return self.group_of(device_id)[0] if device_id in self.raw else None
 
     def main_of(self, device_id: str) -> str:
         """The main registry id of the device's group."""
@@ -443,9 +460,21 @@ class DeviceWatcher:
         for old, new in found.moved.items():
             self._move(old, new)
         self._forget_deleted()
+        dev_reg = dr.async_get(self.hass)
+        if followed := groups.follow(
+            self.own_groups,
+            found.moved,
+            lambda device_id: dev_reg.async_get(device_id) is not None,
+        ):
+            self.own_groups = self.own_groups | followed
+            self.on_groups_followed(followed)
         self.left_out = found.left_out
         self._names = found.names
         self.raw = found.devices
+        main_of = {m: d.id for d in self.raw.values() for m in d.members}
+        self._member_of = groups.members(
+            self.own_groups, lambda device_id: main_of.get(device_id, device_id)
+        )
         self._update_models()
         self._per_entry = Counter(d.config_entry_id for d in self.raw.values())
         # Before the settings: the level of a connection sensor depends on it.
@@ -780,7 +809,7 @@ class DeviceWatcher:
         def exists(device_id: str) -> bool:
             return dev_reg.async_get(device_id) is not None
 
-        group_ids = set(self.group_ids.values())
+        group_ids = {*self.group_ids.values(), *self.own_groups}
         if self.settings.forget(
             exists,
             lambda registry_id: entities.get_entry(registry_id) is not None,
@@ -794,7 +823,7 @@ class DeviceWatcher:
         """The device after the settings (#50)."""
         found = self.settings
         device_id = device.id
-        group_id = self.group_ids.get(device.group)
+        group_id, group = self.group_of(device_id)
         adjusted: set[str] = set()
         urgent: set[str] = set()
 
@@ -805,10 +834,10 @@ class DeviceWatcher:
 
         setting = resolve(OFFLINE, OFFLINE)
         default = settings.offline_rule(
-            device.default,
+            None if device.service else group.default,
             setting,
             quick=found.quick(OFFLINE, device_id, group_id=group_id),
-            after=GROUP_BY_KEY[device.group].after,
+            after=group.after,
         )
         if default is not None and setting.urgent:
             urgent.add(OFFLINE)

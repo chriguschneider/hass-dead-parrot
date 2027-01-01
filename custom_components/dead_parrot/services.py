@@ -41,7 +41,7 @@ from .checks.value import NUMBERS
 from .checks.value import Rule as ValueRule
 from .const import DOMAIN, unit_of
 from .coordinator import IntegrationCoordinator, IntegrationData
-from .defaults import GROUP_BY_KEY, OTHER_GROUP, VALUE_RULES
+from .defaults import OTHER_GROUP, VALUE_RULES
 from .devices import Device, FaultSensor, ValueSensor
 from .entity import check_attributes, device_attributes, signal_status, state_of
 from .levels import device_level
@@ -447,7 +447,7 @@ def _group(coordinator: IntegrationCoordinator, given: str) -> str:
     """The subentry id of a group, given by it or by the key of an automatic
     group; raises `Invalid`."""
     found = coordinator.devices.group_ids
-    if given in found.values():
+    if given in found.values() or given in coordinator.devices.own_groups:
         return given
     if given in found:
         return found[given]
@@ -817,11 +817,11 @@ def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:
     if kind == OFFLINE:
         group = OTHER_GROUP
         if key.scope == GROUP:
-            key_of = {i: k for k, i in coordinator.devices.group_ids.items()}
-            group = GROUP_BY_KEY.get(key_of.get(key.id or "", ""), OTHER_GROUP)
+            subentry = coordinator.config_entry.subentries.get(key.id or "")
+            group = (subentry and groups.row(subentry.data)) or OTHER_GROUP
         elif device is not None:
-            group = GROUP_BY_KEY[device.group]
-        default = group.default if device is None else device.default
+            group = coordinator.devices.group_of(device.id)[1]
+        default = None if device is not None and device.service else group.default
         if default is None:
             return {LEVEL: OFF, AFTER: int(group.after.total_seconds() // 60)}
         return settings.setting_to_json(

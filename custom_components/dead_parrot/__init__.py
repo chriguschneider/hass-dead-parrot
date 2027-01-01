@@ -164,7 +164,8 @@ async def _async_register_card(hass: HomeAssistant) -> None:
 def _async_follow_groups(
     entry: IntegrationConfigEntry, coordinator: IntegrationCoordinator
 ) -> None:
-    """A subentry for every automatic group that has a device (ADR-0010).
+    """A subentry for every automatic group that has a device (ADR-0010); a
+    device in a group of one's own is not in one.
 
     One the user deleted comes back at the next setup only: a key seen in
     this setup is not added again.
@@ -174,7 +175,12 @@ def _async_follow_groups(
 
     @callback
     def _add() -> None:
-        used = {device.group for device in coordinator.devices.raw.values()}
+        watcher = coordinator.devices
+        used = {
+            group.key
+            for device_id in watcher.raw
+            if (group := watcher.group_of(device_id)[1]) is not groups.OWN
+        }
         for key in groups.missing(used, seen):
             seen.add(key)
             hass.config_entries.async_add_subentry(

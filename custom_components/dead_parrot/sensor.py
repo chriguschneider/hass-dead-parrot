@@ -107,11 +107,8 @@ class GroupDevicesSensor(GroupEntity, SensorEntity):
         super().__init__(coordinator, entry, subentry, SENSOR_DOMAIN, "devices")
 
     def _count(self) -> int:
-        return sum(
-            1
-            for device in self.coordinator.devices.raw.values()
-            if device.group == self._group_key
-        )
+        watcher = self.coordinator.devices
+        return sum(1 for d in watcher.raw if watcher.group_id(d) == self._group_id)
 
     @property
     def native_value(self) -> int:
