@@ -49,7 +49,13 @@ from custom_components.dead_parrot.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 
-from .helpers import add_device, device_entities
+from .helpers import (
+    add_device,
+    add_signal_sensor,
+    device_entities,
+    import_means,
+    mark_loaded,
+)
 from .test_battery_page import _ids, _with_battery
 from .test_device_page import LOCK
 from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
@@ -1408,3 +1414,190 @@ async def test_the_setup_tab_refused_for_a_user_who_is_no_administrator(
     result = await client.receive_json()
     assert not result["success"]
     assert result["error"]["code"] == "unauthorized"
+
+
+# --- shared incidents on Today (#193) ----------------------------------------
+
+
+def _weaker_history(now: datetime) -> list[tuple[datetime, float]]:
+    """Thirty finished days at -50 dBm, and the last 24 hours at -70.
+
+    The usual level is the days before today. The last day at 03:00 can fall
+    inside those 24 hours, so the usual level starts the day before that.
+    """
+    local = dt_util.as_local(now)
+    usual = local.replace(hour=3, minute=0, second=0, microsecond=0)
+    hour = local.replace(minute=0, second=0, microsecond=0)
+    return [
+        *[(usual - timedelta(days=day), -50.0) for day in range(2, 32)],
+        *[(hour - timedelta(hours=ago), -70.0) for ago in range(24)],
+    ]
+
+
+def _weaker_sensor(
+    hass: HomeAssistant, name: str, now: datetime, **kwargs: Any
+) -> er.RegistryEntry:
+    """A Wi-Fi device that is weaker than its own usual level right now."""
+    sensor = add_signal_sensor(hass, name, **kwargs)
+    mark_loaded(hass, sensor)
+    hass.states.async_set(sensor.entity_id, "-70")
+    import_means(hass, sensor.entity_id, _weaker_history(now))
+    return sensor
+
+
+async def _today(hass: HomeAssistant, hass_ws_client) -> dict[str, Any]:
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe()
+    (content,) = await page.contents()
+    return content
+
+
+async def test_a_shared_incident_is_one_entry_on_today(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    """Five weaker devices are one shared entry, not one entry each (#193).
+
+    The coordinator keys the incident by entity registry id. The page looks a
+    device up by its device id, so this fails while those ids are passed on
+    unchanged.
+    """
+    clock = Clock(hass, freezer)
+    sensors = [_weaker_sensor(hass, f"wifi_weak_{i}", clock.start) for i in range(5)]
+    await async_wait_recording_done(hass)
+    coordinator = await _setup(hass, config_entry)
+    (incident,) = coordinator.incidents.incidents
+    assert incident.shared
+    assert set(incident.members) == {sensor.id for sensor in sensors}
+    assert set(incident.members).isdisjoint(sensor.device_id for sensor in sensors)
+
+    content = await _today(hass, hass_ws_client)
+    assert _ids_in(content, overview.SOON) == [f"incident:{incident.id}:daily"]
+    (entry,) = _entries(content, overview.SOON)
+    assert entry["title"] == "Signal weaker than usual"
+    assert entry["subtitle"] == "5 devices · at the same time"
+    assert {device["device_id"] for device in entry["devices"]} == {
+        sensor.device_id for sensor in sensors
+    }
+    assert content["needs_you"] == 5
+    # The store is unchanged: still the entity registry ids.
+    assert set(coordinator.incidents.incidents[0].members) == {
+        sensor.id for sensor in sensors
+    }
+
+
+async def test_a_member_on_another_registry_entry_counts_as_the_main_device(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    """The signal sensor sits on the second registry entry of one device."""
+    clock = Clock(hass, freezer)
+    sensors = [_weaker_sensor(hass, f"wifi_weak_{i}", clock.start) for i in range(4)]
+    secondary_sensor = _weaker_sensor(hass, "wifi_merged_1", clock.start)
+    radio = dr.async_get(hass).async_get(secondary_sensor.device_id)
+    assert radio is not None
+    (mac,) = (value for _, value in radio.connections)
+    # More entities, so this entry carries the health. The signal stays on
+    # the other one.
+    main = _loaded(hass, add_device(hass, "esphome", (LIGHT, LIGHT), mac=mac))
+    await async_wait_recording_done(hass)
+    coordinator = await _setup(hass, config_entry)
+
+    (incident,) = coordinator.incidents.incidents
+    assert incident.shared
+    assert secondary_sensor.id in incident.members
+    assert coordinator.data[secondary_sensor.id].device_id == radio.id
+    assert coordinator.devices.main_of(radio.id) == main.id
+    assert main.id not in incident.members
+    assert radio.id not in coordinator.health
+
+    content = await _today(hass, hass_ws_client)
+    (entry,) = _entries(content, overview.SOON)
+    assert entry["id"] == f"incident:{incident.id}:daily"
+    found = {device["device_id"] for device in entry["devices"]}
+    assert found == {sensor.device_id for sensor in sensors} | {main.id}
+    assert radio.id not in found
+    assert content["needs_you"] == 5
+
+
+async def test_an_ended_member_stays_out_of_the_shared_entry(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    """A device whose problem has ended is not part of the shared entry."""
+    clock = Clock(hass, freezer)
+    sensors = [_weaker_sensor(hass, f"wifi_weak_{i}", clock.start) for i in range(5)]
+    await async_wait_recording_done(hass)
+    coordinator = await _setup(hass, config_entry)
+    (incident,) = coordinator.incidents.incidents
+    ended = sensors[0]
+    incident.members[ended.id].end = clock.start
+
+    content = await _today(hass, hass_ws_client)
+    by_id = {entry["id"]: entry for entry in _entries(content, overview.SOON)}
+    shared_id = f"incident:{incident.id}:daily"
+    assert set(by_id) == {shared_id, f"device:{ended.device_id}"}
+    assert {device["device_id"] for device in by_id[shared_id]["devices"]} == {
+        sensor.device_id for sensor in sensors[1:]
+    }
+    assert by_id[shared_id]["subtitle"] == "4 devices · at the same time"
+    # Still ended, and still stored under the entity registry id.
+    assert coordinator.incidents.incidents[0].members[ended.id].end == clock.start
+
+
+async def test_a_member_the_check_does_not_know_stays_on_its_own(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    """No device id for a member the last check does not know: leave it."""
+    clock = Clock(hass, freezer)
+    sensors = [_weaker_sensor(hass, f"wifi_weak_{i}", clock.start) for i in range(5)]
+    await async_wait_recording_done(hass)
+    coordinator = await _setup(hass, config_entry)
+    (incident,) = coordinator.incidents.incidents
+    missing = sensors[0]
+    assert missing.id in coordinator.data
+    del coordinator.data[missing.id]
+
+    content = await _today(hass, hass_ws_client)
+    by_id = {entry["id"]: entry for entry in _entries(content, overview.SOON)}
+    shared_id = f"incident:{incident.id}:daily"
+    assert set(by_id) == {shared_id, f"device:{missing.device_id}"}
+    assert {device["device_id"] for device in by_id[shared_id]["devices"]} == {
+        sensor.device_id for sensor in sensors[1:]
+    }
+    assert missing.id in coordinator.incidents.incidents[0].members
+    assert coordinator.incidents.incidents[0].members[missing.id].end is None
+
+
+@pytest.mark.parametrize("ended", [None, 0, 1])
+async def test_two_sensors_of_one_device_in_a_shared_entry(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_ws_client,
+    ended: int | None,
+) -> None:
+    """One device with two signal sensors in one incident is listed once.
+
+    It stays in the entry while one of the two is open, whichever comes first.
+    """
+    clock = Clock(hass, freezer)
+    sensors = [_weaker_sensor(hass, f"wifi_weak_{i}", clock.start) for i in range(4)]
+    same_radio = (dr.CONNECTION_NETWORK_MAC, "aa:bb:cc:00:00:01")
+    twins = [
+        _weaker_sensor(hass, f"wifi_twin_{i}", clock.start, connection=same_radio)
+        for i in range(2)
+    ]
+    await async_wait_recording_done(hass)
+    coordinator = await _setup(hass, config_entry)
+    (incident,) = coordinator.incidents.incidents
+    assert {twin.id for twin in twins} <= set(incident.members)
+    main = coordinator.devices.main_of(twins[0].device_id)
+    assert coordinator.devices.main_of(twins[1].device_id) == main
+    if ended is not None:
+        incident.members[twins[ended].id].end = clock.start
+
+    content = await _today(hass, hass_ws_client)
+    (entry,) = _entries(content, overview.SOON)
+    assert entry["id"] == f"incident:{incident.id}:daily"
+    assert sorted(device["device_id"] for device in entry["devices"]) == sorted(
+        [sensor.device_id for sensor in sensors] + [main]
+    )
+    assert content["needs_you"] == 5
