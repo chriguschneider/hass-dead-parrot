@@ -442,8 +442,8 @@ async def _async_set_messages(call: ServiceCall) -> None:
 async def _async_set_page(call: ServiceCall) -> None:
     """Change the option of the page; every other option stays. Off is stored
     as a missing key, so the entry of one who updates is the same as a new one.
-    A change reloads the entry, as `set_messages` does; the same value does
-    not."""
+    A change does not reload the entry: the page and the sidebar work their
+    content out anew (ADR-0014 section 10)."""
     hass = call.hass
     entry = _entry(hass)
     options = dict(entry.options)

@@ -11,7 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 
-from . import groups
+from . import groups, texts
 from .const import DOMAIN
 from .coordinator import own_groups
 
@@ -21,10 +21,15 @@ NAME_EXISTS = "name_exists"
 
 def name_error(entry: ConfigEntry, name: str, group_id: str | None) -> str | None:
     """Why a name, stripped, cannot be taken: empty, or the name of another
-    group in other letters."""
+    group in other letters, also the name an automatic group has on the page
+    in German or English (#201)."""
     if not name:
         return NO_NAME
     taken = {
+        texts.group_title(key, english, lang).casefold()
+        for key, english in groups.TITLES.items()
+        for lang in texts.LANGUAGES
+    } | {
         subentry.title.strip().casefold()
         for subentry in entry.subentries.values()
         if subentry.subentry_type == groups.SUBENTRY_TYPE

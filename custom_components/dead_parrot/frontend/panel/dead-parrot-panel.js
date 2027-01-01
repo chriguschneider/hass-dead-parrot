@@ -5,7 +5,8 @@
 import { BASE, available, knownPath, partOfPath, tabFor } from './tabs.js';
 import { labels, languageOf } from './texts.js';
 import * as kept from './state.js';
-import { SYMBOLS, el, failed, failedLine, loadingShapes, logo, navigate, reasonOf, staleBox, staleNotice, symbol, tabBar, text } from './ui.js';
+import { internal } from './overview.js';
+import { SYMBOLS, el, emptyTab, failed, failedLine, loadingShapes, logo, navigate, reasonOf, staleBox, staleNotice, symbol, tabBar, text } from './ui.js';
 
 export const PANEL_TAG = 'dead-parrot-panel';
 export const SUBSCRIBE = 'dead_parrot/subscribe';
@@ -144,6 +145,7 @@ i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
 .here{grid-column:1/-1;min-width:0;padding:16px;border-radius:8px;background:var(--soft)}
 .gap{display:grid;gap:16px}:host(.narrow) .gap{gap:12px}
 /* setup */
+.row>.line{flex-basis:100%}
 .field{display:grid;gap:4px;padding:8px 0}
 .field>span{font-weight:600}
 .field input,.field select,.time{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--field-line);border-radius:8px;background:var(--card-background-color)}
@@ -189,6 +191,7 @@ class DeadParrotPanel extends HTMLElement {
     this._unlisten = null;
     this._nav = null;
     this._drawing = false;
+    this._pressing = false;
     this._onScroll = () => kept.keepScroll(this._scroll.scrollTop);
     const root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
@@ -215,8 +218,26 @@ class DeadParrotPanel extends HTMLElement {
           });
         }
       }
-      if (event.relatedTarget?.tagName !== 'SELECT') this._flush();
+      // Into another field of a form, or onto something that is being pressed (its
+      // `click` comes after this): nothing is drawn yet.
+      const next = event.relatedTarget;
+      if (next?.tagName === 'SELECT' || next?.hasAttribute?.('data-hold') || this._pressing) return;
+      this._flush();
     });
+    // `focusout` comes between `mousedown` and `click`: drawing anew there would
+    // remove the button before the click reaches it.
+    root.addEventListener('mousedown', () => {
+      this._pressing = true;
+    });
+    const released = () => {
+      if (!this._pressing) return;
+      this._pressing = false;
+      this._flush();
+    };
+    // After the handler of the click, which bubbles to here last.
+    root.addEventListener('click', released);
+    // The press ended somewhere else: no click will come.
+    this._onUp = () => setTimeout(released, 0);
     // A choice is made: the select is closed, what was held can be drawn.
     root.addEventListener('change', (event) => {
       if (event.target?.tagName === 'SELECT') this._flush();
@@ -232,9 +253,14 @@ class DeadParrotPanel extends HTMLElement {
   /** Draw the content held while a select was open. */
   _flush() {
     const held = this._held;
+    if (!held) return;
     this._held = null;
     // The focus has not left yet at `focusout`: the next turn is after it.
-    if (held) Promise.resolve().then(() => held(true));
+    // A field of a form that has it now (a pressed checkbox) keeps holding.
+    Promise.resolve().then(() => {
+      if (this._selectHasFocus()) this._held = held;
+      else held(true);
+    });
   }
 
   set hass(hass) {
@@ -275,6 +301,7 @@ class DeadParrotPanel extends HTMLElement {
 
   connectedCallback() {
     this._connected = true;
+    document.addEventListener('mouseup', this._onUp);
     kept.attach();
     this._unlisten?.();
     this._unlisten = kept.listen(() => {
@@ -286,6 +313,7 @@ class DeadParrotPanel extends HTMLElement {
 
   disconnectedCallback() {
     this._connected = false;
+    document.removeEventListener('mouseup', this._onUp);
     this._unlisten?.();
     this._unlisten = null;
     this._unsubscribe();
@@ -515,6 +543,10 @@ class DeadParrotPanel extends HTMLElement {
     if (content === null) {
       if (error !== null) return [failed(lang, error, again)];
       return slow ? [loadingShapes(lang)] : [];
+    }
+    // Every tab gets the same content while the integration is not loaded.
+    if (content.state === 'not_loaded') {
+      return [emptyTab(content.title, content.subtitle, labels(lang).openIntegration, internal(content.link))];
     }
     const stale = lostAt === null ? null : staleNotice(lang, lostAt);
     const settings = available().find((found) => found.key === 'settings')?.path ?? null;

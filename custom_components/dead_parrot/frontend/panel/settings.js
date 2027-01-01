@@ -140,7 +140,7 @@ function timeRow(ctx) {
   const busy = kept.isBusy(key);
   const input = el('input', {
     cls: 'time',
-    attrs: { type: 'time', id: 'in-time', 'data-keep': key, 'aria-disabled': busy ? 'true' : null, readonly: busy ? 'true' : null },
+    attrs: { type: 'time', id: 'in-time', 'data-keep': key, 'data-hold': 'true','aria-disabled': busy ? 'true' : null, readonly: busy ? 'true' : null },
   });
   input.value = shownTime(ctx);
   // Text not yet saved stays in the module: a new element gets it back.
@@ -434,16 +434,16 @@ function humourRow(ctx) {
     if (node.getAttribute('aria-disabled') === 'true') return;
     savePlain(ctx, !on);
   });
-  const more = saved
-    ? text('small', on ? words.noHumourOn : words.noHumourOff, { attrs: { role: 'status' } })
-    : text('small', words.noHumourMore);
+  // The answer stands below the row ("The line below"); the text below the name stays.
+  const answer = saved ? text('small', on ? words.noHumourOn : words.noHumourOff, { cls: 'line', attrs: { role: 'status' } }) : null;
   return el(
     'div',
     { cls: 'row', attrs: { 'data-field': PLAIN } },
     jokeSheet(sheetState),
-    el('div', { cls: 't' }, text('span', words.noHumour, { attrs: { id: `l-${PLAIN}` } }), more),
+    el('div', { cls: 't' }, text('span', words.noHumour, { attrs: { id: `l-${PLAIN}` } }), text('small', words.noHumourMore)),
     node,
     errorLine(kept.errorOf(key)),
+    answer,
   );
 }
 

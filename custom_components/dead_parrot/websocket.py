@@ -657,7 +657,7 @@ def _layout(
         | watcher.left_out
     )
     others = 0
-    for device in dev_reg.devices.values():
+    for device in dev_reg.devices:
         if device.disabled or device.id in watched:
             continue
         entry = hass.config_entries.async_get_entry(device.config_entry_id)

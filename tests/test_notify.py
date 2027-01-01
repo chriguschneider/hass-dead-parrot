@@ -158,7 +158,12 @@ async def test_critical_goes_to_every_target_with_its_own_data(
 
 @pytest.mark.parametrize(
     ("manufacturer", "model", "expected"),
-    [("Acme", "SD-1", "Acme SD-1"), ("Acme", None, "Acme"), (None, None, None)],
+    [
+        ("Acme", "SD-1", "Acme SD-1"),
+        ("Acme", None, "Acme"),
+        # Its integration, not loaded here: the domain stands for its name.
+        (None, None, "shelly device"),
+    ],
 )
 async def test_a_device_without_a_name_is_named_by_its_make(
     hass: HomeAssistant,
@@ -166,7 +171,7 @@ async def test_a_device_without_a_name_is_named_by_its_make(
     freezer,
     manufacturer: str | None,
     model: str | None,
-    expected: str | None,
+    expected: str,
 ) -> None:
     freezer.move_to(T0)
     phone = _phone(hass)
@@ -181,8 +186,9 @@ async def test_a_device_without_a_name_is_named_by_its_make(
     await _at(hass, freezer, timedelta(seconds=31))
 
     [call] = phone
-    # The registry id only when neither is known.
-    assert call.data["title"] == (expected or smoke.id)
+    # The registry id is never shown (#201).
+    assert call.data["title"] == expected
+    assert smoke.id not in call.data["message"]
 
 
 async def test_urgent_off_uses_the_channel_of_critical_messages(

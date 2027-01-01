@@ -183,6 +183,10 @@ JavaScript draws, translates fixed labels and calls actions.
   more, "71 cannot be judged, 5 muted.", each part only when it is not zero. Muted
   counts devices whose problem now is hidden by a mute, each once, and none that is
   already in *Good to know* or cannot be judged (#169).
+  **Amendment 2027-01-01 (#201) replaces the exceptions of #169:** muted counts each
+  device with a problem hidden by a mute once, also one that is in *Good to know*, and
+  such a device is muted and not "cannot be judged". The sentence on top and the line
+  below the blocks take their number from the same function.
 - **Needs you** has two groups, *Now* (`critical`) and *Soon* (`daily`). Its number is
   the number of entries in both, without muted ones. It is the number in the sidebar
   and on the tab. The sentence above counts devices, so the two can differ; that is why the heading
@@ -300,6 +304,12 @@ JavaScript draws, translates fixed labels and calls actions.
 - The details open right below the row of the tapped room. At the end of the page,
   as first drawn, they would be out of sight on a phone.
 - Names are sent only for devices that have something to say.
+- **Amendment 2027-01-01 (#201):** a device in a room has the field `quip` like an entry
+  of *Today*: same table and rules (section 10), that of its main problem; none with
+  `plain`, none for a muted problem. A device without a name is named by its
+  manufacturer and model, then by one of its entities, then by its integration with
+  "Gerät" / "device" ("MQTT-Gerät", "MQTT device"). Its registry id never appears on the
+  page or in a message.
 - At the end a box "Not checked": the devices without a check by reason (section
   5), and how many things Home Assistant calls a device but are none to watch
   (phones, network clients, services).
@@ -329,6 +339,10 @@ JavaScript draws, translates fixed labels and calls actions.
 - **Amendment 2027-01-01 (#185):** what concerns the page itself has the switch "I have
   no sense of humour" (`plain`, section 10). The tab `settings` carries its value in
   `page`; the switch calls `set_page`. It is built in its own task.
+- **Amendment 2027-01-01 (#201):** the row of the messages counts "recipients"
+  ("1 Empfänger", "1 recipient"), as a target is not always a phone. A group of one's own
+  cannot take the name an automatic group has on the page in German or English, whatever
+  the case.
 
 ### 9. New and wider actions, for administrators
 
@@ -342,6 +356,9 @@ JavaScript draws, translates fixed labels and calls actions.
 - **Amendment 2027-01-01 (#185):** `set_page` with `plain` (true or false) changes only
   the option `plain` and leaves every other option, as `set_messages` does. Off is stored
   as a missing key.
+  **Amendment 2027-01-01 (#201):** `set_page` does not reload the entry: the content of
+  the page and the entry in the sidebar are worked out anew, nothing else. Any other
+  option still reloads, once, also when it changes together with `plain`.
 
 ### 10. Language, look, states
 

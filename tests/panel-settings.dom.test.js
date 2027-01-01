@@ -478,3 +478,66 @@ describe('untilText', () => {
     );
   });
 });
+
+describe('content that comes while the time is being set', () => {
+  it('does not replace the focused time input, and draws once it is left', async () => {
+    const { page, send } = await open('/setup/messages');
+    const input = keyed(page, 'field:time');
+    input.focus();
+    send(content({ messages: messages({ summary_time: '09:00:00' }) }));
+    await tick();
+    expect(keyed(page, 'field:time')).toBe(input);
+    expect(input.value).toBe('08:00');
+    input.blur();
+    await tick();
+    expect(keyed(page, 'field:time').value).toBe('09:00');
+  });
+});
+
+describe('the line after the humour switch', () => {
+  const more = 'Plain words only, and no dead birds.';
+
+  it.each([[false], [true]])('stands below the row and leaves the text below the name (on=%s)', async (on) => {
+    const { page, calls } = await open('/setup', content({ page: { plain: on } }));
+    keyed(page, 'field:plain').click();
+    await tick();
+    calls.made[0].resolve();
+    await tick(1000);
+    const row = fieldRow(page, 'plain');
+    expect(row.querySelector('.t small').textContent).toBe(more);
+    const line = row.lastElementChild;
+    expect(line.getAttribute('role')).toBe('status');
+    expect(line.textContent).toBe(on ? labels('en').noHumourOff : labels('en').noHumourOn);
+  });
+
+  it('keeps the text below the name when saving failed', async () => {
+    const { page, calls } = await open('/setup', content({ page: { plain: false } }));
+    keyed(page, 'field:plain').click();
+    await tick();
+    calls.made[0].reject(new Error('Not allowed'));
+    await tick();
+    expect(fieldRow(page, 'plain').querySelector('.t small').textContent).toBe(more);
+    expect(fieldRow(page, 'plain').querySelector('[role="alert"]')).not.toBeNull();
+  });
+});
+
+describe('the integration is not loaded', () => {
+  const gone = {
+    state: 'not_loaded',
+    tone: 'unknown',
+    title: 'Not loaded',
+    subtitle: 'Open it.',
+    needs_you: 0,
+    link: '/config/integrations/integration/dead_parrot',
+  };
+
+  it.each(['/setup', '/setup/groups', '/setup/messages', '/setup/muted', '/house'])(
+    'shows the empty state on %s, and no forms',
+    async (path) => {
+      const { page } = await open(path, gone);
+      expect($(page, '.empty h1').textContent).toBe('Not loaded');
+      expect($(page, '.empty a').getAttribute('href')).toBe(gone.link);
+      expect($(page, 'input, select, [data-form], [data-field], .room')).toBeNull();
+    },
+  );
+});

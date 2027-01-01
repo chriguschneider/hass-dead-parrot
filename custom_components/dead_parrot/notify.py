@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_FRIENDLY_NAME
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT as UNIT
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -37,6 +38,7 @@ from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_time_interval,
 )
+from homeassistant.loader import IntegrationNotLoaded, async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
 from . import messages, questions, texts
@@ -516,6 +518,7 @@ def device_name_of(
     device = dr.async_get(hass).async_get(device_id)
     if device is None:
         return None
+    lang = language_of(coordinator.config_entry, hass)
     area = None if device.area_id is None else area_reg.async_get_area(device.area_id)
     entry = hass.config_entries.async_get_entry(device.config_entry_id)
     # A child device has no manufacturer or model; reading them logs a
@@ -523,14 +526,50 @@ def device_name_of(
     main = isinstance(device, dr.DeviceEntry)
     manufacturer = device.manufacturer if main else None
     model = device.model if main else None
+    made_by = texts.made_by(manufacturer, model)
+    name = device.name_by_user or device.name
     return DeviceName(
         texts.device_name(
-            device.name_by_user or device.name, manufacturer, model, device_id
+            name,
+            manufacturer,
+            model,
+            None if name or made_by else _entity_name(hass, device),
+            "" if entry is None else _integration_name(hass, entry.domain),
+            lang,
         ),
         None if area is None else area.name,
         "" if entry is None else entry.domain,
-        texts.made_by(manufacturer, model) or None,
+        made_by or None,
     )
+
+
+def _integration_name(hass: HomeAssistant, domain: str) -> str:
+    """The name of an integration as Home Assistant shows it; its domain while
+    it is not loaded."""
+    try:
+        return async_get_loaded_integration(hass, domain).name
+    except IntegrationNotLoaded:
+        return domain
+
+
+def _entity_name(hass: HomeAssistant, device: dr.DeviceEntry | Any) -> str | None:
+    """The name of one of the entities of a device, the first by entity id.
+    Only those of the device's own integration: our own entities hang on it
+    too."""
+    entities = sorted(
+        (
+            e
+            for e in er.async_entries_for_device(er.async_get(hass), device.id)
+            if e.config_entry_id == device.config_entry_id
+        ),
+        key=lambda e: e.entity_id,
+    )
+    for entity in entities:
+        state = hass.states.get(entity.entity_id)
+        friendly = None if state is None else state.attributes.get(ATTR_FRIENDLY_NAME)
+        if found := entity.name or entity.original_name or friendly:
+            return str(found)
+    return None
 
 
 @callback
