@@ -12,9 +12,15 @@ const drafts = new Map();
 const kept = {
   // The last content of each tab, by its key.
   contents: new Map(),
-  // Keys of what is open and of the rows that are dimmed.
+  // Keys of what is open; what was done, by the key of its button, until the
+  // tab is left: the row it dims and what takes it back.
   open: new Set(),
-  dimmed: new Set(),
+  dimmed: new Map(),
+  // Buttons whose calls are on their way, the error of each that failed, and
+  // the one that asks its question.
+  busy: new Set(),
+  errors: new Map(),
+  asking: null,
   // How far the page was scrolled, and the `data-keep` of the control with the focus.
   scroll: 0,
   focus: null,
@@ -47,6 +53,9 @@ export function forget() {
   kept.contents.clear();
   kept.open.clear();
   kept.dimmed.clear();
+  kept.busy.clear();
+  kept.errors.clear();
+  kept.asking = null;
   kept.scroll = 0;
   kept.focus = null;
   kept.lostAt = null;
@@ -62,9 +71,48 @@ export function setOpen(key, open) {
 }
 
 export const isDimmed = (key) => kept.dimmed.has(key);
+export const dimmedOf = (key) => kept.dimmed.get(key) ?? null;
+export const allDimmed = () => [...kept.dimmed.values()];
 export function setDimmed(key, dimmed) {
-  if (dimmed) kept.dimmed.add(key);
+  if (dimmed) kept.dimmed.set(key, dimmed);
   else kept.dimmed.delete(key);
+}
+
+export const isBusy = (key) => kept.busy.has(key);
+export function setBusy(key, busy) {
+  if (busy) kept.busy.add(key);
+  else kept.busy.delete(key);
+}
+
+export const errorOf = (key) => kept.errors.get(key) ?? null;
+export function setError(key, error) {
+  if (error === null || error === undefined) kept.errors.delete(key);
+  else kept.errors.set(key, String(error));
+}
+
+export const asking = () => kept.asking;
+export const setAsking = (key) => {
+  kept.asking = typeof key === 'string' && key ? key : null;
+};
+
+/** The tab is left: what was done there, its errors and its question are over. */
+export function leave() {
+  kept.dimmed.clear();
+  kept.errors.clear();
+  kept.asking = null;
+}
+
+// Every element draws anew when something here changes that it cannot see:
+// an answer can come after Home Assistant built the page anew.
+const listeners = new Set();
+
+export function listen(callback) {
+  listeners.add(callback);
+  return () => listeners.delete(callback);
+}
+
+export function changed() {
+  for (const callback of [...listeners]) callback();
 }
 
 export const scroll = () => kept.scroll;
