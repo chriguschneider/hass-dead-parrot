@@ -1,6 +1,7 @@
 // The tabs of the page: names, addresses and symbols, here and nowhere else
 // (ADR-0014 section 10). Everything else calls a tab by its key. A tab is
 // there once its module is in the table; the others follow with their issues.
+import { renderHouse } from './house.js';
 import { renderOverview } from './overview.js';
 
 export const BASE = '/dead_parrot';
@@ -22,7 +23,7 @@ export const TABS = Object.freeze([
     icon: 'mdi:home-floor-1',
     svg: 'M12,3L2,12H5V20H19V12H22L12,3M10,8H14V18H12V10H10V8Z',
     name: Object.freeze({ de: 'Haus', en: 'House' }),
-    render: null,
+    render: renderHouse,
   }),
   Object.freeze({
     key: 'settings',

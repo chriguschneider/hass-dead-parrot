@@ -199,7 +199,7 @@ describe('language', () => {
 });
 
 describe('address', () => {
-  it.each(['/constructor', '/__proto__', '/toString', '', '/', '/nowhere', '/house'])(
+  it.each(['/constructor', '/__proto__', '/toString', '', '/', '/nowhere'])(
     'opens the first tab for %j without an error',
     async (path) => {
       const hass = makeHass();

@@ -39,6 +39,27 @@ const LABELS = Object.freeze({
     barsNow: 'jetzt',
     barsNoData: 'keine Daten',
     barsCannotLoad: 'Die Balken lassen sich nicht laden.',
+    noHouseTitle: 'Noch nichts zu zeigen',
+    noHouseSentence: 'Geräte erscheinen hier, sobald Home Assistant welche hat.',
+    noRoomsTitle: 'Noch keine Räume',
+    noRoomsSentence: 'Gib deinen Geräten in Home Assistant einen Bereich, dann erscheint hier jeder Raum.',
+    openAreas: 'Bereiche öffnen',
+    withoutRoom: 'Ohne Raum',
+    otherRooms: 'Weitere Räume',
+    allFineHere: 'Hier ist alles in Ordnung.',
+    moreDevices: (count) => `und ${count} weitere`,
+    legendTitle: 'Ein Quadrat ist ein Gerät:',
+    legendNow: 'jetzt',
+    legendSoon: 'bald',
+    legendKnow: 'gut zu wissen',
+    legendUnknown: 'nicht beurteilbar',
+    legendFine: 'in Ordnung oder stumm',
+    notChecked: 'Nicht geprüft',
+    andMore: (count) => `und ${count} weitere`,
+    others: (count) =>
+      count === 1
+        ? 'Eine weitere Sache, die Home Assistant ein Gerät nennt, ist nichts zum Überwachen: Telefone, Netzwerkgeräte, Dienste.'
+        : `${count} weitere Dinge, die Home Assistant ein Gerät nennt, sind nichts zum Überwachen: Telefone, Netzwerkgeräte, Dienste.`,
   }),
   en: Object.freeze({
     menu: 'Menu',
@@ -76,6 +97,27 @@ const LABELS = Object.freeze({
     barsNow: 'now',
     barsNoData: 'no data',
     barsCannotLoad: 'The bars cannot be loaded.',
+    noHouseTitle: 'No house to show yet',
+    noHouseSentence: 'Devices show here as soon as Home Assistant has some.',
+    noRoomsTitle: 'No rooms yet',
+    noRoomsSentence: 'Give your devices an area in Home Assistant, and each room shows here.',
+    openAreas: 'Open areas',
+    withoutRoom: 'Without a room',
+    otherRooms: 'Other rooms',
+    allFineHere: 'Everything is fine here.',
+    moreDevices: (count) => `and ${count} more`,
+    legendTitle: 'One square is one device:',
+    legendNow: 'now',
+    legendSoon: 'soon',
+    legendKnow: 'good to know',
+    legendUnknown: 'cannot be judged',
+    legendFine: 'fine or muted',
+    notChecked: 'Not checked',
+    andMore: (count) => `and ${count} more`,
+    others: (count) =>
+      count === 1
+        ? '1 more thing that Home Assistant calls a device is none to watch: phones, network clients, services.'
+        : `${count} more things that Home Assistant calls a device are none to watch: phones, network clients, services.`,
   }),
 });
 
