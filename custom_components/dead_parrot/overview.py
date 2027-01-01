@@ -73,6 +73,14 @@ SIDEBAR_ICONS = {
     NOTICE: "dead-parrot:notice",
     OK: "dead-parrot:ok",
 }
+# With the setting `plain` (ADR-0014 section 10): symbols of Home Assistant in
+# place of the parrot, also while not known.
+SIDEBAR_PLAIN = {
+    PROBLEM: "mdi:close-circle",
+    NOTICE: "mdi:alert-circle",
+    OK: "mdi:check-circle",
+    UNKNOWN: "mdi:help-circle",
+}
 
 EMPTY_LINK = "/config/integrations/dashboard"
 NOT_LOADED = "not_loaded"
@@ -149,6 +157,8 @@ class House:
     dropouts_over: Mapping[str, tuple[datetime, datetime]] = field(
         default_factory=dict
     )
+    # The setting `plain`: no expressions (ADR-0014 section 10).
+    plain: bool = False
 
 
 @dataclass(slots=True)
@@ -498,17 +508,22 @@ def attention(house: House) -> dict[str, Any]:
     return {"tone": plan.tone, "needs_you": plan.needs_you}
 
 
-def sidebar(tone: str, needs_you: int, own_symbols: bool) -> tuple[str, str]:
+def sidebar(
+    tone: str, needs_you: int, own_symbols: bool, plain: bool = False
+) -> tuple[str, str]:
     """Name and symbol of the entry in the sidebar, from `attention`
     (ADR-0014 section 13). Not known is never shown as in order: the question
     mark, or the number when there is something to look at, and the bird of
-    Home Assistant."""
+    Home Assistant. With `plain` the symbols are those of Home Assistant and
+    the name is the same."""
     if tone == OK:
         title = SIDEBAR_TITLE
     elif needs_you or tone != UNKNOWN:
         title = f"{SIDEBAR_TITLE} ({needs_you})"
     else:
         title = f"{SIDEBAR_TITLE} (?)"
+    if plain:
+        return title, SIDEBAR_PLAIN.get(tone, SIDEBAR_PLAIN[UNKNOWN])
     icon = SIDEBAR_ICONS.get(tone) if own_symbols else None
     return title, icon or SIDEBAR_BIRD
 
@@ -642,6 +657,20 @@ class _Words:
             "actions": actions,
         }
 
+    def entry_quip(self, entry: _Entry) -> str | None:
+        """The expression of an entry: that of its listed devices when it is
+        the same for all of them. None with `plain`. Muted problems are not in
+        an entry; their rows have it in the tab *Setup*."""
+        if self.house.plain:
+            return None
+        found = set()
+        for device_id, check in entry.shown.items():
+            result = self.house.health[device_id][check]
+            found.add(texts.quip_key(check, result.level, result.reason))
+        if len(found) != 1:
+            return None
+        return texts.quip(next(iter(found)), self.lang)
+
     def link(self, device_id: str) -> str | None:
         if _is_own(self.house, device_id) or device_id not in self.house.health:
             return None
@@ -735,6 +764,7 @@ def _render(
         "level": None if entry.level is None else entry.level.value,
         "title": title,
         "subtitle": subtitle,
+        "quip": words.entry_quip(entry),
         "text": text,
         "devices": devices,
         "actions": actions,
@@ -792,6 +822,10 @@ def overview(
         checked=len(house.health) - plan.unknown,
         unknown=plan.unknown,
         muted=plan.muted_devices,
+        quips=not house.plain,
+        offline_only=all(
+            check == OFFLINE for e in plan.block(NOW) for check in e.shown.values()
+        ),
     )
     title, subtitle = texts.headline(headline, lang, names)
     return {

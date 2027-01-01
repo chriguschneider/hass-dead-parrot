@@ -689,6 +689,16 @@
         }
       }
     },
+    "set_page": {
+      "name": "Set page",
+      "description": "Changes the option of the page in the sidebar, as the switch in its setup does. Every other option stays. A change restarts Dead Parrot, the same value does not. For administrators.",
+      "fields": {
+        "plain": {
+          "name": "I have no sense of humour",
+          "description": "On: the page has no expressions that allude to the parrot, and the sidebar shows plain symbols. Messages, entities and the card are plain either way."
+        }
+      }
+    },
     "set_group": {
       "name": "Set group",
       "description": "Adds a group of your own, or changes the name or devices of one. Only the fields given change. A device chosen here leaves the group of your own it was in. Answers with the id of the group. Level and waiting time: set_check with group_id. For administrators.",

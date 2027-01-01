@@ -1,7 +1,8 @@
 """The texts of the messages, in German and English (#52).
 
 Pure Python on purpose: nothing here imports Home Assistant. Plain facts, no
-jokes (ADR-0008 section 7): what, where, since when. German uses Swiss
+jokes (ADR-0008 section 7): what, where, since when. Only the page has a few
+expressions, in `QUIPS`, and can switch them off. German uses Swiss
 spelling: "ss", never the sharp s. Any other language gets English.
 
 A phrase is written as it stands after a device's name ("Garden Sensor:
@@ -21,6 +22,7 @@ from .checks.battery import LOW
 from .checks.fault import LOST
 from .checks.offline import GONE
 from .checks.signal import WEAK, WEAKER
+from .checks.value import NOT_REPORTED, OLDER_THAN
 from .messages import CRITICAL, OVER, QUESTION, SUMMARY, Ended, Message, Problem
 
 DE = "de"
@@ -770,6 +772,64 @@ class Headline:
     checked: int = 0
     unknown: int = 0
     muted: int = 0
+    # The expressions of `QUIPS` on top: off with the setting `plain`. With
+    # `offline_only`, every device in *Now* is `offline` (ADR-0014 section 10).
+    quips: bool = False
+    offline_only: bool = False
+
+
+# The expressions that allude to the parrot of the name (ADR-0014 section 10,
+# amendment 2027-01-01, decided by the owner in #185). They come in addition to
+# the plain statement, never instead of it, and only on the page: messages,
+# entities, diagnostics and the card stay plain (ADR-0008 section 7). These
+# seven are all; nothing else, above all no `fault`, has one.
+EX_PARROT = "ex_parrot"
+STUNNED = "stunned"
+FJORDS = "fjords"
+SQUAWKING = "squawking"
+RESTING = "resting"
+PERCH = "perch"
+PLUMAGE = "plumage"
+QUIPS: Mapping[str, tuple[str, str]] = {
+    EX_PARROT: ("Ex-Papagei", "Ex-parrot"),
+    STUNNED: ("Nur betäubt", "Only stunned"),
+    FJORDS: ("Sehnt sich nach den Fjorden", "Pining for the fjords"),
+    SQUAWKING: ("Müde vom Krächzen", "Tired from squawking"),
+    RESTING: ("Ruht sich nur aus", "Only resting"),
+    PERCH: ("An die Stange genagelt", "Nailed to the perch"),
+    PLUMAGE: ("Prächtiges Gefieder", "Beautiful plumage"),
+}
+# Value and own checks with these conditions are "nailed to the perch": a
+# sensor that says nothing anymore.
+_PERCH_REASONS = frozenset({OLDER_THAN, NOT_REPORTED})
+
+
+def quip_key(
+    check: str, level: str | None, reason: str | None, muted: bool = False
+) -> str | None:
+    """The expression of a problem: a key of `QUIPS`, or None. A muted problem
+    is only resting, whatever its check. `offline` has one only when it is
+    `critical`."""
+    if muted:
+        return RESTING
+    if level is None:
+        return None
+    if check == OFFLINE:
+        return EX_PARROT if level == CRITICAL else None
+    if check == DROPOUTS:
+        return STUNNED
+    if check == SIGNAL:
+        return FJORDS
+    if check == BATTERY:
+        return SQUAWKING
+    if (value_key(check) is not None or _is_own(check)) and reason in _PERCH_REASONS:
+        return PERCH
+    return None
+
+
+def quip(key: str | None, lang: str) -> str | None:
+    """The words of an expression in the language of the user."""
+    return None if key is None else _pick(QUIPS[key], lang)
 
 
 def _not_running(count: int, lang: str) -> str:
@@ -911,7 +971,19 @@ def headline(found: Headline, lang: str, names: Names) -> tuple[str, str]:
             "Devices show here as soon as Home Assistant has some.",
         )
     if found.row == CRITICAL:
-        return _headline_critical(found, lang)
+        title, subtitle = _headline_critical(found, lang)
+        if found.quips and found.offline_only:
+            # The plain title moves into the subtitle as a sentence.
+            return (
+                _counted(
+                    found.critical,
+                    lang,
+                    ("1 Ex-Papagei", "{n} Ex-Papageien"),
+                    ("1 ex-parrot", "{n} ex-parrots"),
+                ),
+                f"{title}. {subtitle}",
+            )
+        return title, subtitle
     if found.row == STARTING:
         return _headline_starting(found, lang, names)
     if found.row == UNKNOWN:
@@ -923,7 +995,10 @@ def headline(found: Headline, lang: str, names: Names) -> tuple[str, str]:
         return "No device can be judged yet", "This takes a moment after setup."
     if found.row == DAILY:
         return _headline_daily(found, lang)
-    return _headline_fine(found, lang)
+    title, subtitle = _headline_fine(found, lang)
+    if found.quips:
+        return quip(PLUMAGE, lang) or title, f"{title}. {subtitle}"
+    return title, subtitle
 
 
 def integration_subtitle(devices: int, delta: timedelta, lang: str) -> str:
