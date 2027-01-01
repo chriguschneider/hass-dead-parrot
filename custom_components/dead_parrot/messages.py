@@ -12,9 +12,15 @@ the incidents: a problem is one check of one device.
   device is gone is only cleared.
 - **Once a day:** at the time of the summary, only if a `daily` or `critical`
   problem is there that no summary has named yet. A problem that ended and
-  comes back is new again.
+  comes back is new again. A battery change entered without asking is one
+  line of the next summary that is sent anyway; it never causes one (#96).
+- **A question** about a battery change (#96, ADR-0011 section 4): each open
+  question once, as a notification of its own. At most three a day; more on
+  one day are a single notification that names the first three devices. When
+  a question closes, answered anywhere or after 14 days, its notification is
+  cleared.
 
-The numbers were set by the owner in #52.
+The numbers were set by the owner in #52 and #96.
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Any
 
+from .batteries import Question
 from .levels import Answer, CheckResult, Level
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,6 +47,11 @@ CRITICAL = "critical"
 OVER = "over"
 CLEAR = "clear"
 SUMMARY = "summary"
+QUESTION = "question"
+
+# ADR-0011 section 4, set by the owner in #96: at most three questions a day,
+# each with its own buttons.
+QUESTIONS_A_DAY = 3
 
 # The key of a problem in the summary that is no check of a device: an
 # integration that is not loaded, by domain.
@@ -86,7 +98,10 @@ class Message:
     `critical` carries the new problems, `over` those that ended, `clear`
     nothing; all three replace the notification with the same `tag`. A
     `summary` carries the new problems, the number of known ones that are
-    still open and the integrations that are not loaded, `(domain, since)`.
+    still open and the integrations that are not loaded, `(domain, since)`,
+    and the battery changes entered without asking, `(device, moment)`. A
+    `question` carries one question, answered with its buttons, or the
+    first three of four or more, without buttons; `total` is how many.
     """
 
     kind: str
@@ -96,6 +111,14 @@ class Message:
     known: int = 0
     integrations: tuple[tuple[str, datetime], ...] = ()
     urgent: bool = False
+    entered: tuple[tuple[str, datetime], ...] = ()
+    questions: tuple[Question, ...] = ()
+    total: int = 0
+
+    @property
+    def buttons(self) -> bool:
+        """A question with Yes and No on the companion app."""
+        return self.kind == QUESTION and self.total == 1
 
 
 @dataclass
@@ -108,6 +131,10 @@ class State:
     `summary_day` the last local day whose summary time was handled.
     `pending` are new critical problems waiting for the 30 seconds, with the
     moment each was first seen; they are not kept over a restart.
+    `asked` are the ids of the questions of each question notification on the
+    phone, by tag; `asked_day` the local day of the last one and
+    `asked_today` how many questions had buttons that day. `told` are the
+    changes entered without asking that a summary has named (#96).
     """
 
     sent: dict[str, dict[Key, Problem]] = field(default_factory=dict)
@@ -115,6 +142,10 @@ class State:
     summarized: dict[Key, datetime | None] = field(default_factory=dict)
     summary_day: date | None = None
     pending: dict[Key, datetime] = field(default_factory=dict)
+    asked: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    asked_day: date | None = None
+    asked_today: int = 0
+    told: set[tuple[str, datetime]] = field(default_factory=set)
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +186,7 @@ def move(state: State, old: str, new: str) -> None:
     }
     state.summarized = {key(k): since for k, since in state.summarized.items()}
     state.pending = {key(k): since for k, since in state.pending.items()}
+    state.told = {key(k) for k in state.told}
 
 
 def _counted(result: CheckResult) -> bool:
@@ -228,11 +260,16 @@ def decide(
     now: datetime,
     tz: tzinfo,
     options: Options = Options(),
+    *,
+    questions: Iterable[Question] = (),
+    entered: Iterable[tuple[str, datetime]] = (),
 ) -> Decision:
     """The messages to send now; `state` is updated as if they were sent.
 
     Called after the startup grace only, and only with a target: without
-    one nothing is decided and nothing is remembered.
+    one nothing is decided and nothing is remembered. `questions` are the
+    open questions about battery changes, `entered` the changes entered
+    without asking that can still be taken back (#96).
     """
     found = problems(health)
     messages = _ended(state, health, now, options)
@@ -245,7 +282,10 @@ def decide(
         for name, result in results.items()
         if result.answer is Answer.UNKNOWN
     }
-    messages += _summary(state, found, unknown, integrations, now, tz, options)
+    messages += _summary(
+        state, found, unknown, integrations, tuple(entered), now, tz, options
+    )
+    messages += _questions(state, tuple(questions), now, tz)
     wake_at = min(state.pending.values()) + BATCH if state.pending else None
     return Decision(messages, wake_at)
 
@@ -299,10 +339,13 @@ def _summary(
     found: Mapping[Key, Problem],
     unknown: set[Key],
     integrations: tuple[tuple[str, datetime], ...],
+    entered: tuple[tuple[str, datetime], ...],
     now: datetime,
     tz: tzinfo,
     options: Options,
 ) -> list[Message]:
+    # A change taken back, or older than 30 days, is forgotten.
+    state.told &= set(entered)
     current: dict[Key, datetime | None] = {k: p.since for k, p in found.items()}
     current |= {(INTEGRATION, domain): since for domain, since in integrations}
     # A problem that ended and comes back counts as new. One that answers
@@ -327,8 +370,11 @@ def _summary(
     ]
     known = sum(k in state.summarized for k in found)
     state.summarized |= current
+    # An entered change waits for a summary that is sent anyway.
     if not new and not new_integrations:
         return []
+    told = tuple(sorted(set(entered) - state.told))
+    state.told |= set(told)
     new.sort(key=lambda p: (-p.level.rank, p.key))
     return [
         Message(
@@ -336,8 +382,47 @@ def _summary(
             problems=tuple(new),
             known=known,
             integrations=integrations,
+            entered=told,
         )
     ]
+
+
+def question_tag(question: Question) -> str:
+    return f"dead_parrot_question_{question.id}"
+
+
+def _questions(
+    state: State, questions: tuple[Question, ...], now: datetime, tz: tzinfo
+) -> list[Message]:
+    """A notification per new question, or one for four or more; a
+    notification whose questions are all closed is cleared."""
+    open_ids = {q.id for q in questions}
+    messages = []
+    for tag, ids in list(state.asked.items()):
+        if not open_ids & set(ids):
+            del state.asked[tag]
+            messages.append(Message(CLEAR, tag))
+    on_phone = {key for ids in state.asked.values() for key in ids}
+    new = [q for q in questions if q.id not in on_phone]
+    if not new:
+        return messages
+    day = now.astimezone(tz).date()
+    if state.asked_day != day:
+        state.asked_day, state.asked_today = day, 0
+    if state.asked_today + len(new) <= QUESTIONS_A_DAY:
+        state.asked_today += len(new)
+        for question in new:
+            tag = question_tag(question)
+            state.asked[tag] = (question.id,)
+            messages.append(Message(QUESTION, tag, questions=(question,), total=1))
+        return messages
+    # Unique and stable over a restart, as the tag of a critical message.
+    tag = f"dead_parrot_questions_{int(now.timestamp())}"
+    state.asked[tag] = tuple(q.id for q in new)
+    state.asked_today = QUESTIONS_A_DAY
+    shown = tuple(new[:QUESTIONS_A_DAY])
+    messages.append(Message(QUESTION, tag, questions=shown, total=len(new)))
+    return messages
 
 
 # --- stored -----------------------------------------------------------------
@@ -381,6 +466,15 @@ def to_json(state: State) -> dict[str, Any]:
         "summary_day": (
             None if state.summary_day is None else state.summary_day.isoformat()
         ),
+        "asked": {tag: list(ids) for tag, ids in sorted(state.asked.items())},
+        "asked_day": (
+            None if state.asked_day is None else state.asked_day.isoformat()
+        ),
+        "asked_today": state.asked_today,
+        "told": [
+            {"device": device_id, "moment": moment.isoformat()}
+            for device_id, moment in sorted(state.told)
+        ],
     }
 
 
@@ -466,6 +560,31 @@ def from_json(data: Any) -> State:
         state.summary_day = None if day is None else date.fromisoformat(day)
     except _UNREADABLE:
         _LOGGER.warning("Dropping an unreadable summary day")
+    asked = data.get("asked")
+    for tag, ids in asked.items() if isinstance(asked, Mapping) else ():
+        if isinstance(ids, list) and ids and all(isinstance(i, str) for i in ids):
+            state.asked[str(tag)] = tuple(ids)
+        else:
+            _LOGGER.warning("Dropping an unreadable question on the phone")
+    try:
+        day = data.get("asked_day")
+        state.asked_day = None if day is None else date.fromisoformat(day)
+        count = data.get("asked_today", 0)
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise TypeError("asked_today")
+        state.asked_today = count
+    except _UNREADABLE:
+        _LOGGER.warning("Dropping an unreadable count of questions")
+        state.asked_day, state.asked_today = None, 0
+    told = data.get("told")
+    for item in told if isinstance(told, list) else ():
+        try:
+            device_id = item["device"]
+            if not isinstance(device_id, str):
+                raise TypeError("device")
+            state.told.add((device_id, _require(_moment(item["moment"]))))
+        except _UNREADABLE:
+            _LOGGER.warning("Dropping an unreadable entered change")
     return state
 
 

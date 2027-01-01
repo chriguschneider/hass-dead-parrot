@@ -538,6 +538,8 @@ wird die Suche nach der Schonfrist beim Start einmal nachgeholt.
   zum gefundenen Zeitpunkt ein, *Batteriewechsel: nein* trägt nichts ein.
   Ohne Frage sind beide nicht verfügbar; eine Frage schliesst sich nach 14
   Tagen von selbst. `dead_parrot.get_batteries` zeigt sie als `question`.
+  Mit einem Ziel für Meldungen kommt die Frage auch aufs Telefon
+  ([Meldungen](#meldungen)).
 - **Ausgelernt hört das Fragen auf.** Nach 5 Ja hintereinander auf `sure`-Fragen,
   im ganzen Haus, wird ein `sure`-Wechsel ohne Frage eingetragen; das Datum
   hat dann `source: detected`. *Batteriewechsel: nein* nimmt einen solchen
@@ -968,7 +970,22 @@ Was wann kommt:
   Integration sind eine Zeile. Dieselbe kaputte Lampe steht in einer
   Zusammenfassung, nicht in jeder. Lief Home Assistant zu dieser Zeit nicht,
   kommt die Zusammenfassung nach dem Start, bis 4 Stunden nach `summary_time`;
-  sonst am nächsten Tag.
+  sonst am nächsten Tag. Ein Batteriewechsel, den Dead Parrot selbst
+  eingetragen hat, ist eine Zeile der nächsten Zusammenfassung, die ohnehin
+  kommt: *Garden sensor: Batteriewechsel am 3. November ohne Rückfrage
+  eingetragen*. Er löst nie eine Zusammenfassung aus.
+- **Eine Frage zu einem Batteriewechsel**
+  ([Erkannte Batteriewechsel](#erkannte-batteriewechsel)) kommt zur Zeit der
+  Zusammenfassung als eigene Mitteilung, nie als kritische: *Garden sensor* /
+  *Batterie am 3. November gewechselt? Sie stieg von 12 auf 100 %.* In der
+  Companion-App hat sie die Knöpfe **Ja** und **Nein**; jedes andere Ziel
+  erhält den Text und *Antwort auf der Geräteseite.* Höchstens drei Fragen am
+  Tag, jede für sich; vier oder mehr an einem Tag sind eine Mitteilung ohne
+  Knöpfe, die sagt, wie viele es sind, und die ersten drei Geräte nennt. Jedes
+  Telefon, das ein Ziel ist, darf antworten; die erste Antwort zählt. Eine
+  Antwort, auf dem Telefon oder auf der Geräteseite, nimmt die Mitteilung von
+  jedem Telefon, ebenso eine Frage, die sich nach 14 Tagen schliesst. Eine
+  Frage kommt einmal, auch über einen Neustart.
 - **Nie** bei `info`, stummgeschalteten Problemen und Geräten, die durch eine
   Ursache erklärt sind, und nichts in den ersten zehn Minuten nach dem Start
   von Home Assistant. Ein Neustart sendet nichts doppelt. Wählen Sie zum
@@ -986,7 +1003,7 @@ Telefon ein. Auf iOS ist eine dringende Meldung ein kritischer Hinweis.
 
 Ein Ziel, bei dem es nicht geht, hält die anderen nicht auf: Eine kritische
 Meldung wird 30 Minuten lang jede Minute wieder versucht, eine
-Zusammenfassung eine Stunde lang, danach steht es im Log. Ein Ziel, das es
+Zusammenfassung oder eine Frage eine Stunde lang, danach steht es im Log. Ein Ziel, das es
 nicht mehr gibt, erscheint unter Einstellungen → Reparaturen.
 
 Die Texte sind deutsch, wenn Home Assistant auf Deutsch eingestellt ist, sonst

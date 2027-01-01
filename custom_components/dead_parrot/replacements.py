@@ -67,7 +67,11 @@ def judge_all(
         if judgement is not None and decision in (replacement.SURE, replacement.UNSURE):
             found.append(
                 questions.Change(
-                    device_id, judgement.start, decision == replacement.SURE
+                    device_id,
+                    judgement.start,
+                    decision == replacement.SURE,
+                    judgement.before,
+                    judgement.level,
                 )
             )
     return found

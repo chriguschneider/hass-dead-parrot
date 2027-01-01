@@ -13,14 +13,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 
 from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, OWN, SIGNAL, VALUE
 from .checks.battery import LOW
 from .checks.fault import LOST
 from .checks.offline import GONE
 from .checks.signal import WEAK, WEAKER
-from .messages import CRITICAL, OVER, SUMMARY, Ended, Message, Problem
+from .messages import CRITICAL, OVER, QUESTION, SUMMARY, Ended, Message, Problem
 
 DE = "de"
 EN = "en"
@@ -81,7 +81,8 @@ class Names:
     `checks` maps the key of an own check to its name (#54); an own check
     without a device is in `devices` under its key. `batteries` maps a
     device to the battery it needs (`2× AAA`, empty when unknown) and the
-    local day it was last changed (#74).
+    local day it was last changed (#74). `tz` is the time zone of the days
+    of a battery change (#96).
     """
 
     devices: Mapping[str, tuple[str, str]] = field(default_factory=dict)
@@ -89,9 +90,13 @@ class Names:
     units: Mapping[str, str] = field(default_factory=dict)
     checks: Mapping[str, str] = field(default_factory=dict)
     batteries: Mapping[str, tuple[str, date | None]] = field(default_factory=dict)
+    tz: tzinfo | None = None
 
     def device(self, device_id: str) -> str:
         return self.devices.get(device_id, (device_id, ""))[0]
+
+    def local_day(self, moment: datetime) -> date:
+        return (moment if self.tz is None else moment.astimezone(self.tz)).date()
 
     def integration(self, device_id: str) -> str:
         return self.devices.get(device_id, ("", ""))[1]
@@ -556,6 +561,13 @@ def _summary(
             lines.append(f"{n} Geräte ({key[2]}): {what}, z. B. {examples}")
         else:
             lines.append(f"{n} devices ({key[2]}): {what}, e.g. {examples}")
+    for device_id, moment in message.entered:
+        when = day(names.local_day(moment), lang, now)
+        if lang == DE:
+            what = f"Batteriewechsel am {when} ohne Rückfrage eingetragen"
+        else:
+            what = f"battery change on {when} entered without asking"
+        lines.append(f"{names.device(device_id)}: {what}")
     tail = []
     if message.integrations:
         domains = ", ".join(domain for domain, _ in message.integrations)
@@ -585,7 +597,61 @@ def render(message: Message, lang: str, now: datetime, names: Names) -> tuple[st
         return _over(message, lang, names)
     if message.kind == SUMMARY:
         return _summary(message, lang, now, names)
+    if message.kind == QUESTION:
+        return _question(message, lang, now, names)
     return "", ""
+
+
+def _question(
+    message: Message, lang: str, now: datetime, names: Names
+) -> tuple[str, str]:
+    """One question: "Battery replaced on 3 November? It went from 12 to
+    100 %."; four or more: how many, and the first three devices."""
+    de = lang == DE
+    if message.buttons:
+        question = message.questions[0]
+        when = day(names.local_day(question.moment), lang, now)
+        text = (
+            f"Batterie am {when} gewechselt?"
+            if de
+            else f"Battery replaced on {when}?"
+        )
+        if question.before is not None and question.level is not None:
+            before, level = _number(round(question.before)), _number(
+                round(question.level)
+            )
+            text += (
+                f" Sie stieg von {before} auf {level} %."
+                if de
+                else f" It went from {before} to {level} %."
+            )
+        return names.device(question.device), text
+    count = message.total
+    devices = [names.device(q.device) for q in message.questions]
+    if count > len(devices):
+        devices.append(_more(count - len(devices), lang, devices=True))
+    listed = ", ".join(devices)
+    if de:
+        return (
+            f"{count} Fragen zu Batterien",
+            f"Batterie gewechselt? {listed}. Antwort auf den Geräteseiten.",
+        )
+    return (
+        f"{count} questions about batteries",
+        f"Battery replaced? {listed}. Answer on the device pages.",
+    )
+
+
+def answer_on_page(lang: str) -> str:
+    """Added to a question for a target without buttons."""
+    if lang == DE:
+        return "Antwort auf der Geräteseite."
+    return "Answer on the device page."
+
+
+def buttons(lang: str) -> tuple[str, str]:
+    """The titles of the buttons Yes and No."""
+    return ("Ja", "Nein") if lang == DE else ("Yes", "No")
 
 
 def for_test_message(lang: str, *, urgent: bool) -> tuple[str, str]:
