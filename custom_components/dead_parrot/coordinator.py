@@ -70,6 +70,7 @@ from .const import (
     signal_device_health,
 )
 from .levels import Answer, CheckResult, worse
+from .replacements import BatteryChanges
 from .settings import OFF
 from .store import IncidentStore
 from .watcher import DeviceWatcher
@@ -183,6 +184,14 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             lambda: self._count_from,
             self._async_devices_changed,
         )
+        # The daily look for battery changes (#95).
+        self.battery_changes = BatteryChanges(
+            hass,
+            entry,
+            self.devices,
+            lambda: self._count_from,
+            self.async_update_listeners,
+        )
         # Sensors seen with a state other than `unavailable` since setup; one
         # that never was is not reported as gone.
         self._seen: set[str] = set()
@@ -263,6 +272,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         if self._count_from is _NOT_YET:
             entry.async_on_unload(async_at_started(self.hass, self._async_started))
         self.devices.async_start(entry)
+        self.battery_changes.async_start()
 
     @property
     def grace_end(self) -> datetime:

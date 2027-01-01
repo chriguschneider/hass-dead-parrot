@@ -399,7 +399,7 @@ Wartezeiten für alle Geräte, Batteriegrenzen und Stummschaltungen mit Datum
 
 ### Batterietyp und Wechsel
 
-Jedes Gerät mit der Prüfung `battery` hat vier weitere Bedienelemente unter
+Jedes Gerät mit der Prüfung `battery` hat sechs weitere Bedienelemente unter
 *Konfiguration*, nur für Administratoren. Sie ersetzen, wofür viele Battery
 Notes brauchen.
 
@@ -419,9 +419,13 @@ Notes brauchen.
   derselben `source`.
 - **Batterie gewechselt** (`date.<device>_battery_replaced`): der Tag des
   letzten Wechsels. Ein Datum hier korrigiert den letzten Wechsel, oder ist
-  der erste.
+  der erste. Das Attribut `source` ist `detected`, wenn Dead Parrot den
+  Wechsel selbst eingetragen hat.
 - **Batterie jetzt gewechselt** (`button.<device>_battery_replaced_now`): ein
   Wechsel jetzt. Jeder Wechsel bleibt gespeichert, keiner wird überschrieben.
+- **Batteriewechsel: ja** und **Batteriewechsel: nein**
+  (`button.<device>_battery_change_yes`, `button.<device>_battery_change_no`):
+  die Antwort auf einen erkannten Wechsel, siehe unten.
 
 Mit `dead_parrot.set_battery` setzen Sie Typ (`type`), Anzahl (`quantity`),
 Notiz (`note`) und alle Wechsel (`replaced`, Zeitpunkte mit Zeitzone; ersetzt
@@ -436,6 +440,35 @@ gibt Home Assistant einem wieder hinzugefügten Gerät seine alte ID zurück.
 Solange Battery Notes seinen Sensor `battery_plus` an ein Gerät hängt, liest
 Dead Parrot den Stand dort. Fehlt er, übernimmt der eigene Batteriesensor des
 Geräts, ohne Meldung und ohne dass ein laufendes Problem neu beginnt.
+
+#### Erkannte Batteriewechsel
+
+Einmal am Tag, zur Zeit der Zusammenfassung (Option `summary_time`, auch ohne
+Ziel für Meldungen), liest Dead Parrot die stündlichen Statistiken der letzten
+60 Tage jedes Batteriesensors und sucht nach einer neuen Batterie. Nicht dabei
+sind binäre Batteriesensoren, der Typ `Rechargeable`, Geräte, die sich selbst
+laden, und Sensoren ohne Statistik. Lief Home Assistant zu dieser Zeit nicht,
+wird die Suche nach der Schonfrist beim Start einmal nachgeholt.
+
+- **Ein gefundener Wechsel ist eine Frage.** *Batteriewechsel: ja* trägt ihn
+  zum gefundenen Zeitpunkt ein, *Batteriewechsel: nein* trägt nichts ein.
+  Ohne Frage sind beide nicht verfügbar; eine Frage schliesst sich nach 14
+  Tagen von selbst. `dead_parrot.get_batteries` zeigt sie als `question`.
+- **Ausgelernt hört das Fragen auf.** Nach 5 Ja hintereinander auf `sure`-Fragen,
+  im ganzen Haus, wird ein `sure`-Wechsel ohne Frage eingetragen; das Datum
+  hat dann `source: detected`. *Batteriewechsel: nein* nimmt einen solchen
+  Eintrag 30 Tage lang zurück, ebenso, wenn er in `replaced` von
+  `dead_parrot.set_battery` fehlt; beides setzt die Zählung auf 0. Ein
+  `unsure`-Wechsel wird immer gefragt.
+- **Nie doppelt.** Ein von Hand eingetragener Wechsel innerhalb von 3 Tagen
+  um einen gefundenen ist derselbe: Er wird weder gefragt noch nochmals
+  eingetragen. Das Datum oder *Batterie jetzt gewechselt* innerhalb von 3
+  Tagen um eine offene Frage beantworten sie mit Ja, zum gefundenen
+  Zeitpunkt. Nach einer Frage oder einem Eintrag bleibt das Gerät 14 Tage in
+  Ruhe.
+- **Neue Firmware** innerhalb eines Tages um den Anstieg macht einen Wechsel
+  nie `sure`: Dead Parrot behält den Zeitpunkt der letzten neuen
+  Firmware-Version eines Geräts 14 Tage.
 
 ### Eine Prüfung ändern
 
@@ -754,8 +787,10 @@ und es löst kein Ereignis aus.
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
 | `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor` oder `same_model`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
 | `number.<device>_battery_quantity` | Auf denselben Geräten: wie viele Batterien, 1 bis 100; unbekannt, solange nichts eine Anzahl nennt. Eine nicht eingetragene Anzahl kommt mit dem Typ und hat dieselbe `source`. Nur Administratoren. |
-| `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel. Nur Administratoren. |
-| `button.<device>_battery_replaced_now` | Auf denselben Geräten: ein Batteriewechsel jetzt. Jeder Wechsel bleibt. Nur Administratoren. |
+| `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel; innerhalb von 3 Tagen um eine offene Frage beantwortet es sie mit Ja. Das Attribut `source` ist `detected`, wenn Dead Parrot den Wechsel selbst eingetragen hat, sonst null. Nur Administratoren. |
+| `button.<device>_battery_replaced_now` | Auf denselben Geräten: ein Batteriewechsel jetzt. Jeder Wechsel bleibt. Innerhalb von 3 Tagen um eine offene Frage beantwortet er sie mit Ja. Nur Administratoren. |
+| `button.<device>_battery_change_yes` | Auf denselben Geräten: Ja auf die Frage, ob die Batterie gewechselt wurde; der Wechsel wird zum gefundenen Zeitpunkt eingetragen. Ohne offene Frage nicht verfügbar. Nur Administratoren; siehe [Erkannte Batteriewechsel](#erkannte-batteriewechsel). |
+| `button.<device>_battery_change_no` | Auf denselben Geräten: Nein auf die offene Frage, nichts wird eingetragen. Ohne Frage nimmt er einen Wechsel, den Dead Parrot selbst eingetragen hat, 30 Tage lang zurück. Sonst nicht verfügbar. Nur Administratoren. |
 
 Ein Vorfall, der 14 Tage offen ist, bleibt in der Liste (`ongoing`), zählt aber
 nicht mehr.
@@ -763,8 +798,8 @@ nicht mehr.
 Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
 und die IDs des Zustandssensors und der Bedienelemente eines Geräts enden nach
 dem Namen des Geräts auf `_health`, `_when_offline`, `_offline_after`, `_muted`,
-`_battery_type`, `_battery_quantity`, `_battery_replaced` und
-`_battery_replaced_now`; die
+`_battery_type`, `_battery_quantity`, `_battery_replaced`,
+`_battery_replaced_now`, `_battery_change_yes` und `_battery_change_no`; die
 angezeigten Namen sind übersetzt.
 
 ## Aktionen
@@ -782,8 +817,8 @@ angezeigten Namen sind übersetzt.
 | `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende, solange `urgent_breaks_through` eingeschaltet ist. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
 | `dead_parrot.set_own_check` | Administratoren: eine eigene Prüfung anlegen (`name`, `entity_id`, `condition`, `value`, `level`, `after` oder `steps`, `urgent`) oder mit `check` eine ändern. Die Antwort nennt ihr `check`. |
 | `dead_parrot.remove_own_check` | Administratoren: eine eigene Prüfung (`check`) samt ihren Stummschaltungen entfernen. |
-| `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
-| `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note` und `replaced` (jeder Wechsel, der älteste zuerst). |
+| `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel; fehlt ein Wechsel, den Dead Parrot selbst eingetragen hat, ist er zurückgenommen). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
+| `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note`, `replaced` (jeder Wechsel, der älteste zuerst) und `question` (die offene Frage zu einem erkannten Wechsel mit `moment`, `sure` und `asked`, sonst null). Einmal für alle Geräte: `yes_in_a_row` (Ja auf `sure`-Fragen hintereinander) und `yes_needed` (5: ab dann wird ein `sure`-Wechsel ohne Frage eingetragen). |
 
 Eine falsche Kombination (eine unbekannte Prüfung, `after` für `battery`, ein
 Zeitpunkt in der Vergangenheit, ein Sensor einer anderen Prüfung) wird mit

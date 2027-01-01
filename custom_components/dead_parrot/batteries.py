@@ -6,7 +6,8 @@ is kept, newest last; nothing is thrown away when a new one is added.
 
 The open questions about a detected change, the count of Yes answers and when
 each device was last asked are kept here too (#94, ADR-0011); `questions.py`
-decides what to do with them.
+decides what to do with them. So are the last new firmware of each device, the
+moment of the last daily look and how the questions ended, as counts (#95).
 """
 
 from __future__ import annotations
@@ -166,6 +167,16 @@ class Batteries:
     streak: int = 0
     # When each device was last asked or had a change entered without asking.
     quiet: dict[str, datetime] = field(default_factory=dict)
+    # When each device last reported a new firmware version, for 14 days (#95).
+    firmware: dict[str, datetime] = field(default_factory=dict)
+    # When the rule last ran over the house (#95).
+    last_run: datetime | None = None
+    # How the questions ended and what was entered without asking, as counts
+    # for diagnostics: `sure_yes`, `unsure_none`, `entered`, `taken_back`.
+    answers: dict[str, int] = field(default_factory=dict)
+
+    def count(self, key: str) -> None:
+        self.answers[key] = self.answers.get(key, 0) + 1
 
     def get(self, device_id: str) -> Battery:
         return self.devices.get(device_id, Battery())
@@ -188,9 +199,10 @@ class Batteries:
             if question.device == old:
                 self.questions[key] = replace(question, device=new)
                 changed = True
-        if (asked := self.quiet.pop(old, None)) is not None:
-            self.quiet[new] = max(asked, self.quiet.get(new, asked))
-            changed = True
+        for moments in (self.quiet, self.firmware):
+            if (moment := moments.pop(old, None)) is not None:
+                moments[new] = max(moment, moments.get(new, moment))
+                changed = True
         moved = self.devices.pop(old, None)
         if moved is None:
             return changed
@@ -256,6 +268,15 @@ class Batteries:
                 device_id: asked.isoformat()
                 for device_id, asked in sorted(self.quiet.items())
             }
+        if self.firmware:
+            data["firmware"] = {
+                device_id: moment.isoformat()
+                for device_id, moment in sorted(self.firmware.items())
+            }
+        if self.last_run is not None:
+            data["last_run"] = self.last_run.isoformat()
+        if self.answers:
+            data["answers"] = dict(sorted(self.answers.items()))
         return data
 
 
@@ -302,6 +323,21 @@ def from_json(data: Any) -> Batteries:
             found.quiet[str(device_id)] = _moment(asked)
         except (TypeError, ValueError):
             _LOGGER.warning("Dropping an unreadable moment of a question")
+    firmware = data.get("firmware")
+    for device_id, moment in firmware.items() if isinstance(firmware, Mapping) else ():
+        try:
+            found.firmware[str(device_id)] = _moment(moment)
+        except (TypeError, ValueError):
+            _LOGGER.warning("Dropping an unreadable moment of new firmware")
+    if (last_run := data.get("last_run")) is not None:
+        try:
+            found.last_run = _moment(last_run)
+        except (TypeError, ValueError):
+            _LOGGER.warning("Dropping an unreadable moment of the last run")
+    answers = data.get("answers")
+    for key, count in answers.items() if isinstance(answers, Mapping) else ():
+        if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
+            found.answers[str(key)] = count
     return found
 
 

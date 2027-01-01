@@ -410,6 +410,7 @@ async def test_set_battery_and_get_batteries(
         "source": None,
         "note": "Under the lid",
         "replaced": [earlier.isoformat(), T0.isoformat()],
+        "question": None,
     }
     assert found[binary.id]["level"] is None
     assert _shown(hass, sensor) == ("AAA", "2")
@@ -830,6 +831,20 @@ async def test_diagnostics_count_but_name_nothing(
         "with_note": 1,
         "changes": 2,
         "deleted": 0,
+        "questions": {
+            "open": {"sure": 0, "unsure": 0},
+            "answers": {
+                "sure_yes": 0,
+                "sure_no": 0,
+                "sure_none": 0,
+                "unsure_yes": 0,
+                "unsure_no": 0,
+                "unsure_none": 0,
+            },
+            "entered": 0,
+            "taken_back": 0,
+            "yes_in_a_row": 0,
+        },
     }
     dumped = json.dumps(result)
     for text in (

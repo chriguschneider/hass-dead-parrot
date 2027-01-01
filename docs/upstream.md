@@ -121,6 +121,15 @@ states and long-term statistics.
   (`homeassistant/components/unifi/entity.py`, `async_device_device_info_fn`).
   Read 2026-12-30, source of the Home Assistant version in
   `requirements_test.txt`.
+- **New firmware** (#95): when a field of a device registry entry changes,
+  Home Assistant fires `device_registry_updated` with `action: update`,
+  `device_id` and `changes`, the *old* values of the fields that changed
+  (`DeviceRegistry.async_update_device` and
+  `_EventDeviceRegistryUpdatedData_Update` in
+  `homeassistant/helpers/device_registry.py`). A new firmware version is
+  `sw_version` in `changes`; an old value of null is the first version, not a
+  new one. Read 2026-12-31, source of the Home Assistant version in
+  `requirements_test.txt`.
 - **Helpers** such as `battery_notes` add entities to the device of another
   integration under a config entry of their own; they say nothing about the
   device.
@@ -315,6 +324,18 @@ Read 2026-12-31 in the source of Home Assistant 2026.12.4 (#99, #100).
   so it runs through `homeassistant.helpers.recorder.get_instance(hass)
   .async_add_executor_job(...)`. `statistic_ids` is a set of entity ids,
   `period` `"day"` or `"hour"`, `types` `{"mean"}`.
+- **Hourly rows** carry `start` as a UTC timestamp in seconds, the top of the
+  hour. The battery change (#95) reads the hourly means of 60 days of every
+  battery sensor in one call a day.
+- **Units:** the values come in the unit the sensor's state shows now, or in
+  the one asked for per unit class with `units`
+  (`_get_statistic_to_display_unit_converter` in
+  `homeassistant/components/recorder/statistics.py`). `%` is of class
+  `unitless` (`UnitlessRatioConverter` in `homeassistant/util/unit_conversion.py`),
+  so a battery whose state has no unit, as while it is unavailable, would be
+  read as a ratio of 0 to 1. The battery change asks for
+  `{"unitless": "%"}`. Read 2026-12-31, source of the Home Assistant version in
+  `requirements_test.txt`.
 - **Retention:** kept forever, while states are purged after 10 days by
   default.
 - **Days** are local days of the configured time zone.

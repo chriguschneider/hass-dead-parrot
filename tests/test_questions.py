@@ -482,3 +482,48 @@ def test_a_detected_change_corrected_by_hand_is_no_longer_detected() -> None:
     assert "detected" not in data.to_json()["devices"]["garden"]
     assert batteries.from_json(data.to_json()).get("garden").detected == ()
     assert not questions.take_back(data, "garden", NOW)
+
+
+def test_answers_and_entries_are_counted() -> None:
+    data = Batteries()
+    (asked,) = _detect(data, Change("garden", CHANGED, True)).asked
+    questions.answer(data, asked.id, False, NOW)
+    _detect(data, Change("cellar", CHANGED, False))
+    questions.expire(data, NOW + questions.OPEN)
+    data.streak = 5
+    _detect(data, Change("shed", CHANGED, True), now=NOW + timedelta(days=1))
+    questions.take_back(data, "shed", NOW + timedelta(days=2))
+    assert data.answers == {
+        "sure_no": 1,
+        "unsure_none": 1,
+        "entered": 1,
+        "taken_back": 1,
+    }
+    assert batteries.from_json(data.to_json()).answers == data.answers
+
+
+def test_leaving_out_a_detected_change_takes_it_back() -> None:
+    data = Batteries(streak=5)
+    _detect(data, Change("garden", CHANGED, True))
+    assert questions.can_take_back(data, "garden", NOW)
+    earlier = CHANGED - timedelta(days=100)
+    questions.replaced_by_hand(data, "garden", (earlier, CHANGED), NOW)
+    assert data.streak == 5
+    questions.replaced_by_hand(data, "garden", (earlier,), NOW)
+    assert (data.streak, data.answers["taken_back"]) == (0, 1)
+    assert data.get("garden").replaced == (earlier,)
+    assert not questions.can_take_back(data, "garden", NOW)
+
+
+def test_new_firmware_is_kept_14_days_and_moves() -> None:
+    data = Batteries()
+    questions.new_firmware(data, "garden", NOW)
+    data.last_run = NOW
+    stored = batteries.from_json(data.to_json())
+    assert (stored.firmware, stored.last_run) == ({"garden": NOW}, NOW)
+    assert data.move("garden", "garden_2")
+    assert data.firmware == {"garden_2": NOW}
+    questions.expire(data, NOW + questions.FIRMWARE_KEPT - timedelta(minutes=1))
+    assert data.firmware == {"garden_2": NOW}
+    questions.expire(data, NOW + questions.FIRMWARE_KEPT)
+    assert data.firmware == {}

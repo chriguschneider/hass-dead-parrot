@@ -1,4 +1,5 @@
-"""The last battery change on the device page (#74, ADR-0009)."""
+"""The last battery change on the device page (#74, ADR-0009), with
+`source: detected` when Dead Parrot entered it (#95, ADR-0011)."""
 
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from . import batteries
+from . import batteries, questions
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import BatteryEntity, async_follow_battery_devices, async_require_admin
@@ -21,6 +22,7 @@ from .entity import BatteryEntity, async_follow_battery_devices, async_require_a
 PARALLEL_UPDATES = 0
 
 BATTERY_REPLACED = "battery_replaced"
+DETECTED = "detected"
 
 
 async def async_setup_entry(
@@ -54,8 +56,17 @@ class BatteryReplacedDate(BatteryEntity, DateEntity):
         last = self._battery.last
         return None if last is None else dt_util.as_local(last).date()
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """`source`: `detected` for a change entered without asking, null
+        when it was entered by hand or answered with Yes."""
+        battery = self._battery
+        last = battery.last
+        detected = last is not None and last in battery.detected
+        return {"source": DETECTED if detected else None}
+
     def _snapshot(self) -> tuple[Any, ...]:
-        return (self.available, self.native_value)
+        return (self.available, self.native_value, self.extra_state_attributes)
 
     async def async_set_value(self, value: date) -> None:
         await async_require_admin(self.hass, self._context)
@@ -66,4 +77,15 @@ class BatteryReplacedDate(BatteryEntity, DateEntity):
                 translation_key="in_the_future",
                 translation_placeholders={"moment": value.isoformat()},
             )
+        # A day near the moment of an open question is that change (ADR-0011
+        # section 3): the question closes as Yes and keeps the detected moment.
+        now = dt_util.utcnow()
+        data = self._batteries
+        question = questions.open_question(data, self._device_id, now)
+        if question is not None and abs(moment - question.moment) <= (
+            questions.SAME_CHANGE
+        ):
+            questions.answer(data, question.id, True, now)
+            self._changed()
+            return
         self._store(batteries.with_last(self._battery, moment))
