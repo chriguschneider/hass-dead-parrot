@@ -284,9 +284,17 @@ class Notifier:
                 else area_reg.async_get_area(device.area_id)
             )
             entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
+            # A child device has no manufacturer or model; reading them logs
+            # a deprecation (docs/upstream.md, "Child devices").
+            main = isinstance(device, dr.DeviceEntry)
             devices[device_id] = (
                 texts.display_name(
-                    device.name_by_user or device.name or device_id,
+                    texts.device_name(
+                        device.name_by_user or device.name,
+                        device.manufacturer if main else None,
+                        device.model if main else None,
+                        device_id,
+                    ),
                     None if area is None else area.name,
                 ),
                 "" if entry is None else entry.domain,

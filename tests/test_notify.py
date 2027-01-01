@@ -156,6 +156,35 @@ async def test_critical_goes_to_every_target_with_its_own_data(
     assert mail[-1].data["title"] == "OK again: Hall Smoke Alarm"
 
 
+@pytest.mark.parametrize(
+    ("manufacturer", "model", "expected"),
+    [("Acme", "SD-1", "Acme SD-1"), ("Acme", None, "Acme"), (None, None, None)],
+)
+async def test_a_device_without_a_name_is_named_by_its_make(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    manufacturer: str | None,
+    model: str | None,
+    expected: str | None,
+) -> None:
+    freezer.move_to(T0)
+    phone = _phone(hass)
+    smoke = _loaded(hass, add_device(hass, "shelly", (SMOKE,), state="off"))
+    smoke = dr.async_get(hass).async_update_device(
+        smoke.id, name=None, manufacturer=manufacturer, model=model
+    )
+    await _with(hass, config_entry, _options(PHONE))
+
+    hass.states.async_set(_sensor_of(hass, smoke), "on")
+    await _at(hass, freezer, timedelta(seconds=1))
+    await _at(hass, freezer, timedelta(seconds=31))
+
+    [call] = phone
+    # The registry id only when neither is known.
+    assert call.data["title"] == (expected or smoke.id)
+
+
 async def test_urgent_off_uses_the_channel_of_critical_messages(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:

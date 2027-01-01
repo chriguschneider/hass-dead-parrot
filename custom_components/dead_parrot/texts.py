@@ -53,6 +53,21 @@ def display_name(name: str, area: str | None) -> str:
     return name
 
 
+def device_name(
+    name: str | None,
+    manufacturer: str | None,
+    model: str | None,
+    device_id: str,
+) -> str:
+    """The name of a device; without one its manufacturer and model, and its
+    registry id only when those are missing too (#118)."""
+    if name:
+        return name
+    if made := " ".join(part for part in (manufacturer, model) if part):
+        return made
+    return device_id
+
+
 def _capitalized(text: str) -> str:
     return text[:1].upper() + text[1:]
 

@@ -291,6 +291,23 @@ def test_the_area_is_added_unless_the_name_has_it() -> None:
     assert texts.display_name("Garden Sensor", None) == "Garden Sensor"
 
 
+@pytest.mark.parametrize(
+    ("name", "manufacturer", "model", "expected"),
+    [
+        ("Garden Sensor", "Acme", "TH-1", "Garden Sensor"),
+        (None, "Acme", "TH-1", "Acme TH-1"),
+        ("", "Acme", None, "Acme"),
+        (None, None, "TH-1", "TH-1"),
+        (None, None, None, "abc123"),
+        (None, "", "", "abc123"),
+    ],
+)
+def test_a_device_without_a_name_is_named_by_its_make(
+    name: str | None, manufacturer: str | None, model: str | None, expected: str
+) -> None:
+    assert texts.device_name(name, manufacturer, model, "abc123") == expected
+
+
 def test_five_devices_of_one_kind_are_one_line() -> None:
     names = Names({f"s{n}": (f"Sensor {n}", "shelly") for n in range(6)})
     problems = tuple(

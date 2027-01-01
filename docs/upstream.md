@@ -139,6 +139,19 @@ states and long-term statistics.
   `sw_version` in `changes`; an old value of null is the first version, not a
   new one. Read 2026-12-31, source of the Home Assistant version in
   `requirements_test.txt`.
+- **`DeviceInfo` and `via_device_id`** (#118): in 2026.10.0
+  `homeassistant/helpers/device_registry.py` declares `DeviceInfo` as a
+  `TypedDict(total=False)` with `via_device_id: str`. In 2026.12.4 it is a
+  `@dataclass(eq=False, repr=False, slots=True)` with keyword-only fields,
+  `via_device_id: str | Undefined | None = Undefined` among them. Its
+  compatibility layer (`_DeviceInfoMapping`) logs *sets DeviceInfo[...]; set
+  the attribute instead* on `info["x"] = ...` (`breaks_in_ha_version`
+  2027.12.0); "the attribute" is the dataclass field, not an entity
+  attribute. The same layer deprecates reading too: `info["x"]`, `in`,
+  `.get()`, `.keys()`, `.items()`, `.update()` and `**info`. Passing
+  `via_device_id` to the `DeviceInfo(...)` constructor works on both and does
+  not warn, so the code never writes to or reads from a built `DeviceInfo`.
+  Read from the tags 2026.10.0 and 2026.12.4 of `home-assistant/core`.
 - **Helpers** such as `battery_notes` add entities to the device of another
   integration under a config entry of their own; they say nothing about the
   device.
