@@ -27,13 +27,14 @@ from .defaults import (
     CONNECTIVITY,
     NETWORK_EQUIPMENT_KEY,
     NO_BATTERY_TO_CHANGE,
+    OTHER_GROUP,
     Default,
     Entity,
     Fault,
     Kind,
     fault_default,
+    group_of,
     is_network_equipment,
-    offline_default,
     value_default,
 )
 from .library import Model
@@ -108,9 +109,10 @@ class Device:
 
     `entities` are the entity ids whose states tell whether it is offline;
     `network_state` replaces them for network equipment. `default` is None
-    when `offline` is not checked for this kind of device. `connections` are
-    those of `entities` that are connection sensors, only when there is
-    another one besides them (#97).
+    when `offline` is not checked for this kind of device. `group` is the key
+    of its automatic group (ADR-0010). `connections` are those of `entities`
+    that are connection sensors, only when there is another one besides them
+    (#97).
 
     What it hangs on (#46): `via` are the `via_device_id`s of its registry
     entries, `trackers` the `device_tracker` entities of its network clients,
@@ -140,6 +142,7 @@ class Device:
     entities: tuple[str, ...]
     network_state: str | None
     default: Default | None
+    group: str = OTHER_GROUP.key
     connections: frozenset[str] = frozenset()
     via: frozenset[str] = frozenset()
     trackers: tuple[str, ...] = ()
@@ -322,6 +325,7 @@ def _candidates(hass: HomeAssistant) -> list[_Candidate]:
             entry.domain,
             frozenset(e.domain for e in entities),
             frozenset(e.translation_key for e in entities if e.translation_key),
+            frozenset(device.identifiers),
         )
         candidates.append(_Candidate(device, entry.domain, entities, kind, others))
     return candidates
@@ -379,6 +383,7 @@ def _device(
     if not main.is_service and main.integration not in NO_BATTERY_TO_CHANGE:
         sources = _battery(group)
     device = main.device
+    automatic = group_of(main.kind)
     telling = [e for e in main.own if e.domain not in SILENT_DOMAINS]
     connections = frozenset(
         e.entity_id
@@ -393,7 +398,8 @@ def _device(
         entities=tuple(sorted(e.entity_id for e in telling)),
         network_state=network_state,
         # A service has only its fault sensors (#48).
-        default=None if main.is_service else offline_default(main.kind),
+        default=None if main.is_service else automatic.default,
+        group=automatic.key,
         # A connection sensor alone is the device: it stays as before.
         connections=connections if len(telling) > len(connections) else frozenset(),
         via=frozenset(

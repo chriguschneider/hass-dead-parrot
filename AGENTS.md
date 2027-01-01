@@ -170,6 +170,7 @@ custom_components/dead_parrot/
 ├── incidents.py         # open, group, close, accept (pure Python)
 ├── levels.py            # answer, level, state of a device and the house (pure)
 ├── defaults.py          # waiting time, level and value table of a check by kind (pure)
+├── groups.py            # automatic groups: their page and subentries (pure)
 ├── checks/              # one file per check: signal, offline, dropouts, battery, fault, value (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── replacement.py       # was the battery changed: the rule of ADR-0011 (pure)
@@ -234,8 +235,8 @@ fill it in.
 - **The card decides nothing.** Rules live in Python, the card only shows and
   calls `dead_parrot.accept` (ADR-0007).
 - **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
-  `replacement.py`, `questions.py`, `library.py`, `settings.py`, `messages.py`, `texts.py`
-  and `checks/` import nothing from
+  `replacement.py`, `questions.py`, `library.py`, `settings.py`, `groups.py`,
+  `messages.py`, `texts.py` and `checks/` import nothing from
   Home Assistant,** so
   they are tested without a running instance.
 - **Every library entry names its source** (ADR-0012). `devices.json` grows

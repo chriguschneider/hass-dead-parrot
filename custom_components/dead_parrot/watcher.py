@@ -64,7 +64,7 @@ from .checks import (
     value,
 )
 from .const import DOMAIN
-from .defaults import CONNECTED_FOR
+from .defaults import CONNECTED_FOR, GROUP_BY_KEY
 from .devices import Device, FaultSensor, async_discover
 from .levels import Answer, CheckResult, Level
 from .settings import SENSOR, Key, OwnCheck, Setting, Settings
@@ -146,6 +146,9 @@ class DeviceWatcher:
         self._records = DeviceRecords()
         self._settings_store = SettingsStore(hass)
         self.settings = Settings()
+        # The config subentry id of each automatic group, by its key; a group
+        # without one has no setting of its own (ADR-0010).
+        self.group_ids: dict[str, str] = {}
         # Battery type and changes, by main id; they move and leave like the
         # settings, but a deleted device keeps them for 30 days (#74).
         self._battery_store = BatteryStore(hass)
@@ -213,6 +216,11 @@ class DeviceWatcher:
     def new(self) -> set[str]:
         """Main ids of the devices seen after the first run, not confirmed."""
         return self._records.new
+
+    def group_id(self, device_id: str) -> str | None:
+        """The subentry id of the group of a device; None without one."""
+        device = self.raw.get(device_id)
+        return None if device is None else self.group_ids.get(device.group)
 
     def main_of(self, device_id: str) -> str:
         """The main registry id of the device's group."""
@@ -772,9 +780,11 @@ class DeviceWatcher:
         def exists(device_id: str) -> bool:
             return dev_reg.async_get(device_id) is not None
 
+        group_ids = set(self.group_ids.values())
         if self.settings.forget(
             exists,
             lambda registry_id: entities.get_entry(registry_id) is not None,
+            lambda group_id: group_id in group_ids,
         ):
             self._settings_store.async_delay_save(self.settings)
         if self.batteries.forget(exists, dt_util.utcnow()):
@@ -784,17 +794,21 @@ class DeviceWatcher:
         """The device after the settings (#50)."""
         found = self.settings
         device_id = device.id
+        group_id = self.group_ids.get(device.group)
         adjusted: set[str] = set()
         urgent: set[str] = set()
 
         def resolve(name: str, check: str, sensor_id: str | None = None) -> Setting:
-            if found.adjusted(check, device_id, sensor_id):
+            if found.adjusted(check, device_id, sensor_id, group_id):
                 adjusted.add(name)
-            return found.resolve(check, device_id, sensor_id)
+            return found.resolve(check, device_id, sensor_id, group_id)
 
         setting = resolve(OFFLINE, OFFLINE)
         default = settings.offline_rule(
-            device.default, setting, quick=found.quick(OFFLINE, device_id)
+            device.default,
+            setting,
+            quick=found.quick(OFFLINE, device_id, group_id=group_id),
+            after=GROUP_BY_KEY[device.group].after,
         )
         if default is not None and setting.urgent:
             urgent.add(OFFLINE)

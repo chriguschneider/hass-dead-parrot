@@ -26,6 +26,10 @@ set_check:
     entity_id:
       selector:
         entity:
+    group_id:
+      example: "locks"
+      selector:
+        text:
     level:
       selector:
         select:
@@ -66,6 +70,10 @@ reset_check:
     entity_id:
       selector:
         entity:
+    group_id:
+      example: "locks"
+      selector:
+        text:
 mute:
   fields:
     device_id:

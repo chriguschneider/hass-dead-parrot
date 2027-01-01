@@ -26,7 +26,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
-from . import batteries, questions, settings
+from . import batteries, groups, questions, settings
 from .checks import (
     BATTERY,
     DROPOUTS,
@@ -41,7 +41,7 @@ from .checks.value import NUMBERS
 from .checks.value import Rule as ValueRule
 from .const import DOMAIN, unit_of
 from .coordinator import IntegrationCoordinator, IntegrationData
-from .defaults import OTHER, VALUE_RULES
+from .defaults import GROUP_BY_KEY, OTHER_GROUP, VALUE_RULES
 from .devices import Device, FaultSensor, ValueSensor
 from .entity import check_attributes, device_attributes, signal_status, state_of
 from .levels import device_level
@@ -50,6 +50,7 @@ from .settings import (
     ALL,
     COUNT,
     DEVICE,
+    GROUP,
     LEVEL,
     LEVELS,
     LIMITS,
@@ -75,6 +76,7 @@ SERVICE_SET_OWN_CHECK = "set_own_check"
 SERVICE_REMOVE_OWN_CHECK = "remove_own_check"
 ATTR_INCIDENT_ID = "incident_id"
 ATTR_DEVICE_ID = "device_id"
+ATTR_GROUP_ID = "group_id"
 ATTR_ENTITY_ID = "entity_id"
 ATTR_CHECK = "check"
 ATTR_UNTIL = "until"
@@ -93,6 +95,8 @@ _TARGET = {
     vol.Required(ATTR_CHECK): cv.string,
     vol.Exclusive(ATTR_DEVICE_ID, "target"): cv.string,
     vol.Exclusive(ATTR_ENTITY_ID, "target"): cv.entity_id,
+    # The id of the group's subentry, or the key of an automatic group.
+    vol.Exclusive(ATTR_GROUP_ID, "target"): cv.string,
 }
 
 
@@ -439,6 +443,17 @@ def _sensor(
     return None
 
 
+def _group(coordinator: IntegrationCoordinator, given: str) -> str:
+    """The subentry id of a group, given by it or by the key of an automatic
+    group; raises `Invalid`."""
+    found = coordinator.devices.group_ids
+    if given in found.values():
+        return given
+    if given in found:
+        return found[given]
+    raise Invalid("unknown_group", group_id=given)
+
+
 def _target(
     hass: HomeAssistant,
     coordinator: IntegrationCoordinator,
@@ -448,6 +463,10 @@ def _target(
     check = data[ATTR_CHECK]
     kind = settings.kind(check)
     raw = coordinator.devices.raw
+    if (group_id := data.get(ATTR_GROUP_ID)) is not None:
+        if kind not in settings.PER_GROUP:
+            raise Invalid("group_only_for_offline", check=check)
+        return Key(check, GROUP, _group(coordinator, group_id))
     if (entity_id := data.get(ATTR_ENTITY_ID)) is not None:
         if kind not in settings.PER_SENSOR:
             raise Invalid("sensor_only_for_fault", check=check)
@@ -492,8 +511,9 @@ def _needs_level(
     coordinator: IntegrationCoordinator, key: Key, changed: settings.Settings
 ) -> None:
     """A check that is not there by default needs a level on its device or
-    sensor: `offline` of a device not checked by default, an `unset` fault."""
-    if key.id is None:
+    sensor: `offline` of a device not checked by default, an `unset` fault.
+    A group may stay without one: its level is that of its devices."""
+    if key.id is None or key.scope == GROUP:
         return
     raw = coordinator.devices.raw
     if key.scope == SENSOR:
@@ -554,6 +574,8 @@ async def _async_reset_check(call: ServiceCall) -> None:
             if entity is None:
                 raise Invalid("unknown_sensor", entity_id=entity_id)
             key = Key(check, SENSOR, entity.id)
+        elif (group_id := data.get(ATTR_GROUP_ID)) is not None:
+            key = Key(check, GROUP, _group(coordinator, group_id))
         elif (device_id := data.get(ATTR_DEVICE_ID)) is not None:
             key = Key(check, DEVICE, coordinator.devices.main_of(device_id))
         else:
@@ -793,9 +815,15 @@ def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:
         )
         return {} if rule is None else _value_default(rule)
     if kind == OFFLINE:
-        default = OTHER if device is None else device.default
+        group = OTHER_GROUP
+        if key.scope == GROUP:
+            key_of = {i: k for k, i in coordinator.devices.group_ids.items()}
+            group = GROUP_BY_KEY.get(key_of.get(key.id or "", ""), OTHER_GROUP)
+        elif device is not None:
+            group = GROUP_BY_KEY[device.group]
+        default = group.default if device is None else device.default
         if default is None:
-            return {LEVEL: OFF}
+            return {LEVEL: OFF, AFTER: int(group.after.total_seconds() // 60)}
         return settings.setting_to_json(
             Setting(level=default.level.value, after=default.after)
         )
@@ -862,6 +890,13 @@ async def _async_get_settings(call: ServiceCall) -> ServiceResponse:
             }
         elif key.scope == DEVICE:
             item |= {"device_id": key.id, "name": device_name(key.id)}
+        elif key.scope == GROUP and key.id is not None:
+            subentry = coordinator.config_entry.subentries.get(key.id)
+            item |= {
+                ATTR_GROUP_ID: key.id,
+                "group": None if subentry is None else subentry.data.get(groups.KEY),
+                "name": None if subentry is None else subentry.title,
+            }
         item |= settings.setting_to_json(setting)
         item["default"] = _built_in(coordinator, key)
         checks.append(item)

@@ -19,7 +19,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import (
     SIGNAL_CONFIG_ENTRY_CHANGED,
@@ -38,7 +38,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from . import causes, incidents, sources
+from . import causes, groups, incidents, sources
 
 if TYPE_CHECKING:
     from .notify import Notifier
@@ -100,9 +100,21 @@ class IntegrationData:
 
     coordinator: IntegrationCoordinator
     notifier: Notifier
+    # The options the entry was set up with: only a change of them reloads.
+    options: dict[str, Any] = field(default_factory=dict)
 
 
 type IntegrationConfigEntry = ConfigEntry[IntegrationData]
+
+
+def group_ids(entry: ConfigEntry) -> dict[str, str]:
+    """The subentry id of each automatic group, by its key (ADR-0010)."""
+    return {
+        subentry.data[groups.KEY]: subentry_id
+        for subentry_id, subentry in entry.subentries.items()
+        if subentry.subentry_type == groups.SUBENTRY_TYPE
+        and isinstance(subentry.data.get(groups.KEY), str)
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +196,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             lambda: self._count_from,
             self._async_devices_changed,
         )
+        # Before the first look at the devices: a setting of a group that has
+        # no subentry is forgotten then (ADR-0010).
+        self.devices.group_ids = group_ids(entry)
         # The daily look for battery changes (#95).
         self.battery_changes = BatteryChanges(
             hass,
@@ -471,6 +486,15 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
     def muted_until(self, device_id: str) -> datetime | None:
         """The end of the mute of a whole device; None when not muted."""
         return self.devices.settings.muted_until(device_id, None, dt_util.utcnow())
+
+    @callback
+    def async_groups_changed(self) -> None:
+        """A group subentry was added or deleted: its devices follow it."""
+        found = group_ids(self.config_entry)
+        if found == self.devices.group_ids:
+            return
+        self.devices.group_ids = found
+        self.async_settings_changed()
 
     @callback
     def async_settings_changed(self) -> None:

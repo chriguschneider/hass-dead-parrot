@@ -1,5 +1,6 @@
 """The waiting time of `offline` and the battery quantity on the device page
-(ADR-0010 section 4, #82, ADR-0009)."""
+(ADR-0010 section 4, #82, ADR-0009), and the waiting time of a group
+(ADR-0010 section 2)."""
 
 from __future__ import annotations
 
@@ -9,24 +10,27 @@ from typing import Any
 
 from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import UnitOfTime
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import batteries
+from . import batteries, groups
 from .checks import OFFLINE
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
     BatteryEntity,
     DeviceSettingEntity,
+    GroupEntity,
     async_follow_battery_devices,
     async_follow_devices,
+    async_follow_groups,
     async_require_admin,
 )
-from .settings import DEVICE, MAX_AFTER, Invalid, Key, Setting
+from .settings import DEVICE, GROUP, MAX_AFTER, Invalid, Key, Setting
 
 PARALLEL_UPDATES = 0
 
@@ -60,6 +64,11 @@ async def async_setup_entry(
         lambda device: BatteryQuantityNumber(coordinator, device),
         async_add_entities,
     )
+    async_follow_groups(
+        entry,
+        lambda subentry: [GroupOfflineAfterNumber(coordinator, entry, subentry)],
+        async_add_entities,
+    )
 
 
 def _whole(value: float, key: str) -> int:
@@ -73,10 +82,10 @@ def _whole(value: float, key: str) -> int:
     return int(value)
 
 
-class OfflineAfterNumber(DeviceSettingEntity, NumberEntity):
-    """The waiting time of `offline` that applies to one device, in minutes;
-    setting it is `set_check` with this device and `after`. Unavailable while
-    the check is off."""
+class _AfterNumber(NumberEntity):
+    """Sets the waiting time of `offline` for one scope, in minutes."""
+
+    coordinator: IntegrationCoordinator
 
     _attr_mode = NumberMode.BOX
     _attr_native_min_value = 1
@@ -84,10 +93,44 @@ class OfflineAfterNumber(DeviceSettingEntity, NumberEntity):
     _attr_native_step = 1
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
 
+    @property
+    def _setting_key(self) -> Key:
+        raise NotImplementedError
+
+    def _async_changed(self) -> None:
+        raise NotImplementedError
+
+    async def async_set_native_value(self, value: float) -> None:
+        """`set_check` with `after`."""
+        await async_require_admin(self.hass, self._context)
+        minutes = _whole(value, "after_not_whole")
+        devices = self.coordinator.devices
+        try:
+            devices.settings = devices.settings.with_fields(
+                self._setting_key, Setting(after=timedelta(minutes=minutes))
+            )
+        except Invalid as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key=err.key,
+                translation_placeholders=err.placeholders or None,
+            ) from err
+        self._async_changed()
+
+
+class OfflineAfterNumber(DeviceSettingEntity, _AfterNumber):
+    """The waiting time of `offline` that applies to one device, in minutes;
+    setting it is `set_check` with this device and `after`. Unavailable while
+    the check is off."""
+
     def __init__(
         self, coordinator: IntegrationCoordinator, device: dr.DeviceEntry
     ) -> None:
         super().__init__(coordinator, device, OFFLINE_AFTER)
+
+    @property
+    def _setting_key(self) -> Key:
+        return Key(OFFLINE, DEVICE, self._device_id)
 
     def _shown(self) -> bool:
         return self._device_id in self.coordinator.devices.raw
@@ -108,22 +151,37 @@ class OfflineAfterNumber(DeviceSettingEntity, NumberEntity):
     def _snapshot(self) -> tuple[Any, ...]:
         return (self.available, self._minutes())
 
-    async def async_set_native_value(self, value: float) -> None:
-        await async_require_admin(self.hass, self._context)
-        minutes = _whole(value, "after_not_whole")
-        devices = self.coordinator.devices
-        try:
-            devices.settings = devices.settings.with_fields(
-                Key(OFFLINE, DEVICE, self._device_id),
-                Setting(after=timedelta(minutes=minutes)),
-            )
-        except Invalid as err:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key=err.key,
-                translation_placeholders=err.placeholders or None,
-            ) from err
-        self._async_changed()
+
+class GroupOfflineAfterNumber(GroupEntity, _AfterNumber):
+    """The waiting time of `offline` that applies to the devices of one
+    group, in minutes; setting it is `set_check` with this group and `after`.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self,
+        coordinator: IntegrationCoordinator,
+        entry: IntegrationConfigEntry,
+        subentry: ConfigSubentry,
+    ) -> None:
+        super().__init__(coordinator, entry, subentry, NUMBER_DOMAIN, OFFLINE_AFTER)
+
+    @property
+    def _setting_key(self) -> Key:
+        return Key(OFFLINE, GROUP, self._group_id)
+
+    def _minutes(self) -> int:
+        found = self.coordinator.devices.settings
+        after = groups.offline_of(self._group, found, self._group_id).after
+        return int(after.total_seconds() // 60)
+
+    @property
+    def native_value(self) -> int:
+        return self._minutes()
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (self.available, self._minutes())
 
 
 class BatteryQuantityNumber(BatteryEntity, NumberEntity):

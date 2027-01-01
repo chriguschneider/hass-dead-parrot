@@ -10,7 +10,7 @@ import pytest
 
 from custom_components.dead_parrot import settings
 from custom_components.dead_parrot.checks import battery, dropouts
-from custom_components.dead_parrot.defaults import OTHER, UNSET, Default, Fault
+from custom_components.dead_parrot.defaults import OTHER_GROUP, UNSET, Default, Fault
 from custom_components.dead_parrot.levels import (
     Answer,
     CheckResult,
@@ -108,7 +108,7 @@ def test_each_field_on_its_own() -> None:
     )
     resolved = found.resolve("offline", "dev")
     assert resolved == Setting(level="critical", after=timedelta(days=2))
-    rule = settings.offline_rule(OTHER, resolved)
+    rule = settings.offline_rule(OTHER_GROUP.default, resolved)
     assert rule == Default(timedelta(days=2), Level.CRITICAL)
 
 
@@ -130,7 +130,7 @@ def test_off_on_each_scope_and_on_again_below_it(off_at: str) -> None:
 
 
 def test_offline_off_and_on_for_a_device_not_checked_by_default() -> None:
-    assert settings.offline_rule(OTHER, Setting(level=OFF)) is None
+    assert settings.offline_rule(OTHER_GROUP.default, Setting(level=OFF)) is None
     assert settings.offline_rule(None, Setting()) is None
     assert settings.offline_rule(None, Setting(after=timedelta(hours=1))) is None
     assert settings.offline_rule(None, Setting(level="info")) == Default(

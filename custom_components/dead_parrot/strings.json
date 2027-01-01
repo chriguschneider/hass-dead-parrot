@@ -161,6 +161,9 @@
       },
       "incidents": {
         "name": "Incidents"
+      },
+      "devices": {
+        "name": "Devices"
       }
     },
     "switch": {
@@ -202,6 +205,9 @@
     "unknown_device": {
       "message": "The device {device_id} is not watched by Dead Parrot."
     },
+    "unknown_group": {
+      "message": "There is no group {group_id}."
+    },
     "no_open_incident": {
       "message": "The device {device_id} is not part of an open incident."
     },
@@ -237,6 +243,9 @@
     },
     "sensor_only_for_fault": {
       "message": "A sensor can be given only for a fault or value check, not for {check}."
+    },
+    "group_only_for_offline": {
+      "message": "Only `offline` can be set for a group, not {check}."
     },
     "unknown_sensor": {
       "message": "{entity_id} is not a fault or value sensor watched by Dead Parrot."
@@ -383,6 +392,10 @@
           "name": "Sensor",
           "description": "One fault or value sensor, for a fault or value check only."
         },
+        "group_id": {
+          "name": "Group",
+          "description": "A group: the id of its config subentry or the key of an automatic group, such as `locks`. Only for `offline`."
+        },
         "level": {
           "name": "Level",
           "description": "critical, daily, info, or off: the check is not there. signal can only be off."
@@ -420,6 +433,10 @@
         "entity_id": {
           "name": "Sensor",
           "description": "One fault or value sensor."
+        },
+        "group_id": {
+          "name": "Group",
+          "description": "A group, as for `set_check`."
         }
       }
     },

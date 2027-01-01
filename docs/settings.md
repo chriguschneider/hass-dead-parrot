@@ -5,6 +5,7 @@ Change a check, mute what is known, and make checks of your own. Back to the
 [Anleitung](de/anleitung.md). Every action here is for administrators only.
 
 - [On the device page](#on-the-device-page)
+- [Groups](#groups)
 - [Changing a check](#changing-a-check)
 - [Muting what is known](#muting-what-is-known)
 - [Own checks](#own-checks)
@@ -23,7 +24,8 @@ the other way round.
   on every device that is not left out, also on one not checked by default
   (such as a TV) and on one where it is switched off.
   The first option is the default and says what it is, for example
-  *Default: daily*; it follows a setting for all devices. Then `critical`,
+  *Default: daily*: the level of the device's group, after a setting for
+  the group or for all devices. Then `critical`,
   `daily`, `info` and `off`. Choosing a level is `dead_parrot.set_check`
   with `check: offline`, this device and that `level`, and keeps a waiting
   time set for this device; choosing the default takes back level and
@@ -46,6 +48,35 @@ checks it, and nothing to mute: it keeps *When offline* alone. Its default
 option, or another level, switches the check on again and brings Health and
 *Muted* back. Waiting times for all devices, battery limits and mutes with a
 date are changed with the actions.
+
+## Groups
+
+Every watched device is in one automatic group by its kind, such as `locks`,
+`zigbee` or `other`; the table is in [checks.md](checks.md#offline). Each
+group that has a device gets a page of its own below the Dead Parrot device,
+under *Devices*, with:
+
+- **When offline** (`select.dead_parrot_<group>_when_offline`): the level of
+  `offline` for every device of the group. The first option is the default,
+  the level of the table after a setting for all devices, for example
+  *Default: critical*. Choosing a level is `dead_parrot.set_check` with
+  `check: offline`, `group_id` and that `level`; choosing the default takes
+  back level and waiting time of the group. The attribute `after` is the
+  waiting time that applies to its devices, in minutes.
+- **Offline after** (`number.dead_parrot_<group>_offline_after`): that
+  waiting time, 1 to 20160 minutes. Setting it is `dead_parrot.set_check`
+  with `check: offline`, `group_id` and `after`.
+- **Devices** (`sensor.dead_parrot_<group>_devices`, diagnostic): how many
+  devices are in the group. Dead Parrot's own devices are never counted or
+  watched.
+
+`<group>` is the key of the group. Both settings are for administrators
+only. A setting of a device wins over its group, and a group over all
+devices. Changing a group applies at once and does not reload Dead Parrot, so
+the quiet ten minutes after a start do not begin again.
+
+Each group is a config subentry of Dead Parrot. A group you delete comes back
+with its defaults at the next start, and its settings are gone.
 
 ## Battery type and changes
 
@@ -117,9 +148,10 @@ at that time, the look is made up once after the startup grace.
 ## Changing a check
 
 Every built-in check can be changed for one fault or value sensor, one device
-or all devices, with `dead_parrot.set_check`. The most specific setting counts, field by
-field: sensor, then device, then all, then the built-in default. A device that
-only changes its waiting time keeps the level set for all devices.
+or all devices, with `dead_parrot.set_check`; `offline` also for one group
+(`group_id`). The most specific setting counts, field by field: sensor, then
+device, then group, then all, then the built-in default. A device that only
+changes its waiting time keeps the level set for all devices.
 
 | Field | For | Meaning |
 |---|---|---|
@@ -132,13 +164,15 @@ only changes its waiting time keeps the level set for all devices.
 - `check` is `offline`, `dropouts`, `battery`, `signal`, `fault:<key>` or
   `value:<key>` as the Health sensor lists it, without an appended registry
   id. `entity_id` is for a fault or value sensor only, `device_id` may be any
-  device of a group; without both the setting is for all devices. Own checks
+  device of a group; without both the setting is for all devices.
+  `group_id` is the id of the group's config subentry or the key of an
+  automatic group, such as `locks`. Own checks
   are changed with `dead_parrot.set_own_check`, see below.
 - A fault sensor without a default becomes a normal check once it has a
   level, waiting 5 minutes unless `after` is set. This does not reach a
   service: one whose fault sensors all lack a default does not appear at all. `offline` of a device not
-  checked by default needs a level, and then waits 12 hours unless `after` is
-  set.
+  checked by default needs a level, and then waits as long as its group (12
+  hours) unless `after` is set.
 - **Critical is quick.** Where `offline` gets the level `critical` without an
   `after` in the same setting (or a more exact one), at most 15 minutes
   apply: a device that would wait 12 hours waits 15 minutes, one that waits 5
@@ -159,7 +193,8 @@ only changes its waiting time keeps the level set for all devices.
   applies again.
 - `dead_parrot.get_settings` returns every setting with its registry id,
   name and entity id and the built-in default it replaces, and every mute
-  with its device id, name, check and end (`until`, null without an end).
+  with its device id, name, check and end (`until`, null without an end). A
+  setting of a group has `group_id`, its key (`group`) and its `name`.
   Under `defaults` it lists the
   built-in defaults for all devices of `offline` (the row "everything else"),
   `dropouts`, `battery` and `signal`, and the waiting time of a fault sensor

@@ -212,9 +212,15 @@ async def test_the_device_page_adds_no_work_to_a_burst(
     assert len(calls) == SETUP_LOOKS
     devices = DEVICE_PAGE_DEVICES + 1
     # Each written once; the buttons with the one to accept all, the selects
-    # with the battery type, the numbers with the battery quantity.
-    assert writes["select"] == (devices + BATTERY_DEVICES if device_page else 0)
-    assert writes["number"] == (devices + BATTERY_DEVICES if device_page else 0)
+    # with the battery type and the one of the group `zigbee`, the numbers
+    # with the battery quantity and the one of the group.
+    groups = 1
+    assert writes["select"] == (
+        devices + BATTERY_DEVICES + groups if device_page else 0
+    )
+    assert writes["number"] == (
+        devices + BATTERY_DEVICES + groups if device_page else 0
+    )
     assert writes["switch"] == (devices if device_page else 0)
     assert writes["date"] == (BATTERY_DEVICES if device_page else 0)
     # Three buttons per battery: replaced now, Yes and No (#95).

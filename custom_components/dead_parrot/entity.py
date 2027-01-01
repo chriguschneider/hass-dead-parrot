@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any
 
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import EntityCategory
 from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized, UnknownUser
@@ -23,10 +24,16 @@ from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import batteries, incidents
+from . import batteries, groups, incidents
 from .baseline import BETTER
 from .const import DOMAIN, signal_device_health
-from .coordinator import DeviceCheck, IntegrationConfigEntry, IntegrationCoordinator
+from .coordinator import (
+    DeviceCheck,
+    IntegrationConfigEntry,
+    IntegrationCoordinator,
+    group_ids,
+)
+from .defaults import GROUP_BY_KEY, Group
 from .levels import Answer, CheckResult, Level
 from .settings import until_to_json
 
@@ -417,3 +424,100 @@ def async_follow_devices(
 def _is_disabled(dev_reg: dr.DeviceRegistry, device_id: str) -> bool:
     device = dev_reg.async_get(device_id)
     return device is not None and device.disabled
+
+
+class GroupEntity(CoordinatorEntity[IntegrationCoordinator]):
+    """An entity on the service device of one group, below the Dead Parrot
+    device (ADR-0010 section 2).
+
+    Reads and writes `settings.py` only, like the device page; writes a
+    state only when it changed.
+    """
+
+    _attr_has_entity_name = True
+    _written: tuple[Any, ...] | None = None
+
+    def __init__(
+        self,
+        coordinator: IntegrationCoordinator,
+        entry: IntegrationConfigEntry,
+        subentry: ConfigSubentry,
+        platform: str,
+        key: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._group_id = subentry.subentry_id
+        self._group_key: str = subentry.data[groups.KEY]
+        self._attr_translation_key = key
+        # Not `<id>_<key>`: the device page follows its entities by that
+        # ending, and would take these for its own.
+        self._attr_unique_id = f"{subentry.subentry_id}-group-{key}"
+        # The same in every language (#62); only suggested.
+        self.entity_id = f"{platform}.{DOMAIN}_{self._group_key}_{key}"
+        # `via_device` by identifier is deprecated: identifiers are unique
+        # within a config entry only (docs/upstream.md, "Devices").
+        main = dr.async_get(coordinator.hass).async_get_device_by_identifier(
+            (DOMAIN, entry.entry_id), entry.entry_id
+        )
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, subentry.subentry_id)},
+            entry_type=DeviceEntryType.SERVICE,
+            name=subentry.title,
+        )
+        if main is not None:
+            self._attr_device_info["via_device_id"] = main.id
+
+    @property
+    def _group(self) -> Group:
+        return GROUP_BY_KEY[self._group_key]
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        raise NotImplementedError
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._written = self._snapshot()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        snapshot = self._snapshot()
+        if snapshot == self._written:
+            return
+        self._written = snapshot
+        self.async_write_ha_state()
+
+    @callback
+    def _async_changed(self) -> None:
+        """A setting changed: no reload, every device is judged again."""
+        self.coordinator.async_settings_changed()
+
+
+@callback
+def async_follow_groups(
+    entry: IntegrationConfigEntry,
+    make: Callable[[ConfigSubentry], list[Entity]],
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """The entities of every automatic group, added to its subentry; one
+    added later gets them on the next run. Home Assistant removes those of a
+    deleted subentry."""
+    coordinator = entry.runtime_data.coordinator
+    added: set[str] = set()
+
+    @callback
+    def _sync() -> None:
+        found = set(group_ids(entry).values())
+        added.intersection_update(found)
+        for subentry_id in sorted(found - added):
+            subentry = entry.subentries[subentry_id]
+            if subentry.data[groups.KEY] not in GROUP_BY_KEY:
+                continue
+            added.add(subentry_id)
+            async_add_entities(make(subentry), config_subentry_id=subentry_id)
+
+    _sync()
+    entry.async_on_unload(coordinator.async_add_listener(_sync))
