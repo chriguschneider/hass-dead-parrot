@@ -42,7 +42,13 @@ async def test_registered_as_the_adr_says(
     custom = found.config["_panel_custom"]
     assert custom["name"] == "dead-parrot-panel"
     assert custom["embed_iframe"] is False
-    assert custom["handle_safe_area"] is True
+    # Without it `ha-panel-custom` pads the page with the safe areas itself.
+    assert not custom.get("handle_safe_area")
+    adr = (ROOT / "docs/adr/0014-a-page-of-its-own.md").read_text()
+    upstream = (ROOT / "docs/upstream.md").read_text()
+    assert "`handle_safe_area` is on" not in adr
+    assert "We leave it off" in upstream
+    assert "`handle_safe_area` is off" in adr
     assert "js_url" not in custom
     assert custom["module_url"].startswith(f"{panel.URL_BASE}/")
     assert custom["module_url"].endswith("/dead-parrot-panel.js")

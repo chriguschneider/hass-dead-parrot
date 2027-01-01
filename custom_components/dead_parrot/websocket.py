@@ -21,6 +21,10 @@ answers once with the dropouts of one piece of network equipment in the last
 of that one entity are read from the recorder, in its own thread, and not
 kept (ADR-0002, amendment 2027-01-01).
 
+A third, `dead_parrot/devices`, answers once with every watched device, its
+name, room and group, sorted by name, to choose the devices of a group of
+one's own (#156).
+
 The reason Home Assistant gives for an integration that does not load can
 contain an address or an account: it goes to this command only, never to a
 log line, a sensor, a message or the diagnostics (ADR-0014 section 5).
@@ -52,7 +56,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_point_in_utc_time,
+    async_track_time_interval,
+)
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import Integration, async_get_integrations
@@ -86,6 +94,7 @@ _LOGGER = logging.getLogger(__name__)
 
 SUBSCRIBE = f"{DOMAIN}/subscribe"
 HISTORY = f"{DOMAIN}/history"
+DEVICES = f"{DOMAIN}/devices"
 # Far more than the 336 changes a day of the access point measured in #46
 # (docs/upstream.md, "Dropouts"): the query stays bounded.
 HISTORY_LIMIT = 5000
@@ -162,6 +171,7 @@ def async_setup(hass: HomeAssistant) -> None:
     """Register the command, once per run of Home Assistant."""
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_history)
+    websocket_api.async_register_command(hass, ws_devices)
 
 
 @websocket_api.require_admin
@@ -250,6 +260,39 @@ async def ws_history(
             "hint": hint,
         },
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): DEVICES})
+@callback
+def ws_devices(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Every watched device once, by its main id, with the subentry id of
+    its group: what can be chosen for a group of one's own."""
+    coordinator = _loaded_coordinator(hass)
+    if coordinator is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "Dead Parrot is not loaded"
+        )
+        return
+    watcher = coordinator.devices
+    devices = []
+    for device_id in watcher.raw:
+        if (found := device_name_of(hass, coordinator, device_id)) is None:
+            continue
+        devices.append(
+            {
+                "device_id": device_id,
+                "name": found.name,
+                "room": found.area,
+                "group_id": watcher.group_id(device_id),
+            }
+        )
+    devices.sort(key=lambda d: (d["name"].casefold(), d["device_id"]))
+    connection.send_result(msg["id"], {"devices": devices})
 
 
 async def _async_states(
@@ -394,6 +437,8 @@ class _Hub:
         self._coordinator: IntegrationCoordinator | None = None
         self._unsub_coordinator: CALLBACK_TYPE | None = None
         self._unsub_down: CALLBACK_TYPE | None = None
+        self._unsub_grace: CALLBACK_TYPE | None = None
+        self._grace_at: datetime | None = None
         # Not loaded for more than 10 seconds, or since the first subscriber.
         self._down = False
 
@@ -449,6 +494,7 @@ class _Hub:
         self._unsubs = []
         self._set_coordinator(None)
         self._cancel_down()
+        self._cancel_grace()
         self._down = False
 
     @callback
@@ -465,6 +511,38 @@ class _Hub:
         self._coordinator = coordinator
         if coordinator is not None:
             self._unsub_coordinator = coordinator.async_add_listener(self._changed)
+        self._watch_grace()
+
+    @callback
+    def _watch_grace(self) -> None:
+        """Build once more at the end of the startup grace: the line about the
+        start goes then, not with the next tick. The end moves when Home
+        Assistant has started, so it is looked at with every change."""
+        coordinator = self._coordinator
+        at = None
+        if coordinator is not None and dt_util.utcnow() < coordinator.grace_end:
+            at = coordinator.grace_end
+        if at == self._grace_at:
+            return
+        self._cancel_grace()
+        if at is not None:
+            self._grace_at = at
+            self._unsub_grace = async_track_point_in_utc_time(
+                self.hass, self._grace_over, at
+            )
+
+    @callback
+    def _cancel_grace(self) -> None:
+        if self._unsub_grace is not None:
+            self._unsub_grace()
+        self._unsub_grace = None
+        self._grace_at = None
+
+    @callback
+    def _grace_over(self, _now: datetime) -> None:
+        self._unsub_grace = None
+        self._grace_at = None
+        self._changed()
 
     @callback
     def _cancel_down(self) -> None:
@@ -501,6 +579,7 @@ class _Hub:
 
     @callback
     def _changed(self, *_: Any) -> None:
+        self._watch_grace()
         for feed in list(self._feeds.values()):
             feed.schedule()
 

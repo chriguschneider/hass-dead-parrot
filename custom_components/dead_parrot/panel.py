@@ -77,7 +77,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             module_url=module_url,
             embed_iframe=False,
             require_admin=True,
-            handle_safe_area=True,
         )
 
     @callback

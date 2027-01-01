@@ -171,6 +171,7 @@ custom_components/dead_parrot/
 ├── levels.py            # answer, level, state of a device and the house (pure)
 ├── defaults.py          # waiting time, level and value table of a check by kind (pure)
 ├── groups.py            # automatic groups: their page and subentries (pure)
+├── group_edit.py        # name, devices, rename of a group of one's own: form and actions
 ├── checks/              # one file per check: signal, offline, dropouts, battery, fault, value (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── replacement.py       # was the battery changed: the rule of ADR-0011 (pure)
