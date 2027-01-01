@@ -543,6 +543,22 @@ def test_headline_has_no_sharp_s() -> None:
         assert "ß" not in titles[0] + subtitles[0]
 
 
+@pytest.mark.parametrize(
+    ("lang", "domains", "title"),
+    [
+        (EN, ("hue",), "1 integration is not running"),
+        (EN, ("hue", "unifi"), "2 integrations are not running"),
+        (DE, ("hue",), "1 Integration läuft nicht"),
+        (DE, ("hue", "unifi"), "2 Integrationen laufen nicht"),
+    ],
+)
+def test_a_summary_of_integrations_alone_has_its_own_title(
+    lang: str, domains: tuple[str, ...], title: str
+) -> None:
+    message = Message(SUMMARY, integrations=tuple((d, NOW) for d in domains))
+    assert render(message, lang, NOW, NAMES)[0] == title
+
+
 def test_integration_subtitle_singular_and_plural() -> None:
     minutes = timedelta(minutes=13)
     assert texts.integration_subtitle(1, minutes, DE) == (

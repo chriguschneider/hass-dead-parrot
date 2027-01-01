@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from datetime import datetime, time, timedelta, tzinfo
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
@@ -29,7 +29,7 @@ from homeassistant.util import dt as dt_util
 from . import questions, replacement, sources
 from .batteries import RECHARGEABLE
 from .const import DOMAIN
-from .messages import summary_moment
+from .messages import last_due
 from .notify import options_of
 from .watcher import DeviceWatcher
 
@@ -38,15 +38,6 @@ _LOGGER = logging.getLogger(__name__)
 TICK = timedelta(minutes=1)
 RECORDER = "recorder"
 SW_VERSION = "sw_version"
-
-
-def last_due(now: datetime, at: time, tz: tzinfo) -> datetime:
-    """The latest summary moment at or before `now`."""
-    local = now.astimezone(tz)
-    moment = summary_moment(local.date(), at, tz)
-    if moment > now:
-        moment = summary_moment(local.date() - timedelta(days=1), at, tz)
-    return moment
 
 
 def judge_all(

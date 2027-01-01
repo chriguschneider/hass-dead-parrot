@@ -381,11 +381,14 @@ class Notifier:
             self._retry.append(outgoing)
 
     def _is_companion(self, target: str) -> bool:
+        # By the name, not by a registered action: while `mobile_app` reloads
+        # the action is gone for a moment, and a CLEAR or a question must not
+        # be taken for a message to another target then.
         domain, _, name = target.partition(".")
         return (
             domain == NOTIFY
             and name.startswith(MOBILE_APP)
-            and self._kind(target) == "action"
+            and self._kind(target) != "entity"
         )
 
     def _kind(self, target: str) -> str | None:

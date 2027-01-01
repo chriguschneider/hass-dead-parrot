@@ -11,6 +11,9 @@ release notes.
 
 ### Fixed
 
+- **A daily summary missed late in the evening is still sent after midnight.** With the summary at 22:00 and a restart at 00:30, the summary was lost although it may be up to 4 hours late. *Requires restart.*
+- **A message on the phone is no longer lost while the companion app reloads.** Taking back a notification is tried again until the app answers, and a question keeps its Yes and No buttons. *Requires restart.*
+- **A summary of integrations alone is no longer titled "0 new problems".** It now says, for example, "1 integration is not running". *Requires restart.*
 - **The page says so on every tab when Dead Parrot is not loaded, and no click is lost in the forms.** *House* and *Setup* showed an empty house or forms whose actions all failed; they now show the same note as *Today*, with the link to the integration. A click on Save, Cancel or a device in the form of a group no longer does nothing when new content arrived while a field had the focus, and the summary time is not replaced while you set it. *Frontend only (browser reload).*
 - **No false "fine again" when a check is switched off and on.** Two locks offline for 30 hours were set to *Do not check* and back; Dead Parrot reported them as fine again and, 15 minutes later, as a new problem. Switching a check off now ends nothing and says nothing; when it is on again during the same outage, the outage keeps its start and a critical message already sent is not sent again. If the device came back meanwhile, the outage starts anew. *Requires restart.*
 - ***This is normal now* works for a device whose signal sensor sits on another entry of the device.** `dead_parrot.accept` with the device failed with "unknown device"; with several signal sensors it now accepts the one that has an open incident. *Requires restart.*

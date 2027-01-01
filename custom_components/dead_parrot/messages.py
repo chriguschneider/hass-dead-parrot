@@ -325,6 +325,15 @@ def summary_moment(day: date, at: time, tz: tzinfo) -> datetime:
     return datetime.combine(day, at, tzinfo=tz)
 
 
+def last_due(now: datetime, at: time, tz: tzinfo) -> datetime:
+    """The latest summary moment at or before `now`."""
+    local = now.astimezone(tz)
+    moment = summary_moment(local.date(), at, tz)
+    if moment > now:
+        moment = summary_moment(local.date() - timedelta(days=1), at, tz)
+    return moment
+
+
 def decide(
     state: State,
     health: Mapping[str, Mapping[str, CheckResult]],
@@ -431,10 +440,11 @@ def _summary(
         or k in state.silenced
         or (k in current and (k[0] == INTEGRATION or current[k] == s))
     }
-    local = now.astimezone(tz)
-    day = local.date()
-    moment = summary_moment(day, options.summary_time, tz)
-    if state.summary_day == day or not moment <= now < moment + SUMMARY_LATE:
+    # The last due time may be yesterday's: a summary at 22:00 is still due at
+    # 00:30, after midnight.
+    moment = last_due(now, options.summary_time, tz)
+    day = moment.astimezone(tz).date()
+    if state.summary_day == day or not now < moment + SUMMARY_LATE:
         return []
     state.summary_day = day
     new = [p for k, p in found.items() if k not in state.summarized]
