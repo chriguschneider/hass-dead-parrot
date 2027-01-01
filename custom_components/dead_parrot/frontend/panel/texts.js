@@ -24,6 +24,20 @@ const LABELS = Object.freeze({
     mutedPrefix: 'Stumm: ',
     openThisIntegration: 'Integration in Home Assistant öffnen',
     mutedCount: (count) => (count === 1 ? '1 Problem ist stumm' : `${count} Probleme sind stumm`),
+    barsTitle: (total) => `Aussetzer pro Stunde, letzte 24 Stunden: ${total}`,
+    barsNone: 'Aussetzer pro Stunde: keine Daten',
+    barsLabel: (total, worst, missing) =>
+      [
+        total === 1 ? '1 Aussetzer in den letzten 24 Stunden' : `${total} Aussetzer in den letzten 24 Stunden`,
+        worst > 0 ? `${worst} in der schlechtesten Stunde` : null,
+        missing > 0 ? (missing === 1 ? '1 Stunde ohne Daten' : `${missing} Stunden ohne Daten`) : null,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    barsLabelNone: 'Keine Daten für die letzten 24 Stunden',
+    barsNow: 'jetzt',
+    barsNoData: 'keine Daten',
+    barsCannotLoad: 'Die Balken lassen sich nicht laden.',
   }),
   en: Object.freeze({
     menu: 'Menu',
@@ -46,6 +60,20 @@ const LABELS = Object.freeze({
     mutedPrefix: 'Muted: ',
     openThisIntegration: 'Open the integration in Home Assistant',
     mutedCount: (count) => (count === 1 ? '1 problem is muted' : `${count} problems are muted`),
+    barsTitle: (total) => `Dropouts per hour, last 24 hours: ${total}`,
+    barsNone: 'Dropouts per hour: no data',
+    barsLabel: (total, worst, missing) =>
+      [
+        total === 1 ? '1 dropout in the last 24 hours' : `${total} dropouts in the last 24 hours`,
+        worst > 0 ? `${worst} in the worst hour` : null,
+        missing > 0 ? (missing === 1 ? '1 hour without data' : `${missing} hours without data`) : null,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    barsLabelNone: 'No data for the last 24 hours',
+    barsNow: 'now',
+    barsNoData: 'no data',
+    barsCannotLoad: 'The bars cannot be loaded.',
   }),
 });
 
