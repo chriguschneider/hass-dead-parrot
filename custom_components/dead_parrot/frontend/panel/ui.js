@@ -8,7 +8,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export const LOGO_URL = new URL('./icon.svg', import.meta.url).href;
 
 // Symbol paths from docs/adr/0014-page-draft.html: mdi:check,
-// mdi:exclamation-thick, mdi:close, mdi:help, mdi:menu, mdi:refresh.
+// mdi:exclamation-thick, mdi:close, mdi:help, mdi:menu, mdi:refresh,
+// mdi:information-outline.
 export const SYMBOLS = Object.freeze({
   ok: 'M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z',
   notice: 'M10 3H14V14H10V3M10 21V17H14V21H10Z',
@@ -19,6 +20,7 @@ export const SYMBOLS = Object.freeze({
   menu: 'M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z',
   again:
     'M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z',
+  know: 'M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z',
 });
 
 // The tones of the status field and their marks; anything else is not known.
@@ -87,9 +89,9 @@ export function navigate(path, { replace = false } = {}) {
   window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace } }));
 }
 
-/** A link inside Home Assistant; a plain click does not load the page anew. */
-export function link(label, path, cls = 'btn main') {
-  const node = text('a', label, { cls, attrs: { href: path } });
+/** A link inside Home Assistant with children; a plain click does not load the page anew. */
+export function linkTo(path, { cls, attrs } = {}, ...children) {
+  const node = el('a', { cls, attrs: { ...attrs, href: path } }, ...children);
   node.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -98,6 +100,58 @@ export function link(label, path, cls = 'btn main') {
   });
   return node;
 }
+
+/** A link inside Home Assistant with one label. */
+export const link = (label, path, cls = 'btn main') => linkTo(path, { cls }, label);
+
+/**
+ * A button that keeps its place while its calls are on their way: it turns,
+ * says `busyLabel` and ignores presses, but keeps the focus (`aria-disabled`,
+ * not `disabled`).
+ */
+export function pressButton({ label, cls = 'btn', key, busy = false, busyLabel, icon = null, attrs, onPress }) {
+  const node = el(
+    'button',
+    { cls, attrs: { type: 'button', 'data-keep': key, 'aria-disabled': busy ? 'true' : null, ...attrs } },
+    ...(busy ? [el('span', { cls: 'busy', attrs: { 'aria-hidden': 'true' } }), busyLabel] : [icon ? symbol(icon, 20) : null, label]),
+  );
+  node.addEventListener('click', () => {
+    if (node.getAttribute('aria-disabled') === 'true') return;
+    onPress();
+  });
+  return node;
+}
+
+/**
+ * What cannot be undone asks first, in place of its button: the question, a
+ * sentence on what happens and two buttons that say what they do. Escape is
+ * the first one. `key` names the two buttons for the focus.
+ */
+export function ask({ question, sentence, keep, go, goCls = 'btn main', key, busy = false, busyLabel, onKeep, onGo }) {
+  const box = el(
+    'div',
+    { cls: 'ask', attrs: { role: 'group', 'aria-label': question } },
+    text('strong', question),
+    text('p', sentence),
+    el(
+      'div',
+      { cls: 'acts' },
+      pressButton({ label: keep, key: `${key}|keep`, onPress: onKeep }),
+      pressButton({ label: go, cls: goCls, key: `${key}|go`, busy, busyLabel, onPress: onGo }),
+    ),
+  );
+  box.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || busy) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onKeep();
+  });
+  return box;
+}
+
+/** What was saved: a check and the word, said once by assistive technology. */
+export const savedMark = (label) =>
+  el('span', { cls: 'saved', attrs: { role: 'status' } }, symbol(SYMBOLS.ok, 16), label);
 
 /** The empty tab: the colour icon, a title, a sentence and one button to `path`. */
 export function emptyTab(title, sentence, label, path) {
