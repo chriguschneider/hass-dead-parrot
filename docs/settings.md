@@ -9,6 +9,7 @@ Change a check, mute what is known, and make checks of your own. Back to the
 - [Changing a check](#changing-a-check)
 - [Muting what is known](#muting-what-is-known)
 - [Own checks](#own-checks)
+- [The entry in the sidebar](#the-entry-in-the-sidebar)
 
 The built-in defaults are in [checks.md](checks.md); every action and its
 fields are listed in [reference.md](reference.md#actions).
@@ -399,3 +400,28 @@ data:
   value: 30
   level: critical
 ```
+
+## The entry in the sidebar
+
+The entry of the page in the sidebar says whether something needs you, without
+opening it. The number is that of *Needs you* on the page: every entry for now
+or soon that is not muted. Four sensors of one model with the same low battery
+are one entry, so they count 1.
+
+| State | Name | Symbol |
+|---|---|---|
+| Something needs you now | Dead Parrot (6) | the parrot hangs |
+| Something for soon, nothing now | Dead Parrot (5) | the parrot sits |
+| Nothing needs you | Dead Parrot | the parrot flies |
+| Not known | Dead Parrot (?), or the number when there is something to look at | Home Assistant's bird |
+
+*Not known* never looks like *in order*: in the quiet ten minutes after a start,
+while nothing can be judged, and when Dead Parrot has not been running for more
+than ten seconds. A problem that needs you now shows at once, also right after
+a start. Reloading Dead Parrot changes nothing.
+
+The entry changes at most once in ten seconds: each change makes Home Assistant
+build an open page anew, which goes on where you were. A name or symbol you gave
+the entry in Home Assistant wins: with a name of your own the number is not
+shown, with a symbol of your own the state is not. Only administrators see the
+entry.

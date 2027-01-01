@@ -375,7 +375,9 @@ a test: register, reload, disable, enable, remove.
   start, sensor class `uptime`, on by default, unknown while the device is offline.
 - Area and floor registries keep the order the user gave them.
 
-The entry in the sidebar, read in the same versions, **not tried yet**:
+The entry in the sidebar, read in the same versions. The first two points are
+tried in `tests/test_panel.py` against 2026.10.4 (#148); the frontend points are
+**not tried yet** in a real browser:
 
 - `frontend.async_register_built_in_panel(..., update=True)` replaces a panel that is
   there and fires `panels_updated`; `panel_custom.async_register_panel` has no

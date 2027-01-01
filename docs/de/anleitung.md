@@ -1052,6 +1052,32 @@ Wer eigene Meldungen bauen will: das Ereignis
    `dead_parrot.accept` aufrufen. Das Gerät lernt seinen Wert dann
    7 Tage lang neu (`accepted`).
 
+## Der Eintrag in der Seitenleiste
+
+Der Eintrag der Seite in der Seitenleiste sagt, ob etwas Sie braucht, ohne dass
+Sie die Seite öffnen. Die Zahl ist die der Einträge auf der Seite, die Sie
+jetzt oder bald brauchen und nicht stummgeschaltet sind. Vier Sensoren eines
+Modells mit derselben schwachen Batterie sind ein Eintrag und zählen 1.
+
+| Zustand | Name | Symbol |
+|---|---|---|
+| Etwas braucht Sie jetzt | Dead Parrot (6) | der Papagei hängt |
+| Etwas für bald, nichts jetzt | Dead Parrot (5) | der Papagei sitzt |
+| Nichts braucht Sie | Dead Parrot | der Papagei fliegt |
+| Nicht bekannt | Dead Parrot (?), oder die Zahl, wenn es etwas anzuschauen gibt | der Vogel von Home Assistant |
+
+*Nicht bekannt* sieht nie wie *in Ordnung* aus: in den ruhigen zehn Minuten nach
+einem Start, solange nichts beurteilt werden kann, und wenn Dead Parrot länger
+als zehn Sekunden nicht läuft. Ein Problem, das Sie jetzt braucht, zeigt sich
+sofort, auch gleich nach einem Start. Ein Neuladen von Dead Parrot ändert
+nichts.
+
+Der Eintrag ändert sich höchstens einmal in zehn Sekunden: Bei jeder Änderung
+baut Home Assistant eine offene Seite neu auf, die dort weitermacht, wo Sie
+waren. Ein Name oder Symbol, das Sie dem Eintrag in Home Assistant gegeben
+haben, gewinnt: Mit einem eigenen Namen steht keine Zahl da, mit einem eigenen
+Symbol kein Zustand. Nur Administratoren sehen den Eintrag.
+
 ## Dashboard
 
 Die Integration bringt eine eigene Karte mit, **Dead Parrot**. Sie steht

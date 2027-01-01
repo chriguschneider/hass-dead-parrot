@@ -736,6 +736,78 @@ def test_attention_is_fast_for_450_devices() -> None:
     assert time.perf_counter() - start < 0.02
 
 
+# --- the entry in the sidebar (ADR-0014 section 13, #148) --------------------
+
+
+@pytest.mark.parametrize(
+    ("tone", "needs_you", "title", "icon"),
+    [
+        ("problem", 6, "Dead Parrot (6)", "dead-parrot:problem"),
+        ("notice", 5, "Dead Parrot (5)", "dead-parrot:notice"),
+        ("ok", 0, "Dead Parrot", "dead-parrot:ok"),
+        ("unknown", 0, "Dead Parrot (?)", "mdi:bird"),
+        ("unknown", 2, "Dead Parrot (2)", "mdi:bird"),
+    ],
+)
+def test_the_rows_of_the_sidebar(
+    tone: str, needs_you: int, title: str, icon: str
+) -> None:
+    assert overview.sidebar(tone, needs_you, True) == (title, icon)
+    # Without our symbols only the bird.
+    assert overview.sidebar(tone, needs_you, False) == (title, "mdi:bird")
+
+
+def test_the_sidebar_is_never_in_order_while_not_known() -> None:
+    for found in HOUSES:
+        attention = overview.attention(found)
+        for own in (True, False):
+            title, icon = overview.sidebar(
+                attention["tone"], attention["needs_you"], own
+            )
+            if attention["tone"] == overview.UNKNOWN:
+                assert title != "Dead Parrot"
+                assert icon == "mdi:bird"
+            if attention["needs_you"]:
+                assert title == f"Dead Parrot ({attention['needs_you']})"
+
+
+def _sidebar(found: House) -> tuple[str, str]:
+    attention = overview.attention(found)
+    return overview.sidebar(attention["tone"], attention["needs_you"], True)
+
+
+def test_the_sidebar_after_a_start() -> None:
+    fine = {"a": {OFFLINE: OK}}
+    assert _sidebar(house(fine, grace=True, grace_end=NOW + HOUR)) == (
+        "Dead Parrot (?)",
+        "mdi:bird",
+    )
+    assert _sidebar(house(fine)) == ("Dead Parrot", "dead-parrot:ok")
+    # A critical problem shows at once, a daily one only with its number.
+    assert _sidebar(house({"a": {SMOKE: FIRE}, "b": {BATTERY: LOW}}, grace=True)) == (
+        "Dead Parrot (2)",
+        "dead-parrot:problem",
+    )
+    assert _sidebar(house({"b": {BATTERY: LOW}}, grace=True)) == (
+        "Dead Parrot (1)",
+        "mdi:bird",
+    )
+
+
+def test_the_sidebar_counts_entries() -> None:
+    assert _sidebar(many(4, LOW, model=MODEL)) == (
+        "Dead Parrot (1)",
+        "dead-parrot:notice",
+    )
+    quiet = many(4, muted(LOW), model=MODEL)
+    assert _sidebar(quiet) == ("Dead Parrot", "dead-parrot:ok")
+    # Critical is never merged.
+    assert _sidebar(many(2, FIRE, model=MODEL)) == (
+        "Dead Parrot (2)",
+        "dead-parrot:problem",
+    )
+
+
 def test_every_action_is_one_of_dead_parrot() -> None:
     found = [c for h in HOUSES for c in calls(build(h))]
     assert found
