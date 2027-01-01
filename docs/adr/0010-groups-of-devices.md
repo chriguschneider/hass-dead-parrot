@@ -106,3 +106,10 @@ library; the values of the table in section 1 lose to it. *Critical is quick*
 the group of a device.
 
 Decided by: owner (#103).
+
+## Amendment 2027-01-01: updates of a group (ADR-0013)
+
+The check `update` is the second one with the scope `group` (section 5), with
+the fields `install`, `wait` and `level`. Its group page has a `select` "Updates"
+and a `number` "Update waiting time", on groups with a device that can be
+automatic. Decided by: ADR-0013.

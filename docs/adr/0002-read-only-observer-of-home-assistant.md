@@ -63,3 +63,11 @@ history of states. Decided by: ADR-0008, amendment of the sixth step.
   were Yes, and when the firmware version of a device last changed (14 days).
 
 Decided by: ADR-0011.
+
+## Amendment 2027-01-01: updates (ADR-0013)
+
+The attributes of `update` entities are an additional input. Still nothing is
+installed: `dead_parrot.take_update` only says which update is next, and an
+automation of the user installs it. Stored in `.storage/dead_parrot.updates` are
+when a version was first seen per model, the running install and failed
+attempts; it is no history of states. Decided by: ADR-0013.

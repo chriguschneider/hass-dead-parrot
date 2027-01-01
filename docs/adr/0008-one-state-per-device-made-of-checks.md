@@ -604,3 +604,12 @@ result.
 
 Decided by: owner (#97 to #100): the three checks, that updates are `info` only,
 and that nothing reports twice.
+
+## Amendment 2027-01-01: the check `update` (ADR-0013)
+
+- A new check `update`, default `daily`: an automatic update failed three times
+  in a row, or a device did not come back from one. It is listed only while it is
+  a problem. The number of open updates stays information only.
+- A new sensor for the house, `sensor.dead_parrot_next_update`.
+
+Decided by: ADR-0013.
