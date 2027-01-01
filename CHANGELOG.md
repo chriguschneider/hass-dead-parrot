@@ -23,6 +23,7 @@ release notes.
 - **The dropouts of network equipment as bars.** *View* on a dropout problem, also one that is over, shows the dropouts per hour of the last 24 hours, the time below, and what the device's uptime sensor proves about a restart. An hour without data is hatched, never shown as zero. *Requires restart.*
 - **Change the messages from an automation.** `dead_parrot.set_messages` changes targets, time of the summary, breaking through a silent phone, saying when it is over and the language, only those you give; your other options stay. *Requires restart.*
 - **Groups of your own from an automation.** `dead_parrot.set_group` adds a group or changes its name or devices, `dead_parrot.remove_group` deletes one, by the same rules as the form. A device chosen for one group leaves the other. Dead Parrot does not restart for it. *Requires restart.*
+- **The whole house on one tab.** The page has a second tab, *House*, and with it the tab bar. Each floor is a box, each room a tile with its devices as squares: red for now, orange for soon, dark grey for good to know, dashed for what cannot be judged, light grey for fine or muted. Tap a tile and the devices that have something to say open right below it, each linked to its device page, with the reason when one cannot be judged. Devices without a room, the devices that are not checked and why, and a legend are at the end. *Requires restart.*
 
 ### Under the hood
 

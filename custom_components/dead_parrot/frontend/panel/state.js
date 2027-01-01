@@ -16,6 +16,8 @@ const kept = {
   // Keys of what is open; what was done, by the key of its button, until the
   // tab is left: the row it dims and what takes it back.
   open: new Set(),
+  // The key of the room (tab `house`) whose details are open: one at a time.
+  room: null,
   dimmed: new Map(),
   // Buttons whose calls are on their way, the error of each that failed, and
   // the one that asks its question.
@@ -57,6 +59,7 @@ export function forget() {
   kept.contents.clear();
   kept.needs = null;
   kept.open.clear();
+  kept.room = null;
   kept.dimmed.clear();
   kept.busy.clear();
   kept.errors.clear();
@@ -82,6 +85,11 @@ export function setOpen(key, open) {
   if (open) kept.open.add(key);
   else kept.open.delete(key);
 }
+
+export const openRoom = () => kept.room;
+export const setOpenRoom = (key) => {
+  kept.room = typeof key === 'string' && key ? key : null;
+};
 
 export const isDimmed = (key) => kept.dimmed.has(key);
 export const dimmedOf = (key) => kept.dimmed.get(key) ?? null;
