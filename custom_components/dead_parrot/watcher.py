@@ -51,7 +51,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import batteries, causes, groups, library, settings
+from . import batteries, causes, groups, house, library, settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
 from .checks import (
     BATTERY,
@@ -312,6 +312,41 @@ class DeviceWatcher:
         """Offline devices whose outage has not started: during the startup
         grace, or while their integration is not loaded."""
         return frozenset(self._pending)
+
+    @property
+    def excluded(self) -> frozenset[str]:
+        """The registry ids the user left out in the options."""
+        return self._excluded
+
+    def facts(self, device_id: str) -> house.Facts:
+        """What is known of a device beyond its checks: why it may be
+        `unknown` (ADR-0014 section 5)."""
+        device = self.devices.get(device_id)
+        if device is None:
+            return house.Facts()
+        controller_gone = False
+        if device.network_state is not None:
+            state = self.hass.states.get(device.network_state)
+            controller_gone = state is not None and state.state == STATE_UNAVAILABLE
+        return house.Facts(
+            pending=device_id in self._pending,
+            silent=not device.followed,
+            never_unavailable=device.never_unavailable,
+            controller_gone=controller_gone,
+            offline_off=device.default is None,
+        )
+
+    def unchecked(self) -> dict[str, str]:
+        """Why each device that is found has no check of the watcher, by
+        main id."""
+        return {
+            device_id: house.not_checked_reason(
+                self.raw[device_id].group if device_id in self.raw else "",
+                bool(device.adjusted),
+            )
+            for device_id, device in self.devices.items()
+            if not device.checked
+        }
 
     async def async_load(self) -> None:
         """Read the stored records and settings; never fails the setup."""

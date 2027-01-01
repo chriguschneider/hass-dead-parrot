@@ -1034,3 +1034,119 @@ def restart_hint(
     if lang == DE:
         return f"Neu gestartet {'heute' if today else 'gestern'} um {at}."
     return f"It restarted {'today' if today else 'yesterday'} at {at}."
+
+
+# --- the tab *House* (ADR-0014 sections 5 and 7) -----------------------------
+
+# Why a device is `unknown`; `house.why` picks the first that fits (#152).
+WHY_INTEGRATION = "integration"
+WHY_RESTART = "restart"
+WHY_SILENT = "silent"
+WHY_LEARNING = "learning"
+WHY_NEVER_UNAVAILABLE = "never_unavailable"
+WHY_CONTROLLER = "controller"
+WHY_OFFLINE_OFF = "offline_off"
+WHY_NO_STATE = "no_state"
+WHY: Mapping[str, tuple[str, str]] = {
+    WHY_INTEGRATION: (
+        "Die Integration läuft nicht.",
+        "Its integration is not running.",
+    ),
+    WHY_RESTART: (
+        "Seit dem Neustart noch nicht wieder da.",
+        "Not back since the restart.",
+    ),
+    WHY_SILENT: (
+        "Hat nur Ereignisse, Tasten oder Updates, und die sagen nicht, ob es "
+        "da ist.",
+        "Has only events, buttons or updates, and they do not tell whether it "
+        "is there.",
+    ),
+    WHY_LEARNING: (
+        "Der übliche Empfang wird noch gelernt.",
+        "Its usual signal is still being learned.",
+    ),
+    WHY_NEVER_UNAVAILABLE: (
+        "Home Assistant merkt nicht, wenn es weg ist.",
+        "Home Assistant does not notice when it is gone.",
+    ),
+    WHY_CONTROLLER: (
+        "Sein Controller antwortet nicht.",
+        "Its controller does not answer.",
+    ),
+    WHY_OFFLINE_OFF: (
+        "Nicht erreichbar, aber diese Prüfung ist ausgeschaltet.",
+        "Offline, but you switched that check off.",
+    ),
+    WHY_NO_STATE: ("Hat noch keinen Zustand.", "Has no state yet."),
+}
+
+# Why a device has no check at all, in the order of the box "Not checked".
+LEFT_OUT = "left_out"
+SWITCHED_OFF = "switched_off"
+OFTEN_OFF = "often_off"
+NOT_CHECKED: Mapping[str, tuple[str, str]] = {
+    LEFT_OUT: ("In den Optionen ausgelassen", "Left out in the options"),
+    SWITCHED_OFF: ("Du hast die Prüfung ausgeschaltet", "You switched the check off"),
+    OFTEN_OFF: (
+        "Diese Art Gerät ist oft ausgeschaltet",
+        "This kind of device is often switched off",
+    ),
+}
+
+# What a level asks of the user, after the sentence of a problem.
+_NEEDS: Mapping[str, tuple[str, str]] = {
+    "critical": ("Braucht dich jetzt.", "Needs you now."),
+    "daily": ("Braucht dich bald.", "Needs you soon."),
+    "info": ("Gut zu wissen.", "Good to know."),
+}
+
+
+def why(key: str, lang: str) -> str:
+    """Why a device is `unknown`, as a sentence."""
+    return _pick(WHY[key], lang)
+
+
+def not_checked_title(key: str, lang: str) -> str:
+    """The heading of one reason in the box "Not checked"."""
+    return _pick(NOT_CHECKED[key], lang)
+
+
+def with_level(text: str, level: str, lang: str) -> str:
+    """The sentence of a problem and its level in words: "... Braucht dich
+    bald."."""
+    return f"{text} {_pick(_NEEDS[level], lang)}"
+
+
+def muted_sentence(text: str, lang: str) -> str:
+    """The sentence of a muted problem: "Stumm: ..."."""
+    return f"{'Stumm' if lang == DE else 'Muted'}: {text}"
+
+
+def room_words(
+    now: int, soon: int, know: int, ok: int, unknown: int, lang: str
+) -> str:
+    """What the colours of a tile say: "1 jetzt, 3 bald, 2 zu wissen"."""
+    de = lang == DE
+    parts = [
+        f"{count} {word}"
+        for count, word in (
+            (now, "jetzt" if de else "now"),
+            (soon, "bald" if de else "soon"),
+            (know, "zu wissen" if de else "to know"),
+        )
+        if count
+    ]
+    if parts:
+        return ", ".join(parts)
+    if ok:
+        return "in Ordnung" if de else "fine"
+    if unknown:
+        return "nicht beurteilt" if de else "not judged"
+    # Only muted devices: they are not fine, and nothing to judge.
+    return "stumm" if de else "muted"
+
+
+def no_room(lang: str) -> str:
+    """The name of the tile of the devices without a room."""
+    return "Kein Raum" if lang == DE else "No room"

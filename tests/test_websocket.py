@@ -382,6 +382,54 @@ async def test_a_renamed_device_and_room_arrive(
     assert _entries(content, overview.SOON)[0]["subtitle"].endswith("· Barn")
 
 
+def _tiles(content: dict[str, Any]) -> list[list[str | None]]:
+    return [[r["area_id"] for r in f["rooms"]] for f in content["floors"]]
+
+
+async def test_the_house_follows_a_move_and_the_order_of_the_registries(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    clock = Clock(hass, freezer)
+    floors = fr.async_get(hass)
+    ground = floors.async_create("Ground floor")
+    first = floors.async_create("First floor")
+    areas = ar.async_get(hass)
+    kitchen = areas.async_create("Kitchen", floor_id=ground.floor_id)
+    hall = areas.async_create("Hall", floor_id=ground.floor_id)
+    bedroom = areas.async_create("Bedroom", floor_id=first.floor_id)
+    sensor = _with_battery(hass, "5")
+    lamp = _loaded(hass, add_device(hass, "shelly", (LIGHT,)))
+    dev_reg = dr.async_get(hass)
+    dev_reg.async_update_device(sensor.id, area_id=kitchen.id)
+    dev_reg.async_update_device(lamp.id, area_id=bedroom.id)
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe("house")
+    (content,) = await page.contents("house")
+    assert _tiles(content) == [[kitchen.id], [bedroom.id]]
+    assert content["floors"][0]["rooms"][0]["tone"] == "notice"
+    assert content["needs_you"] == 1
+
+    await clock.at(timedelta(seconds=5))
+    dev_reg.async_update_device(sensor.id, area_id=hall.id)
+    (content,) = await page.contents("house")
+    assert _tiles(content) == [[hall.id], [bedroom.id]]
+    (device,) = content["floors"][0]["rooms"][0]["devices"]
+    assert device["device_id"] == sensor.id
+
+    await clock.at(timedelta(seconds=10))
+    floors.async_reorder([first.floor_id, ground.floor_id])
+    (content,) = await page.contents("house")
+    assert _tiles(content) == [[bedroom.id], [hall.id]]
+
+    await clock.at(timedelta(seconds=15))
+    dev_reg.async_update_device(lamp.id, area_id=kitchen.id)
+    await clock.at(timedelta(seconds=20))
+    areas.async_reorder([hall.id, bedroom.id, kitchen.id])
+    content = (await page.contents("house"))[-1]
+    assert _tiles(content) == [[hall.id, kitchen.id]]
+
+
 async def test_one_build_for_several_and_none_after_the_last(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
