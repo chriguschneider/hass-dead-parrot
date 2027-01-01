@@ -27,7 +27,7 @@ from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
 from .test_notify import PHONE, _options, _phone
 
 CLEAR = "clear_notification"
-WAYS = [{"device": True}, {"device": False}]
+WAYS = ["device", "group", "all"]
 
 
 def _said(calls: list[Any]) -> list[str]:
@@ -41,13 +41,27 @@ def _said(calls: list[Any]) -> list[str]:
     ]
 
 
-async def _off(hass: HomeAssistant, lock, way: dict[str, bool]) -> None:
-    target = {"device_id": lock.id} if way["device"] else {}
+def _target(hass: HomeAssistant, lock, way: str) -> dict[str, str]:
+    if way == "device":
+        return {"device_id": lock.id}
+    if way == "group":
+        (entry,) = hass.config_entries.async_entries("dead_parrot")
+        (group,) = (
+            s.subentry_id
+            for s in entry.subentries.values()
+            if s.data.get("key") == "locks"
+        )
+        return {"group_id": group}
+    return {}
+
+
+async def _off(hass: HomeAssistant, lock, way: str) -> None:
+    target = _target(hass, lock, way)
     await _call(hass, "set_check", check="offline", level="off", **target)
 
 
-async def _on(hass: HomeAssistant, lock, way: dict[str, bool]) -> None:
-    target = {"device_id": lock.id} if way["device"] else {}
+async def _on(hass: HomeAssistant, lock, way: str) -> None:
+    target = _target(hass, lock, way)
     await _call(hass, "reset_check", check="offline", **target)
 
 
@@ -68,7 +82,7 @@ async def _critical_lock(hass: HomeAssistant, config_entry, freezer):
 
 @pytest.mark.parametrize("way", WAYS)
 async def test_off_and_on_in_one_outage_keeps_its_start_and_says_nothing(
-    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, way: dict[str, bool]
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, way: str
 ) -> None:
     phone, lock = await _critical_lock(hass, config_entry, freezer)
     since = _since(hass, lock)
@@ -95,7 +109,7 @@ async def test_off_and_on_in_one_outage_keeps_its_start_and_says_nothing(
 
 @pytest.mark.parametrize("way", WAYS)
 async def test_coming_back_while_off_starts_the_outage_anew(
-    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, way: dict[str, bool]
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, way: str
 ) -> None:
     phone, lock = await _critical_lock(hass, config_entry, freezer)
     since = _since(hass, lock)
@@ -122,7 +136,7 @@ async def test_off_and_on_during_the_startup_grace_is_no_end(
     config_entry: MockConfigEntry,
     freezer,
     hass_storage: dict[str, Any],
-    way: dict[str, bool],
+    way: str,
 ) -> None:
     """The case of the report: switched off and on some seconds later while
     the startup grace still runs."""
@@ -161,3 +175,17 @@ async def test_an_outage_that_is_over_after_a_restart_is_reported(
     await _at(hass, freezer, timedelta(hours=3, minutes=12))
     assert len(_said(phone)) == len(said) + 1
 
+
+async def test_leaving_a_device_out_says_nothing(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    phone, lock = await _critical_lock(hass, config_entry, freezer)
+    said = _said(phone)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={**config_entry.options, "excluded_devices": [lock.id]},
+    )
+    await hass.async_block_till_done()
+    await _at(hass, freezer, timedelta(minutes=40))
+    await _at(hass, freezer, timedelta(minutes=55))
+    assert _said(phone) == said
