@@ -89,7 +89,6 @@ const LABELS = Object.freeze({
     reportAgain: 'Wieder melden',
     until: (time) => `bis ${time}`,
     noEnd: 'ohne Ende',
-    allChecks: 'alles',
   }),
   en: Object.freeze({
     menu: 'Menu',
@@ -177,7 +176,6 @@ const LABELS = Object.freeze({
     reportAgain: 'Report again',
     until: (time) => `until ${time}`,
     noEnd: 'no end',
-    allChecks: 'everything',
   }),
 });
 
