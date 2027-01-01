@@ -393,7 +393,9 @@ The entry in the sidebar, read in the same versions, **not tried yet**:
   its place is not seen.
 - Frontend `src/components/ha-icon.ts`: when the set is missing at the moment a symbol is
   drawn, the symbol stays empty. It does not look again, and another symbol of the
-  same set does not help either; only an `mdi:` one or a new load of the page does.
+  same set does not help either; only an `mdi:` one or a new load of the page does. Once the set is there, setting
+  `icon` to an `mdi:` symbol and back draws ours (tried by hass-silly-walks on
+  2026.10.4).
 - Frontend `src/html/index.html.template`: the modules of `add_extra_js_url` are
   imported after the start of the app, without waiting for each other. Whether
   ours is there before the sidebar is a race. In safe mode none is loaded.

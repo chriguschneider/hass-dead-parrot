@@ -22,10 +22,9 @@ disabling and removal were tried in a test against 2026.10.4
 
 From a clickable draft he agreed to:
 
-- A page in the sidebar with three tabs: **Overview, House, Settings**. Further
-  tabs must be possible (batteries, updates). The first and the last are called
-  *Today* and *Setup* from here on; that waits for his yes (see "Proposed").
-- **Overview:** one sentence on top ("1 device needs you now"), below it three
+- A page in the sidebar with three tabs: **Today, House, Setup** (`Heute`, `Haus`,
+  `Einrichten`). Further tabs must be possible (batteries, updates).
+- **Today:** one sentence on top ("1 device needs you now"), below it three
   blocks: *Now* (`critical`), *Look at today* (`daily`), *Good to know*
   (`info`). "View" opens the details in place, for network equipment with the
   dropouts as bars and a hint. "Mute" mutes.
@@ -34,7 +33,7 @@ From a clickable draft he agreed to:
 - Questions about a battery change and weak batteries are here for now.
 - **House:** floors and rooms, every square a device, colour only for a problem.
   A tap on a room says what is wrong. Devices without a room have their own list.
-- **Settings:** messages, groups (the same values as on their pages, no second
+- **Setup:** messages, groups (the same values as on their pages, no second
   store), muted devices, add a group of one's own.
 - A small line for the dashboard comes later. The card stays as it is until then.
 - The name and the project's own logo may be funny. No pictures and no original
@@ -47,12 +46,15 @@ Added by him the same day, after the draft:
 
 Decided by him the same day for all his extensions:
 
-- **The frame and the look:** the head, the tabs, what *Today* starts with, colours,
-  sizes, words and the entry in the sidebar with its three symbols follow
-  [design.md](https://github.com/chriguschneider/repo-standard/blob/master/docs/design.md)
+- **The frame and the look:** the head, the tabs and their names, what *Today* starts
+  with, how *Setup* is built, colours, sizes, building blocks with their states, what is
+  certain and what is not, how the page answers and asks, words, and the entry in the
+  sidebar with its number and three symbols follow
+  [the shared design](https://github.com/chriguschneider/repo-standard/blob/master/docs/home-assistant-design/README.md)
   and [icons.md](https://github.com/chriguschneider/repo-standard/blob/master/docs/icons.md)
-  in `repo-standard`. They are the rule and are not repeated here. What the tabs
-  show stays as in the list above; the frame around it is new.
+  in `repo-standard`. They are the rule and are not repeated here. Its
+  mockups show the look; what they say about Dead Parrot is invented. What the tabs
+  show stays as in the list above.
 
 **Everything in "Decision" that is not in this list is proposed,** not confirmed
 by the owner. The choices that could well have gone another way are listed at the
@@ -60,7 +62,7 @@ end.
 
 The look is `docs/adr/0014-page-draft.html` (picture: `0014-page-draft.png`),
 with invented names. What it shows is the draft the owner agreed to, with sample
-rows for section 5, which are only proposed. The frame is that of design.md.
+rows for section 5, which are only proposed. The frame is that of the shared design.
 
 ### What the wish means, from real cases
 
@@ -89,9 +91,9 @@ Section 5 is the answer, as far as it only **shows**. Solving is section 12.
   agent task and for a review.
 - It does not use `ha-card`, `ha-select` and the like. Home Assistant loads them
   only when one of its own pages needs them, so they can be missing when the page
-  is opened directly. The one exception is `ha-menu-button`, which design.md asks
-  for: until it is defined the page shows a button of its own that does the same,
-  or a phone would have no way to the menu. Plain HTML elements with Home
+  is opened directly. That goes for `ha-menu-button` too: the
+  shared design allows a button of our own that fires `hass-toggle-menu`, and one
+  button is simpler than two that take turns. Plain HTML elements with Home
   Assistant's CSS variables work in every version and follow the theme.
 - Looked at again when a form needs a real device or entity picker.
 
@@ -132,7 +134,8 @@ JavaScript draws, translates fixed labels and calls actions.
 - **What can be done comes from Python too.** An entry, and a device in it, has a
   list `actions`. Each has a `kind` (`mute`, `accept`, `yes`, `no`), the `calls`
   it makes (action and data) and, if it can be taken back, the calls for that. The
-  page has one table from kind to label and look, and draws nothing for a kind it
+  page has one table from kind to label, look and, for what cannot be taken back, the
+  question (section 10), and draws nothing for a kind it
   does not know. So a problem can offer more later without a new structure. Today
   every call is an action of `dead_parrot`; the page refuses any other.
 - **Reading:** one WebSocket command `dead_parrot/subscribe` with `tab` and
@@ -140,6 +143,8 @@ JavaScript draws, translates fixed labels and calls actions.
   once, then again only when it changed, at most once a second. It is built only
   while somebody looks at that tab. Only what the sidebar shows (section 13) is
   worked out all the time.
+- Every content, of whatever tab, also has the number of *Needs you*, for the tab
+  *Today*.
 - It outlives a reload of the entry and then follows the new coordinator.
 - **Writing:** the existing actions, plus the few missing ones (section 9). The
   page has no write access that an automation does not have.
@@ -155,16 +160,20 @@ JavaScript draws, translates fixed labels and calls actions.
 
 - **The status field** has the sentence and one of four tones: *problem* with
   something `critical`, *notice* with something `daily`, *in order* otherwise, and
-  *not known* (no colour, a question mark) right after a start, while nothing can be
+  *not known* (no colour, a question mark in a dashed ring) right after a start, while nothing can be
   judged, and while Dead Parrot is not running. A `critical` problem comes first,
   also right after a start.
 - **Needs you** has two groups, *Now* (`critical`) and *Soon* (`daily`). Its number is
-  the number of entries in both, without muted ones. It is the number in the sidebar.
-  The sentence above counts devices, so the two can differ; that is why the heading
+  the number of entries in both, without muted ones. It is the number in the sidebar
+  and on the tab. The sentence above counts devices, so the two can differ; that is why the heading
   shows it.
 - *Soon* was "Look at today" in the draft. On a tab called *Today* that would say that
   the other blocks are not for today.
-- **Good to know** (`info`) is the content below. It counts for nothing.
+- **Good to know** (`info`) is the content below. It counts for nothing. **It has no
+  colour:** the shared design has four states, and this is none of them. Its rows have
+  a neutral symbol (`mdi:information-outline`).
+- A row in *Needs you* has the small mark of its state, cross or exclamation mark. "View"
+  is filled only in the first row of *Now*: at most one filled button per box.
 - A device is listed once, in the block of its highest problem that is not muted
   and not explained by a cause. The numbers are those of
   `sensor.dead_parrot_health`.
@@ -181,7 +190,8 @@ JavaScript draws, translates fixed labels and calls actions.
   weaker signal also "This is normal now" (`dead_parrot.accept`).
 - **"Mute" mutes what the entry shows, not the device.** Who mutes a weak signal
   still hears about smoke. Without an end; with an end date through the action
-  `mute`. The row stays, dimmed, with "Report again" until the tab is left.
+  `mute`. The row stays, dimmed and marked as muted, with *Undo*
+  until the tab is left. An answered battery question stays as long, with *Saved*.
 - Entries without a level (a battery question, and what section 5 adds) are in
   *Good to know* and count under no level, here as in the sensor.
 
@@ -237,7 +247,9 @@ JavaScript draws, translates fixed labels and calls actions.
   indexed query for one entity, in the recorder's own thread.
 - Counted in Python with `dropouts.is_dropout`, the rule of the check itself.
 - 24 hours and not "since midnight": in the morning that would be almost empty.
-- Without a recorder, or with the entity excluded from it, there are no bars.
+- **An hour nobody knows is hatched, never zero:** the recorder has no state of the
+  entity for it, or only `unavailable` and `unknown`. Without a recorder, or with the
+  entity excluded from it, all of them are, with the words "no data".
 - Only for the check `dropouts`. Other devices once dropouts are measured for
   them (#13).
 - **The hint says only what is proven:** if the device has a sensor of class
@@ -250,8 +262,13 @@ JavaScript draws, translates fixed labels and calls actions.
 - Floors and rooms in the order the user gave them in Home Assistant. Rooms
   without a watched device are left out.
 - A tile says in words what its colours say ("3 soon, 2 to know").
-- Squares: red, orange, blue; outlined for `unknown`; grey for fine and muted. A
-  device that only hangs on a broken one is blue, not red.
+- A floor is a box, a room a tile in it. With a `critical` or `daily` problem the tile is
+  tinted in that colour; when nothing in it can be judged it is hatched.
+- Squares: red, orange, dark grey for good to know, dashed for `unknown`, light grey for
+  fine and muted. A device that only hangs on a broken one is dark grey, not red.
+  **Light grey for fine is what the owner decided** ("colour only for a problem"). The
+  mockup of the shared design has them blue; he has to say which one holds (see
+  "Proposed").
 - The details open right below the row of the tapped room. At the end of the page,
   as first drawn, they would be out of sight on a phone.
 - Names are sent only for devices that have something to say.
@@ -263,6 +280,11 @@ JavaScript draws, translates fixed labels and calls actions.
 
 ### 8. Setup
 
+- The first view has the areas *Messages*, *Groups* and *Muted* at the left, each a row
+  that says what is set, and at the right what concerns the page itself: who sees it,
+  where to hide it, and a link to the other options. An area opens over the full page,
+  with a way back and an address of its own (`/dead_parrot/setup/groups`), so that the
+  Back button of a phone works.
 - Messages: the targets, the time of the summary, breaking through a silent phone,
   saying when it is over, the language. Same options as in the gear.
 - Groups: level and waiting time, through `set_check` and `reset_check` with
@@ -271,7 +293,9 @@ JavaScript draws, translates fixed labels and calls actions.
   *Off*, and the guide names both. The row "Updates" of the draft comes with
   ADR-0013.
 - Muted: every mute with its end, and "Report again".
-- A group of one's own: name and devices.
+- A group of one's own, in *Groups*: name and devices.
+- What is switched or chosen works at once and says *Saved* in its row. The phones and a
+  group of one's own are forms with *Save*.
 - Radios, excluded devices and the other options stay in the gear; a link leads
   there.
 
@@ -289,15 +313,28 @@ JavaScript draws, translates fixed labels and calls actions.
 
 - Language of the user: German (Swiss spelling) for any `de`, English for all
   others.
-- **Look: design.md.** Where it leaves a choice, or this page needs more:
+- **Look: the shared design.** Its values stand in the style block of the draft, under its
+  names. Its `design.css` is not taken over yet: another extension tries it first. Where
+  it leaves a choice, or this page needs more:
   - *Today* and *Setup* have two columns on a wide screen, one on a narrow one. Narrow is
     what Home Assistant calls narrow (870 px).
-  - The dots, squares and borders use the full status colours of design.md. It has no
-    colour for "good to know": that is the `--info-color` of the theme, as in the
-    draft, until there is a rule.
   - Status colours never carry text. A state is always said in words too.
+  - Nothing on this page is *expected* in its sense: there is no plan and no forecast. So
+    everything is filled, or hatched and dashed for unknown.
   - A tab is a real link (`/dead_parrot/house`) with the role of a tab. Opening is a
     button with `aria-expanded`, and the focus survives an update.
+- **States of the page:**
+  - Loading: nothing for a second, then grey shapes.
+  - Old data: when the connection is lost the content stays, and the status field says
+    since when, as *not known*. It is never shown as if it were of now.
+  - Error: what does not work, why, and *Try again*, in the place it belongs to. An
+    error of one action is in its row and leaves the rest alone.
+- **After pressing** the button turns, says what is going on and cannot be pressed twice;
+  the answer is in the same place. No messages at the edge of the screen.
+- **What can be undone happens at once, with *Undo*. What cannot asks first:** a question,
+  a sentence on what happens, and two buttons that say what they do. Here that is "This is
+  normal now" (the usual signal is learned anew) and deleting a group. Yes and No to a
+  battery change are the answer to a question already.
 - The names, symbols and addresses of the tabs stand in one table in the code. Code and
   subscription call the tabs `overview`, `house` and `settings`, whatever they are
   named on the screen.
@@ -307,11 +344,11 @@ JavaScript draws, translates fixed labels and calls actions.
   and after five minutes in the background.
 - Every empty state has its sentence: everything fine, just started (the quiet ten
   minutes, with the time they end), nothing can be judged yet, no device, not
-  running. The last two are an empty tab as in design.md. **"Everything is fine"
+  running. The last two are an empty tab as in the shared design. **"Everything is fine"
   appears only when that is known.**
   A critical problem comes before "just started".
 - Names are written with `textContent`, never as HTML.
-- **Humour:** name and logo. No funny texts in this version, so no switch either.
+- **Humour:** name and logo only, as the shared design says. So no switch either.
 
 ### 11. The card
 
@@ -347,19 +384,21 @@ this" for a device that cannot be judged. Both exist as actions already
 | otherwise | Dead Parrot | `ok` |
 | not known: as in section 4 | Dead Parrot (?) | `mdi:bird` |
 
-- The number is that of *Needs you*. In the last row it takes the place of the
+- Number and the first three rows are the shared design. The number is that of *Needs
+  you*. In the last row it takes the place of the
   question mark when there is already something to look at.
-- **Not known is never shown as in order** (ADR-0008). design.md has no symbol for it,
-  and each of its three says something. So it is a neutral bird of Home Assistant
-  and a question mark.
+- **Not known is never shown as in order** (ADR-0008). The shared design has the question
+  mark for it, but no symbol for the sidebar, and each of its three says something. So it
+  is the question mark and a neutral bird of Home Assistant.
 - **Until our symbols are proven on a test instance the symbol is always
   `mdi:bird`.** The name with its number works without them. One constant switches
   them on.
 - **The symbols** are a set in `window.customIcons` in a module of its own, added with
   `add_extra_js_url`. Every browser loads it, also for users who are not
   administrators: it has only drawings. If it comes after the sidebar has drawn, the
-  place stays empty until the page is loaded again, also when the state changes
-  (`docs/upstream.md`). That is what the test has to show.
+  place is empty and Home Assistant does not ask again (`docs/upstream.md`). So the
+  module then sets our symbol once more itself, and changes nothing else there. Silly
+  Walks tried that on 2026.10.4; the apps and 2026.12 are open.
 - **A change** is `frontend.async_register_built_in_panel(..., update=True)` with the
   same configuration. It is made only when name or symbol really differ, at most once
   in ten seconds, and the last one is never lost: each one makes every browser fetch
@@ -381,22 +420,23 @@ this" for a device that cannot be judged. Both exist as actions already
 - A new tab is one line in the table of tabs, one module, and one function in
   Python.
 - **Not tried yet:** a real browser inside Home Assistant, and 2026.12.4 while
-  running. The first issue with a visible page (page 4 of 15) is checked by hand
+  running. The first issue with a visible page (page 4 of 17) is checked by hand
   before the next one starts. Our own symbols in the sidebar are tried first in
   another extension of the owner.
 
 ## Proposed, not confirmed by the owner
 
-- **Waiting for his answer: the names of the tabs.** design.md says *Today* (`Heute`)
-  and *Setup* (`Einrichten`), the draft he agreed to said *Overview* and *Settings*.
-  This ADR uses the names of design.md.
+- **Waiting for his answer: the colour of a device that is fine in *House*.** His list
+  says "colour only for a problem", so it is light grey. The approved mockup of the
+  shared design, and its rule that *in order* is blue, say blue (section 7).
 - *Needs you* is made of the two blocks *Now* and *Look at today*; *Good to know* is the
   content below it and does not count. The number is entries, not devices, without
   muted ones (section 4).
 - *Look at today* is called *Soon* (`Bald`) (section 4).
-- Which state has which symbol, and "(?)" with a neutral bird while the state is not
-  known (section 13).
-- `--info-color` for "good to know" (section 10).
+- "(?)" with a neutral bird while the state is not known (section 13).
+- No colour for "good to know": a neutral symbol, and dark grey squares (sections 4
+  and 7).
+- "This is normal now" asks first (section 10).
 - No build step, no Lit (section 1).
 - For administrators only (section 2).
 - From three devices on for model and room, and `critical` never merged
@@ -408,7 +448,6 @@ this" for a device that cannot be judged. Both exist as actions already
   checked are in *House*.
 - 24 hours instead of "today", and only a proven hint (section 6).
 - Room details below the row (section 7).
-- No jokes in the texts (section 10).
 - The card is replaced by the small line later (section 11).
 - Buttons that change Home Assistant need a decision of their own (section 12).
 

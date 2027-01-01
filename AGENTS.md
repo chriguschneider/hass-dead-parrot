@@ -357,19 +357,24 @@ is shipped.
 ### The page in the sidebar
 
 `frontend/panel/` holds plain ES modules, no build step (ADR-0014). The look follows
-the [design the owner's extensions share](https://github.com/chriguschneider/repo-standard/blob/master/docs/design.md)
-(head, tabs, colours, sizes, words, symbol in the sidebar; for cards too).
+the [design the owner's extensions share](https://github.com/chriguschneider/repo-standard/blob/master/docs/home-assistant-design/README.md)
+(head, tabs, colours, sizes, building blocks and their states, words, symbol in the
+sidebar; for cards too).
 `docs/adr/0014-page-draft.html` has it ready with its styles, for who cannot open
-the link. Where a rule is missing, ask the owner; do not invent a look here.
+the link. What the page shows is decided by the ADR, not by the mockups there. Its
+`design.css` is not copied here. Where a rule is missing, ask the owner; do not invent
+a look here.
 
 - **A reload keeps the panel.** It is removed only when the entry is disabled or
   deleted; otherwise everyone who has it open is thrown to the dashboard.
 - **The address carries a hash of the files**, not `?v=`: modules that import each
   other do not pass a query on.
 - **No `ha-*` elements.** They may not be loaded when the page is opened directly.
-  Only `ha-menu-button`, with a button of our own until it is defined.
+  The menu button is our own and fires `hass-toggle-menu`.
 - **Nothing the user is doing lives in the element only.** Home Assistant builds it
   anew when name or symbol in the sidebar change (ADR-0014 sections 10 and 13).
+- **What cannot be undone asks first,** with a sentence on what happens and two buttons
+  that say what they do. What is not known is hatched or dashed, never empty or zero.
 - **The state in the sidebar is the one of the page,** from the same function, and
   *not known* never looks like *in order*.
 - **No rule in JavaScript**, and names only with `textContent`.
