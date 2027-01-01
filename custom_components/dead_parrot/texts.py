@@ -64,9 +64,23 @@ def device_name(
     registry id only when those are missing too (#118)."""
     if name:
         return name
-    if made := " ".join(part for part in (manufacturer, model) if part):
+    if made := made_by(manufacturer, model):
         return made
     return device_id
+
+
+def made_by(manufacturer: str | None, model: str | None) -> str:
+    """Manufacturer and model as one name; the manufacturer is left out when
+    the model starts with it as a whole word, whatever the case ("Shelly
+    Shelly 1PM" is "Shelly 1PM", "Shell" and "Shelly 1" stay apart)."""
+    if manufacturer and model:
+        head = model[: len(manufacturer)]
+        rest = model[len(manufacturer) :]
+        if head.casefold() == manufacturer.casefold() and (
+            not rest or not rest[0].isalnum()
+        ):
+            return model
+    return " ".join(part for part in (manufacturer, model) if part)
 
 
 def _capitalized(text: str) -> str:

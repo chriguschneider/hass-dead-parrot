@@ -354,6 +354,47 @@ async def test_after_a_start_not_known_until_the_quiet_ten_minutes_are_over(
     assert seen == [("Dead Parrot (?)", "mdi:bird"), ("Dead Parrot", "dead-parrot:ok")]
 
 
+async def test_the_sidebar_changes_at_the_end_of_the_grace_not_a_minute_later(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    clock = Clock(hass, freezer)
+    _loaded(hass, add_device(hass, "shelly", (LIGHT,)))
+    hass.set_state(CoreState.starting)
+    await _setup(hass, config_entry)
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await _settle(hass)
+    assert _shown(hass) == ("Dead Parrot (?)", "mdi:bird")
+
+    # No refresh of the coordinator: only the timer of the sidebar.
+    end = _coordinator(config_entry).grace_end
+    sidebar = hass.data[panel._SIDEBAR]
+    assert sidebar._unsub_grace is not None
+    await clock.at(end - clock.start - timedelta(seconds=1))
+    assert _shown(hass) == ("Dead Parrot (?)", "mdi:bird")
+    await clock.at(end - clock.start)
+    assert _shown(hass) == ("Dead Parrot", "dead-parrot:ok")
+    assert sidebar._unsub_grace is None
+
+
+async def test_no_timer_for_the_grace_is_left_after_an_unload(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    Clock(hass, freezer)
+    _loaded(hass, add_device(hass, "shelly", (LIGHT,)))
+    hass.set_state(CoreState.starting)
+    await _setup(hass, config_entry)
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await _settle(hass)
+    sidebar = hass.data[panel._SIDEBAR]
+    assert sidebar._unsub_grace is not None
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert sidebar._unsub_grace is None
+    assert sidebar._grace_at is None
+
+
 async def test_a_critical_problem_in_the_quiet_ten_minutes(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:

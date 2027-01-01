@@ -173,6 +173,7 @@ class DeadParrotPanel extends HTMLElement {
     this._dirty = false;
     this._unlisten = null;
     this._nav = null;
+    this._drawing = false;
     this._onScroll = () => kept.keepScroll(this._scroll.scrollTop);
     const root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
@@ -187,6 +188,7 @@ class DeadParrotPanel extends HTMLElement {
     });
     root.addEventListener('focusout', (event) => {
       // A control that is drawn anew loses the focus without the user moving it.
+      if (this._drawing) return;
       const moved = event.relatedTarget !== null || event.composedPath()[0]?.isConnected;
       if (moved && !root.contains(event.relatedTarget)) kept.keepFocus(null);
     });
@@ -375,13 +377,20 @@ class DeadParrotPanel extends HTMLElement {
     this.classList.toggle('dark', dark);
     this.classList.toggle('narrow', this._narrow);
     this.classList.toggle('bar', bar);
-    if (!drawn || drawn.lang !== lang || drawn.menu !== menu) this._drawHead(lang, menu);
-    // The bar sits in the head or after the content, so it follows both.
-    this._drawBar(bar ? tabs : null, tab, lang, needs);
-    // Dark mode, width, the menu button and the bar change only the head and the style.
-    const outside = ['dark', 'narrow', 'menu', 'bar', 'needs'];
-    if (dirty || !drawn || Object.keys(state).some((k) => !outside.includes(k) && drawn[k] !== state[k])) {
-      this._main.replaceChildren(...this._body(tab, state));
+    // Chromium sends `focusout` while it removes the focused element, when it is
+    // still connected and `relatedTarget` is null: that is not the user leaving.
+    this._drawing = true;
+    try {
+      if (!drawn || drawn.lang !== lang || drawn.menu !== menu) this._drawHead(lang, menu);
+      // The bar sits in the head or after the content, so it follows both.
+      this._drawBar(bar ? tabs : null, tab, lang, needs);
+      // Dark mode, width, the menu button and the bar change only the head and the style.
+      const outside = ['dark', 'narrow', 'menu', 'bar', 'needs'];
+      if (dirty || !drawn || Object.keys(state).some((k) => !outside.includes(k) && drawn[k] !== state[k])) {
+        this._main.replaceChildren(...this._body(tab, state));
+      }
+    } finally {
+      this._drawing = false;
     }
     this._giveBack(content !== null);
   }

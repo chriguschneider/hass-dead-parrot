@@ -524,7 +524,7 @@ def device_name_of(
         ),
         None if area is None else area.name,
         "" if entry is None else entry.domain,
-        " ".join(part for part in (manufacturer, model) if part) or None,
+        texts.made_by(manufacturer, model) or None,
     )
 
 

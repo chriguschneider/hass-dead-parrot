@@ -469,6 +469,28 @@ describe('This is normal now', () => {
     expect(active(page)).toBe(keep);
   });
 
+  it('keeps the focus when the browser sends focusout while the control is removed', async () => {
+    const { page, accept } = await openFan();
+    // Like Chromium: `focusout` comes while the focused element is still
+    // connected and `relatedTarget` is null.
+    const main = page.shadowRoot.querySelector('main');
+    const replace = main.replaceChildren.bind(main);
+    main.replaceChildren = (...nodes) => {
+      page.shadowRoot.activeElement?.dispatchEvent(
+        new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: null }),
+      );
+      replace(...nodes);
+    };
+    accept().focus();
+    accept().click();
+    const keep = rowOf(page, FAN.id).querySelector('.ask button');
+    expect(keep.textContent).toBe('Keep reporting');
+    expect(active(page)).toBe(keep);
+    keep.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(rowOf(page, FAN.id).querySelector('.ask')).toBeNull();
+    expect(active(page)).toBe(accept());
+  });
+
   it('sends nothing with Keep reporting, and the focus goes back', async () => {
     const { page, calls, accept } = await openFan();
     accept().focus();
