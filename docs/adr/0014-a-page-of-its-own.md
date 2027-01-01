@@ -1,7 +1,6 @@
 # ADR-0014: A page of its own in the sidebar
 
-- **Status:** Proposed. Decided is only the list "Decided by the owner"; the
-  rest waits for his yes with this pull request. Built step by step. Amends
+- **Status:** Accepted. Built step by step. Amends
   ADR-0002, ADR-0005, ADR-0007, ADR-0008 (section 8), ADR-0009, ADR-0010
   (section 3) and ADR-0011 (section 4)
 - **Date:** 2027-01-01
@@ -56,13 +55,25 @@ Decided by him the same day for all his extensions:
   mockups show the look; what they say about Dead Parrot is invented. What the tabs
   show stays as in the list above.
 
-**Everything in "Decision" that is not in this list is proposed,** not confirmed
-by the owner. The choices that could well have gone another way are listed at the
-end.
+Decided by him the same day, with the finished draft:
+
+- "Mute" mutes the problem shown, not the device (section 4).
+- `critical` is never merged: every one is an entry of its own (section 4).
+- An integration that does not come up is one problem, also with one entry per
+  device, if there are at least three and all of them are gone (section 5).
+- *Needs you* has the groups *Now* and *Soon* (`Bald`, which replaces *Look at
+  today*). Only these entries count in the sidebar (section 4).
+- The parrot hangs for *Now*, sits for *Soon* and flies otherwise. "(?)" while the
+  state is not known (section 13).
+- **A device that is fine is light grey in *House*,** not blue as in the mockup of
+  the shared design: only what has a problem stands out (section 7).
+
+**Everything in "Decision" that is not in these lists was chosen by the author.**
+The choices that could well have gone another way are listed at the end.
 
 The look is `docs/adr/0014-page-draft.html` (picture: `0014-page-draft.png`),
 with invented names. What it shows is the draft the owner agreed to, with sample
-rows for section 5, which are only proposed. The frame is that of the shared design.
+rows for section 5. The frame is that of the shared design.
 
 ### What the wish means, from real cases
 
@@ -266,9 +277,8 @@ JavaScript draws, translates fixed labels and calls actions.
   tinted in that colour; when nothing in it can be judged it is hatched.
 - Squares: red, orange, dark grey for good to know, dashed for `unknown`, light grey for
   fine and muted. A device that only hangs on a broken one is dark grey, not red.
-  **Light grey for fine is what the owner decided** ("colour only for a problem"). The
-  mockup of the shared design has them blue; he has to say which one holds (see
-  "Proposed").
+  **Light grey for fine is what the owner decided** ("colour only for a problem"), also
+  after he saw the blue of the mockup in the shared design.
 - The details open right below the row of the tapped room. At the end of the page,
   as first drawn, they would be out of sight on a phone.
 - Names are sent only for devices that have something to say.
@@ -424,34 +434,26 @@ this" for a device that cannot be judged. Both exist as actions already
   before the next one starts. Our own symbols in the sidebar are tried first in
   another extension of the owner.
 
-## Proposed, not confirmed by the owner
+## Chosen by the author
 
-- **Waiting for his answer: the colour of a device that is fine in *House*.** His list
-  says "colour only for a problem", so it is light grey. The approved mockup of the
-  shared design, and its rule that *in order* is blue, say blue (section 7).
-- *Needs you* is made of the two blocks *Now* and *Look at today*; *Good to know* is the
-  content below it and does not count. The number is entries, not devices, without
-  muted ones (section 4).
-- *Look at today* is called *Soon* (`Bald`) (section 4).
-- "(?)" with a neutral bird while the state is not known (section 13).
 - No colour for "good to know": a neutral symbol, and dark grey squares (sections 4
   and 7).
 - "This is normal now" asks first (section 10).
 - No build step, no Lit (section 1).
-- For administrators only (section 2).
-- From three devices on for model and room, and `critical` never merged
-  (section 4).
-- "Mute" mutes the problem shown, not the device (section 4).
-- How the wish of the owner is met (section 5): an integration is on the page from
-  the first minute and in *Soon* after 15; dropouts stay for 24 hours; the
-  missing devices after a restart are one entry; the reasons why a device is not
-  checked are in *House*.
-- 24 hours instead of "today", and only a proven hint (section 6).
+- From three devices on for model and room (section 4).
+- An integration is on the page from the first minute; the missing devices after a
+  restart are one entry; the reasons why a device is not checked are in *House*
+  (section 5).
+- Only a proven hint (section 6).
 - Room details below the row (section 7).
-- The card is replaced by the small line later (section 11).
-- Buttons that change Home Assistant need a decision of their own (section 12).
+- The card is replaced by the small line later (section 11). Needs its own yes.
+
+Named to the owner before his yes, without an objection: the page is for
+administrators only (section 2), dropouts are shown for 24 hours (sections 5 and 6),
+the card stays for now (section 11), and buttons that change Home Assistant need a
+decision of their own (section 12).
 
 Later, not part of this: what section 12 names, other problems after their end,
 newly found devices with `confirm`, tabs for batteries and updates, the small line.
 
-Decided by: owner for the list in "Context", otherwise proposed.
+Decided by: owner for the lists in "Context", otherwise the author.
