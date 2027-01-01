@@ -212,6 +212,8 @@ changes its waiting time keeps the level set for all devices.
   checked by default needs a level, and then waits as long as its group (12
   hours) unless `after` is set. The same holds where the library switches
   `offline` off for a model; where it gives a level, the check is on.
+  A service has no `offline`: a level for its group or all devices does not
+  reach it, only one set with its `device_id` switches the check on.
 - **Critical is quick.** Where `offline` gets the level `critical` without an
   `after` in the same setting (or a more exact one), at most 15 minutes
   apply: a device that would wait 12 hours waits 15 minutes, one that waits 5

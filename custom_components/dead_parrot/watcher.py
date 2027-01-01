@@ -850,8 +850,18 @@ class DeviceWatcher:
         # default of the group (ADR-0012 section 3); it is no setting of the
         # device, so it does not count as adjusted.
         from_library = self._offline_library.get(device_id)
-        resolve(OFFLINE, OFFLINE)
         setting = found.resolve(OFFLINE, device_id, None, group_id, from_library)
+        if device.service:
+            # A service has no `offline`; only a level set for the service
+            # itself switches it on, not one of its group or all devices
+            # (#133).
+            own_setting = found.checks.get(Key(OFFLINE, settings.DEVICE, device_id))
+            if own_setting is not None:
+                adjusted.add(OFFLINE)
+            if own_setting is None or own_setting.level is None:
+                setting = replace(setting, level=None)
+        else:
+            resolve(OFFLINE, OFFLINE)
         default = settings.offline_rule(
             None if device.service else group.default,
             setting,
