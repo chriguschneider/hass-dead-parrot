@@ -799,7 +799,7 @@ PERCH = "perch"
 PLUMAGE = "plumage"
 QUIPS: Mapping[str, tuple[str, str]] = {
     EX_PARROT: ("Ex-Papagei", "Ex-parrot"),
-    STUNNED: ("Nur betäubt", "Only stunned"),
+    STUNNED: ("Nur betäubt", "Just stunned"),
     FJORDS: ("Sehnt sich nach den Fjorden", "Pining for the fjords"),
     SQUAWKING: ("Müde vom Krächzen", "Tired from squawking"),
     RESTING: ("Ruht sich nur aus", "Only resting"),

@@ -68,6 +68,8 @@ KNOW_MIN = 2
 # `frontend/panel/sidebar-icons.js`, and Home Assistant's bird while not known.
 SIDEBAR_TITLE = "Dead Parrot"
 SIDEBAR_BIRD = "mdi:bird"
+# The key of `fault:<key>` for a sensor of the device class `moisture`.
+MOISTURE = "moisture"
 SIDEBAR_ICONS = {
     PROBLEM: "dead-parrot:problem",
     NOTICE: "dead-parrot:notice",
@@ -497,27 +499,62 @@ def not_loaded(lang: str) -> dict[str, Any]:
     }
 
 
+def _alarm(house: House, plan: _Plan) -> bool:
+    """One entry in *Now* or *Soon* with a `fault` that is critical, or from a
+    moisture sensor at any level. Muted problems and those explained by a
+    cause do not count, and neither does a lost connection (#210)."""
+    for entry in plan.entries:
+        if entry.block not in (NOW, SOON) or entry.kind == _INTEGRATION:
+            continue
+        for device_id in entry.shown:
+            for name, result in house.health.get(device_id, {}).items():
+                key = texts.fault_key(name)
+                if key is None or not _counted(result) or result.reason == LOST:
+                    continue
+                if result.level is Level.CRITICAL or key == MOISTURE:
+                    return True
+    return False
+
+
 def attention(house: House) -> dict[str, Any]:
-    """The tone and the number of *Needs you*, without any text: what the
-    sidebar shows all the time (ADR-0014 section 13)."""
+    """The tone, the number of *Needs you* and whether there is an alarm,
+    without any text: what the sidebar shows all the time (ADR-0014 section
+    13)."""
     plan = _plan(house)
-    return {"tone": plan.tone, "needs_you": plan.needs_you}
+    return {
+        "tone": plan.tone,
+        "needs_you": plan.needs_you,
+        "alarm": _alarm(house, plan),
+    }
 
 
 def sidebar(
-    tone: str, needs_you: int, own_symbols: bool, plain: bool = False
+    tone: str,
+    needs_you: int,
+    own_symbols: bool,
+    plain: bool = False,
+    alarm: bool = False,
+    lang: str = texts.EN,
 ) -> tuple[str, str]:
     """Name and symbol of the entry in the sidebar, from `attention`
     (ADR-0014 section 13). Not known is never shown as in order: the question
     mark, or the number when there is something to look at, and the bird of
-    Home Assistant. With `plain` the symbols are those of Home Assistant and
-    the name is the same."""
+    Home Assistant. The name follows the tone in the language of Home
+    Assistant, with the words of `QUIPS`; not with `plain`, not while not
+    known and not with an alarm, where it stays "Dead Parrot". With `plain`
+    the symbols are those of Home Assistant."""
+    name = SIDEBAR_TITLE
+    if not plain and not alarm:
+        if tone == PROBLEM:
+            name = texts.quip(texts.EX_PARROT, lang) or name
+        elif tone == NOTICE:
+            name = texts.quip(texts.STUNNED, lang) or name
     if tone == OK:
-        title = SIDEBAR_TITLE
+        title = name
     elif needs_you or tone != UNKNOWN:
-        title = f"{SIDEBAR_TITLE} ({needs_you})"
+        title = f"{name} ({needs_you})"
     else:
-        title = f"{SIDEBAR_TITLE} (?)"
+        title = f"{name} (?)"
     if plain:
         return title, SIDEBAR_PLAIN.get(tone, SIDEBAR_PLAIN[UNKNOWN])
     icon = SIDEBAR_ICONS.get(tone) if own_symbols else None

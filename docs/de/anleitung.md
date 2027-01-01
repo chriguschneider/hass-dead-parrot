@@ -1121,10 +1121,16 @@ Modells mit derselben schwachen Batterie sind ein Eintrag, zählen aber 4.
 
 | Zustand | Name | Symbol |
 |---|---|---|
-| Etwas braucht Sie jetzt | Dead Parrot (6) | der Papagei hängt |
-| Etwas für bald, nichts jetzt | Dead Parrot (5) | der Papagei sitzt |
+| Etwas braucht Sie jetzt | Ex-Papagei (6) | der Papagei hängt |
+| Etwas für bald, nichts jetzt | Nur betäubt (5) | der Papagei sitzt |
 | Nichts braucht Sie | Dead Parrot | der Papagei fliegt |
 | Nicht bekannt | Dead Parrot (?), oder die Zahl, wenn es etwas anzuschauen gibt | der Vogel von Home Assistant |
+
+Der Name richtet sich nach der Sprache von Home Assistant, nicht nach der des
+einzelnen Benutzers. Er bleibt «Dead Parrot (6)», wenn Sie den Schalter «Ich habe
+keinen Humor» eingeschaltet haben, und bei einem Alarm: Rauch, Gas,
+Kohlenmonoxid, Hitze, ein klemmendes Schloss, Überhitzung oder ein Feuchtigkeitssensor
+unter *Jetzt* oder *Bald*, der nicht stummgeschaltet ist.
 
 *Nicht bekannt* sieht nie wie *in Ordnung* aus: in den ruhigen zehn Minuten nach
 einem Start, solange nichts beurteilt werden kann, und wenn Dead Parrot länger

@@ -498,7 +498,7 @@ instead of it.
 | What | Expression |
 |---|---|
 | `offline`, critical | Ex-parrot |
-| `dropouts` | Only stunned |
+| `dropouts` | Just stunned |
 | `signal` | Pining for the fjords |
 | battery low | Tired from squawking |
 | a muted problem | Only resting |

@@ -495,6 +495,25 @@ this" for a device that cannot be judged. Both exist as actions already
   (not known) instead of the parrot and the bird; the name and the number are the same.
   A change of the setting shows at once, not after the ten seconds, and not with the
   next change of a device.
+- **Amendment 2027-01-01 (decided by the owner, shared design 5815b2e, #210): the
+  name follows the state.** The table above says "Dead Parrot (6)" for the first two
+  rows; now:
+
+  | State | German | English |
+  |---|---|---|
+  | `problem` (something in *Now*) | Ex-Papagei (1) | Ex-parrot (1) |
+  | `notice` (something in *Soon*, nothing in *Now*) | Nur betäubt (6) | Just stunned (6) |
+  | `ok` | Dead Parrot | Dead Parrot |
+
+  Not known, `plain` on and an **alarm** keep "Dead Parrot", with the number or the
+  question mark as before. An alarm is an entry in *Now* or *Soon* with a problem of
+  the check `fault` that is `critical`, or from a sensor of the device class
+  `moisture` at any level; a muted one does not count, and one such entry is enough
+  beside other problems. `overview.attention` returns it as `alarm`, without text. The
+  words are `EX_PARROT` and `STUNNED` of `QUIPS` (English of the latter: "Just
+  stunned", formerly "Only stunned"). The name is the same for all users, so the
+  language is that of Home Assistant; a change of it (`EVENT_CORE_CONFIG_UPDATE`) works
+  the name out again. When a change is made stays as above.
 - **A name or symbol somebody has set wins.** With a name of their own the number is
   not shown, with a symbol of their own the state is not.
 

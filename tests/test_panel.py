@@ -18,7 +18,7 @@ from homeassistant.components.frontend import (
     EVENT_PANELS_UPDATED,
 )
 from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
@@ -30,7 +30,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.dead_parrot import panel, websocket
-from custom_components.dead_parrot.const import CONF_SUMMARY_TIME, DOMAIN
+from custom_components.dead_parrot.const import CONF_PLAIN, CONF_SUMMARY_TIME, DOMAIN
 from custom_components.dead_parrot.coordinator import IntegrationCoordinator
 
 from .helpers import add_device
@@ -223,7 +223,7 @@ async def test_shown_to_administrators_only(
     # Nor after a change of name and symbol.
     await clock.at(timedelta(seconds=20))
     await _battery(hass, sensor, "5")
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
     assert panel.PANEL_PATH not in await _panels(hass, other)
     assert panel.PANEL_PATH in await _panels(hass, admin)
 
@@ -290,13 +290,13 @@ async def test_the_rows_of_the_table(
     def icon(name: str) -> str:
         return f"dead-parrot:{name}" if own else "mdi:bird"
 
-    assert _shown(hass) == ("Dead Parrot (1)", icon("notice"))
+    assert _shown(hass) == ("Just stunned (1)", icon("notice"))
 
     await clock.at(timedelta(seconds=20))
     await _call(
         hass, "set_check", device_id=sensor.id, check="battery", level="critical"
     )
-    assert _shown(hass) == ("Dead Parrot (1)", icon("problem"))
+    assert _shown(hass) == ("Ex-parrot (1)", icon("problem"))
 
     await clock.at(timedelta(seconds=40))
     await _battery(hass, sensor, "80")
@@ -415,7 +415,7 @@ async def test_a_critical_problem_in_the_quiet_ten_minutes(
     await _call(
         hass, "set_check", device_id=sensor.id, check="battery", level="critical"
     )
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:problem")
+    assert _shown(hass) == ("Ex-parrot (1)", "dead-parrot:problem")
 
 
 async def test_one_entry_for_four_of_a_model_and_muting_it(
@@ -428,7 +428,7 @@ async def test_one_entry_for_four_of_a_model_and_muting_it(
         dev_reg.async_update_device(sensor.id, model="Acme TH1")
     await _setup(hass, config_entry)
     await clock.at(timedelta(seconds=1))
-    assert _shown(hass) == ("Dead Parrot (4)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (4)", "dead-parrot:notice")
 
     content = await websocket.async_content(
         hass, _coordinator(config_entry), "overview", "en"
@@ -447,7 +447,7 @@ async def test_one_entry_for_four_of_a_model_and_muting_it(
     for call in mute["undo"]:
         await _call(hass, call["action"].split(".")[1], **call["data"])
     await clock.at(timedelta(seconds=61))
-    assert _shown(hass) == ("Dead Parrot (4)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (4)", "dead-parrot:notice")
 
 
 async def test_the_number_is_that_of_the_subscription(
@@ -463,10 +463,10 @@ async def test_the_number_is_that_of_the_subscription(
             hass, _coordinator(config_entry), tab, "en"
         )
         assert content["needs_you"] == 2
-    assert _shown(hass)[0] == "Dead Parrot (2)"
+    assert _shown(hass)[0] == "Just stunned (2)"
     await clock.at(timedelta(seconds=20))
     await _battery(hass, two, "60")
-    assert _shown(hass)[0] == "Dead Parrot (1)"
+    assert _shown(hass)[0] == "Just stunned (1)"
 
 
 async def test_a_burst_is_at_most_two_changes_and_ends_right(
@@ -517,7 +517,7 @@ async def test_a_burst_is_at_most_two_changes_and_ends_right(
     await _battery(hass, sensor, "5")
     await clock.at(timedelta(minutes=3, seconds=30))
     assert len(events) == 5
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
 
 
 async def test_a_change_keeps_the_panel_as_it_was_registered(
@@ -533,7 +533,7 @@ async def test_a_change_keeps_the_panel_as_it_was_registered(
     await _battery(hass, sensor, "5")
     after = _panel(hass)
     assert after is not before
-    assert after.sidebar_title == "Dead Parrot (1)"
+    assert after.sidebar_title == "Just stunned (1)"
     assert after.config == config
     assert after.require_admin is True
     assert after.frontend_url_path == before.frontend_url_path == panel.PANEL_PATH
@@ -553,7 +553,7 @@ async def test_a_reload_changes_nothing(
     _with_battery(hass, "5")
     await _setup(hass, config_entry)
     await clock.at(timedelta(seconds=1))
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
     events = async_capture_events(hass, EVENT_PANELS_UPDATED)
 
     hass.config_entries.async_update_entry(
@@ -563,7 +563,7 @@ async def test_a_reload_changes_nothing(
     assert config_entry.state is ConfigEntryState.LOADED
     await clock.at(timedelta(seconds=30))
     assert events == []
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
 
 
 async def test_a_setup_that_fails_for_more_than_ten_seconds_is_not_known(
@@ -573,7 +573,7 @@ async def test_a_setup_that_fails_for_more_than_ten_seconds_is_not_known(
     _with_battery(hass, "5")
     await _setup(hass, config_entry)
     await clock.at(timedelta(seconds=1))
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
 
     with patch.object(
         IntegrationCoordinator,
@@ -584,14 +584,14 @@ async def test_a_setup_that_fails_for_more_than_ten_seconds_is_not_known(
         await _settle(hass)
         assert config_entry.state is ConfigEntryState.SETUP_RETRY
         await clock.at(timedelta(seconds=10))
-        assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+        assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
         await clock.at(timedelta(seconds=12))
         assert _shown(hass) == ("Dead Parrot (?)", "mdi:bird")
 
     # Loaded again, it says so at once.
     await clock.at(timedelta(minutes=5))
     assert config_entry.state is ConfigEntryState.LOADED
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
 
 
 async def test_a_disabled_entry_is_gone_and_does_not_come_back(
@@ -603,7 +603,7 @@ async def test_a_disabled_entry_is_gone_and_does_not_come_back(
     await clock.at(timedelta(seconds=1))
     # A change that is due in ten seconds.
     await _battery(hass, sensor, "50")
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
 
     assert await hass.config_entries.async_set_disabled_by(
         config_entry.entry_id, ConfigEntryDisabler.USER
@@ -641,7 +641,72 @@ async def test_a_name_of_the_user_stays(
 
     await clock.at(timedelta(seconds=20))
     await _battery(hass, sensor, "5")
-    assert _shown(hass) == ("Dead Parrot (1)", "dead-parrot:notice")
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
     found = (await _panels(hass, admin))[panel.PANEL_PATH]
     assert found["title"] == "Birds"
     assert found["icon"] == "dead-parrot:notice"
+
+
+# --- the name follows the state (#210) ---------------------------------------
+
+
+async def test_the_name_is_in_the_language_of_home_assistant(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    clock = Clock(hass, freezer)
+    sensor = _with_battery(hass, "5")
+    await _setup(hass, config_entry)
+    await clock.at(timedelta(seconds=1))
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
+
+    await hass.config.async_update(language="de")
+    await _settle(hass)
+    await clock.at(timedelta(seconds=20))
+    assert _shown(hass) == ("Nur betäubt (1)", "dead-parrot:notice")
+
+    await clock.at(timedelta(seconds=40))
+    await _call(
+        hass, "set_check", device_id=sensor.id, check="battery", level="critical"
+    )
+    assert _shown(hass) == ("Ex-Papagei (1)", "dead-parrot:problem")
+
+    # A user with another language gets the name of Home Assistant.
+    await clock.at(timedelta(seconds=60))
+    await hass.config.async_update(language="en")
+    await _settle(hass)
+    assert _shown(hass) == ("Ex-parrot (1)", "dead-parrot:problem")
+
+
+async def test_nothing_is_left_subscribed_after_the_entry_is_disabled(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    await _setup(hass, config_entry)
+    before = hass.bus.async_listeners().get(EVENT_CORE_CONFIG_UPDATE, 0)
+    await hass.config_entries.async_set_disabled_by(
+        config_entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    after = hass.bus.async_listeners().get(EVENT_CORE_CONFIG_UPDATE, 0)
+    assert before - after == 1
+
+
+async def test_plain_changes_the_name_at_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    clock = Clock(hass, freezer)
+    _with_battery(hass, "5")
+    await _setup(hass, config_entry)
+    await clock.at(timedelta(seconds=1))
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
+
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_PLAIN: True}
+    )
+    await _settle(hass)
+    assert _shown(hass) == ("Dead Parrot (1)", "mdi:alert-circle")
+
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_PLAIN: False}
+    )
+    await _settle(hass)
+    assert _shown(hass) == ("Just stunned (1)", "dead-parrot:notice")
