@@ -1,6 +1,6 @@
 """The actions the page needs and an automation can use too (ADR-0014
 section 9, #145): `mute` and `unmute` for several devices, `reset_check`
-with `fields`, and `answer_battery_change`."""
+with `fields`, `answer_battery_change`, and `set_messages` (#155)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,18 @@ from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dead_parrot import questions, settings
-from custom_components.dead_parrot.const import DOMAIN
+from custom_components.dead_parrot.const import (
+    CONF_EXCLUDED_DEVICES,
+    CONF_GONE_AFTER,
+    CONF_LANGUAGE,
+    CONF_RADIOS_OFF,
+    CONF_SAY_WHEN_OVER,
+    CONF_SHARED_MIN_DEVICES,
+    CONF_SUMMARY_TIME,
+    CONF_TARGETS,
+    CONF_URGENT_BREAKS_THROUGH,
+    DOMAIN,
+)
 from custom_components.dead_parrot.settings import DEVICE, GROUP, Key, Setting
 
 from .helpers import add_device
@@ -338,3 +349,124 @@ async def test_a_device_without_a_battery_is_refused(
     with pytest.raises(ServiceValidationError) as err:
         await _call(hass, "answer_battery_change", device_id=lamp.id, changed=True)
     assert err.value.translation_key == "no_open_question"
+
+
+# --- set_messages (#155) ------------------------------------------------------
+
+GONE = "notify.mobile_app_old_phone"
+# Options that are not about messages, set in the gear.
+OTHERS = {
+    CONF_RADIOS_OFF: ["zigbee"],
+    CONF_EXCLUDED_DEVICES: ["garden_device"],
+    CONF_GONE_AFTER: 7,
+    CONF_SHARED_MIN_DEVICES: 4,
+}
+
+
+async def _with_options(
+    hass: HomeAssistant, entry: MockConfigEntry, **options: Any
+) -> Any:
+    hass.config_entries.async_update_entry(entry, options={**OTHERS, **options})
+    return await _setup(hass, entry)
+
+
+async def test_only_the_time_changes(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    _phone(hass)
+    coordinator = await _with_options(
+        hass, config_entry, **{CONF_TARGETS: [PHONE], CONF_LANGUAGE: "de"}
+    )
+    before = dict(config_entry.options)
+
+    await _call(hass, "set_messages", summary_time="07:30")
+    await hass.async_block_till_done()
+    assert dict(config_entry.options) == before | {CONF_SUMMARY_TIME: "07:30:00"}
+    # Reloaded, as saving the gear does.
+    assert config_entry.runtime_data.coordinator is not coordinator
+
+
+async def test_the_same_values_do_not_reload(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    _phone(hass)
+    coordinator = await _with_options(
+        hass,
+        config_entry,
+        **{CONF_TARGETS: [PHONE], CONF_SUMMARY_TIME: "08:00:00"},
+    )
+    before = dict(config_entry.options)
+    await _call(
+        hass,
+        "set_messages",
+        targets=[PHONE],
+        summary_time="08:00",
+        language="auto",
+    )
+    await hass.async_block_till_done()
+    assert dict(config_entry.options) == before
+    assert config_entry.runtime_data.coordinator is coordinator
+
+
+async def test_auto_is_a_missing_key_and_no_target_is_no_messages(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    _phone(hass)
+    await _with_options(
+        hass, config_entry, **{CONF_TARGETS: [PHONE], CONF_LANGUAGE: "de"}
+    )
+    await _call(
+        hass,
+        "set_messages",
+        language="auto",
+        targets=[],
+        urgent_breaks_through=False,
+        say_when_over=False,
+    )
+    await hass.async_block_till_done()
+    assert dict(config_entry.options) == OTHERS | {
+        CONF_TARGETS: [],
+        CONF_URGENT_BREAKS_THROUGH: False,
+        CONF_SAY_WHEN_OVER: False,
+    }
+    assert config_entry.runtime_data.notifier.targets == ()
+
+
+async def test_a_target_must_exist_unless_chosen_already(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_read_only_user: User,
+    freezer,
+) -> None:
+    freezer.move_to(T0)
+    _phone(hass)
+    # Chosen once, gone since: it may stay chosen.
+    await _with_options(hass, config_entry, **{CONF_TARGETS: [GONE]})
+    before = dict(config_entry.options)
+
+    for data, key in (
+        ({}, "no_message_field"),
+        ({"targets": [PHONE, "notify.nope"]}, "unknown_target"),
+    ):
+        with pytest.raises(ServiceValidationError) as err:
+            await hass.services.async_call(DOMAIN, "set_messages", data, blocking=True)
+        assert err.value.translation_key == key
+    assert err.value.translation_placeholders == {"target": "notify.nope"}
+    with pytest.raises(Exception, match="language"):
+        await _call(hass, "set_messages", language="fr")
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_messages",
+            {"targets": [PHONE]},
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    assert dict(config_entry.options) == before
+
+    await _call(hass, "set_messages", targets=[GONE, PHONE, PHONE])
+    await hass.async_block_till_done()
+    assert config_entry.options[CONF_TARGETS] == [GONE, PHONE]

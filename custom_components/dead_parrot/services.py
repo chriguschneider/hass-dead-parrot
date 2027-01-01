@@ -1,7 +1,8 @@
 """Actions `accept`, `confirm` and `get_devices`, and for administrators
 `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
 `test_message` (#52), `set_own_check` and `remove_own_check` (#54),
-`set_battery` and `get_batteries` (#74), `answer_battery_change` (#145)."""
+`set_battery` and `get_batteries` (#74), `answer_battery_change` (#145),
+`set_messages` (#155)."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any
 
 import voluptuous as vol
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -39,12 +41,23 @@ from .checks import (
 )
 from .checks.value import NUMBERS
 from .checks.value import Rule as ValueRule
-from .const import DOMAIN, unit_of
+from .const import (
+    CONF_LANGUAGE,
+    CONF_SAY_WHEN_OVER,
+    CONF_SUMMARY_TIME,
+    CONF_TARGETS,
+    CONF_URGENT_BREAKS_THROUGH,
+    DOMAIN,
+    LANGUAGE_AUTO,
+    LANGUAGES,
+    unit_of,
+)
 from .coordinator import IntegrationCoordinator, IntegrationData
 from .defaults import OTHER_GROUP, VALUE_RULES
 from .devices import Device, FaultSensor, ValueSensor
 from .entity import check_attributes, device_attributes, signal_status, state_of
 from .levels import device_level
+from .notify import targets_offered
 from .settings import (
     AFTER,
     ALL,
@@ -91,6 +104,7 @@ ATTR_QUANTITY = "quantity"
 ATTR_NOTE = "note"
 ATTR_REPLACED = "replaced"
 SERVICE_ANSWER_BATTERY_CHANGE = "answer_battery_change"
+SERVICE_SET_MESSAGES = "set_messages"
 ATTR_CHANGED = "changed"
 ATTR_FIELDS = "fields"
 # The fields `reset_check` can take back on their own, as the select on the
@@ -238,6 +252,18 @@ CONFIRM_SCHEMA = vol.Schema({vol.Optional(ATTR_DEVICE_ID): cv.string})
 
 TEST_MESSAGE_SCHEMA = vol.Schema({vol.Optional(URGENT, default=False): cv.boolean})
 
+# The section *Messages* of the options; only the fields given change
+# (ADR-0014 section 9). An empty list of targets is no messages at all.
+SET_MESSAGES_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_TARGETS): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(CONF_SUMMARY_TIME): cv.time,
+        vol.Optional(CONF_URGENT_BREAKS_THROUGH): cv.boolean,
+        vol.Optional(CONF_SAY_WHEN_OVER): cv.boolean,
+        vol.Optional(CONF_LANGUAGE): vol.In(LANGUAGES),
+    }
+)
+
 
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
@@ -313,15 +339,22 @@ def async_setup_services(hass: HomeAssistant) -> None:
         _async_answer_battery_change,
         ANSWER_BATTERY_CHANGE_SCHEMA,
     )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_MESSAGES, _async_set_messages, SET_MESSAGES_SCHEMA
+    )
 
 
-def _data(hass: HomeAssistant) -> IntegrationData:
+def _entry(hass: HomeAssistant) -> ConfigEntry[IntegrationData]:
     entry = next(iter(hass.config_entries.async_loaded_entries(DOMAIN)), None)
     if entry is None:
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="not_loaded"
         )
-    return entry.runtime_data
+    return entry
+
+
+def _data(hass: HomeAssistant) -> IntegrationData:
+    return _entry(hass).runtime_data
 
 
 def _coordinator(hass: HomeAssistant) -> IntegrationCoordinator:
@@ -336,6 +369,38 @@ async def _async_test_message(call: ServiceCall) -> ServiceResponse:
         )
     failed = await notifier.async_test_message(call.data[URGENT])
     return {"failed": failed}
+
+
+async def _async_set_messages(call: ServiceCall) -> None:
+    """Change the options of the messages as the gear does; every other
+    option stays. A change reloads the entry, as the gear does; the same
+    values do not."""
+    hass = call.hass
+    entry = _entry(hass)
+    given = call.data
+    if not given:
+        raise _refused(Invalid("no_message_field"))
+    options = dict(entry.options)
+    if CONF_TARGETS in given:
+        # A chosen target that is gone may stay chosen; a new one must exist.
+        offered = set(targets_offered(hass, options.get(CONF_TARGETS, ())))
+        for target in given[CONF_TARGETS]:
+            if target not in offered:
+                raise _refused(Invalid("unknown_target", target=target))
+        options[CONF_TARGETS] = list(dict.fromkeys(given[CONF_TARGETS]))
+    if CONF_SUMMARY_TIME in given:
+        # As the time selector of the gear stores it.
+        options[CONF_SUMMARY_TIME] = given[CONF_SUMMARY_TIME].strftime("%H:%M:%S")
+    for key in (CONF_URGENT_BREAKS_THROUGH, CONF_SAY_WHEN_OVER):
+        if key in given:
+            options[key] = given[key]
+    if CONF_LANGUAGE in given:
+        # `auto` is stored as a missing key, as in the gear.
+        if given[CONF_LANGUAGE] == LANGUAGE_AUTO:
+            options.pop(CONF_LANGUAGE, None)
+        else:
+            options[CONF_LANGUAGE] = given[CONF_LANGUAGE]
+    hass.config_entries.async_update_entry(entry, options=options)
 
 
 async def _async_accept(call: ServiceCall) -> None:

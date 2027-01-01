@@ -60,10 +60,9 @@ from .const import (
     SHARED_MIN_DEVICES_RANGE,
 )
 from .coordinator import IntegrationCoordinator, own_groups
+from .notify import targets_offered
 from .settings import GROUP, MAX_AFTER, Key, Setting
 
-NOTIFY = "notify"
-SEND_MESSAGE = "send_message"
 # The fields of a group, named as the entities on its page.
 CONF_WHEN_OFFLINE = "when_offline"
 CONF_OFFLINE_AFTER = "offline_after"
@@ -113,19 +112,6 @@ class IntegrationOptionsFlow(OptionsFlow):
 
     The "weaker than usual" rule has no option on purpose (ADR-0003).
     """
-
-    def _targets(self) -> list[str]:
-        """The notify actions and entities there are, plus those chosen."""
-        hass = self.hass
-        actions = {
-            f"{NOTIFY}.{name}"
-            for name in hass.services.async_services_for_domain(NOTIFY)
-            # These need an entity or are no phone: not a target of their own.
-            if name not in (SEND_MESSAGE, "persistent_notification")
-        }
-        entities = set(hass.states.async_entity_ids(NOTIFY))
-        chosen = set(self.config_entry.options.get(CONF_TARGETS, ()))
-        return sorted(actions | entities | chosen)
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -193,7 +179,12 @@ class IntegrationOptionsFlow(OptionsFlow):
                             # messages at all (ADR-0008 section 7).
                             vol.Optional(CONF_TARGETS): SelectSelector(
                                 SelectSelectorConfig(
-                                    options=self._targets(),
+                                    options=targets_offered(
+                                        self.hass,
+                                        self.config_entry.options.get(
+                                            CONF_TARGETS, ()
+                                        ),
+                                    ),
                                     multiple=True,
                                     custom_value=True,
                                     mode=SelectSelectorMode.DROPDOWN,

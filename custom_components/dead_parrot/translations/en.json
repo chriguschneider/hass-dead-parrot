@@ -398,6 +398,12 @@
     },
     "no_battery_field": {
       "message": "Give at least one of type, quantity, note or replaced."
+    },
+    "no_message_field": {
+      "message": "Give at least one of targets, summary_time, urgent_breaks_through, say_when_over or language."
+    },
+    "unknown_target": {
+      "message": "{target} is no notify action or entity, and it is not chosen yet."
     }
   },
   "issues": {
@@ -642,6 +648,32 @@
         "changed": {
           "name": "Changed",
           "description": "On: the battery was changed at the moment found. Off: it was not."
+        }
+      }
+    },
+    "set_messages": {
+      "name": "Set messages",
+      "description": "Changes the options of the messages, as the section Messages of the options does. Only the fields given change; every other option stays. A change restarts Dead Parrot, the same values do not. For administrators.",
+      "fields": {
+        "targets": {
+          "name": "Targets",
+          "description": "notify actions and notify entities, as the options offer them. An empty list: no messages."
+        },
+        "summary_time": {
+          "name": "Time of the daily summary",
+          "description": "Such as 08:00."
+        },
+        "urgent_breaks_through": {
+          "name": "Urgent checks break through a silent phone",
+          "description": "Only checks marked urgent. Companion app only."
+        },
+        "say_when_over": {
+          "name": "Say when it is over",
+          "description": "Replaces a critical message by one that says how long it lasted."
+        },
+        "language": {
+          "name": "Language of the messages",
+          "description": "auto (the language of Home Assistant), de or en."
         }
       }
     }
