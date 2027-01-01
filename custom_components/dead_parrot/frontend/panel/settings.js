@@ -449,6 +449,9 @@ function humourRow(ctx) {
 
 // --- the first view -------------------------------------------------------------
 
+// What the history entry of an area remembers: the page it was opened from.
+const FROM = 'deadParrotFrom';
+
 function firstView(ctx) {
   const { words, content } = ctx;
   const areas = object(content.areas);
@@ -460,7 +463,7 @@ function firstView(ctx) {
       el('span', { cls: 't' }, words[area.name], text('small', typeof areas[area.key] === 'string' ? areas[area.key] : '')),
       el('span', { cls: 'sym', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS.go, 20)),
     );
-    node.addEventListener('click', () => navigate(`${ctx.path}/${area.key}`));
+    node.addEventListener('click', () => navigate(`${ctx.path}/${area.key}`, { state: { [FROM]: ctx.path } }));
     return node;
   });
   return el(
@@ -494,7 +497,10 @@ function areaView(area, ctx) {
   );
   back.addEventListener('click', () => {
     kept.keepFocus(`area:${area.key}`);
-    navigate(ctx.path);
+    // Opened from the page: one step back, so that Back does not lead into the
+    // area again. Opened by its address there is nothing to go back to: replace.
+    if (history.state?.[FROM] === ctx.path) history.back();
+    else navigate(ctx.path, { replace: true });
   });
   const name = text('h1', words[area.name], { attrs: { tabindex: '-1', 'data-keep': 'area-name' } });
   return el(

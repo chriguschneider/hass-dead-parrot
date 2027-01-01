@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
@@ -548,7 +548,7 @@ class DeviceWatcher:
         # hands on what is kept of it (#59).
         for old, new in found.moved.items():
             self._move(old, new)
-        self._forget_deleted()
+        self._forget_deleted(found.devices.keys())
         dev_reg = dr.async_get(self.hass)
         if followed := groups.follow(
             self.own_groups,
@@ -890,7 +890,7 @@ class DeviceWatcher:
         self.moves.append((old, new))
 
     @callback
-    def _forget_deleted(self) -> None:
+    def _forget_deleted(self, checked: Collection[str]) -> None:
         """Settings and mutes leave with a deleted device or sensor, not with
         a disabled one (#50); battery data 30 days later (#74)."""
         dev_reg = dr.async_get(self.hass)
@@ -906,7 +906,12 @@ class DeviceWatcher:
             lambda group_id: group_id in group_ids,
         ):
             self._settings_store.async_delay_save(self.settings)
-        if self.batteries.forget(exists, dt_util.utcnow()):
+        changed = self.batteries.forget(exists, dt_util.utcnow())
+        # A question about a device that is gone or left out cannot be
+        # answered (#194); `raw` is set only after this runs.
+        if self.batteries.close_questions(lambda device_id: device_id in checked):
+            changed = True
+        if changed:
             self._battery_store.async_delay_save(self.batteries)
 
     def _applied(self, device: Device) -> Device:

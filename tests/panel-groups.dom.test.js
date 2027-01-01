@@ -540,3 +540,70 @@ describe("a group of one's own", () => {
     expect(buttonNamed(page, 'Behalten')).toBeDefined();
   });
 });
+
+describe('the error of an action, in the language of the page', () => {
+  const TEXTS = {
+    de: {
+      'component.dead_parrot.exceptions.no_group_name.message': 'Gib der Gruppe einen Namen.',
+      'component.dead_parrot.exceptions.group_name_exists.message': 'Eine andere Gruppe heisst {name}.',
+    },
+    en: {
+      'component.dead_parrot.exceptions.no_group_name.message': 'Give the group a name.',
+      'component.dead_parrot.exceptions.group_name_exists.message': 'Another group is called {name}.',
+    },
+  };
+  const failing = (key, placeholders, message = `Validation error: English ${key}`) => ({
+    code: 'service_validation_error',
+    message,
+    translation_domain: 'dead_parrot',
+    translation_key: key,
+    translation_placeholders: placeholders,
+  });
+
+  async function saveWith(error, language) {
+    const { page, made } = await open(ownContent(), language);
+    const table = TEXTS[language];
+    // Like Home Assistant: the localize function comes with the loaded translations.
+    page.hass.loadBackendTranslation = vi.fn(async () => (key, ...pairs) => {
+      let said = table[key] ?? '';
+      for (let i = 0; i < pairs.length; i += 2) said = said.replace(`{${pairs[i]}}`, pairs[i + 1]);
+      return said;
+    });
+    addButton(page).click();
+    await tick();
+    typeIn(nameInput(page), 'Holiday lamps');
+    buttonNamed(page, language === 'de' ? 'Speichern' : 'Save').click();
+    made[0].reject(error);
+    await tick();
+    return page;
+  }
+
+  it('says it in German, without "Validation error:"', async () => {
+    const page = await saveWith(failing('no_group_name'), 'de');
+    expect(page.hass.loadBackendTranslation).toHaveBeenCalledWith('exceptions', 'dead_parrot');
+    expect($(page, '[data-form] .error').textContent).toBe('Gib der Gruppe einen Namen.');
+    expect(nameInput(page).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('says it in English', async () => {
+    const page = await saveWith(failing('no_group_name'), 'en');
+    expect($(page, '[data-form] .error').textContent).toBe('Give the group a name.');
+  });
+
+  it('fills in the placeholders', async () => {
+    const page = await saveWith(failing('group_name_exists', { name: 'Holiday lamps' }), 'de');
+    expect($(page, '[data-form] .error').textContent).toBe('Eine andere Gruppe heisst Holiday lamps.');
+  });
+
+  it('shows the message as it comes when the key is not known', async () => {
+    const page = await saveWith(failing('something_new', undefined, 'Validation error: Something new'), 'de');
+    expect($(page, '[data-form] .error').textContent).toBe('Validation error: Something new');
+  });
+
+  it('shows a message with markup as text', async () => {
+    const page = await saveWith(new Error('<b>bold</b>'), 'en');
+    const error = $(page, '[data-form] .error');
+    expect(error.textContent).toBe('<b>bold</b>');
+    expect(error.querySelector('b')).toBeNull();
+  });
+});

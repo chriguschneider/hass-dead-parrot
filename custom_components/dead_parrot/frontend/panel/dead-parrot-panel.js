@@ -132,14 +132,16 @@ ul{list-style:none}
 .room.unknown{background:var(--hatch)}
 .room.unknown .n,.room.unknown small{align-self:flex-start;padding:0 4px;margin-left:-4px;border-radius:4px;background:var(--card-background-color)}
 .room[aria-expanded=true]{border:2px solid var(--accent-text);padding:7px 11px}
-.room .n{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere;font-weight:600}
+.room .n{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+/* Long words: hyphenated in the language of the page where the browser can, broken only when nothing else fits. */
+.room .n span:first-child,.here h2{min-width:0;overflow-wrap:break-word;hyphens:auto}
 .room .n span+span{flex:none;font-weight:400}
 .sq{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .sq i,.legend i{flex:none;width:14px;height:14px;border-radius:4px;background:var(--soft-strong)}
 i.problem{background:var(--problem)}i.notice{background:var(--notice)}i.know{background:var(--secondary-text-color)}
 i.unknown{background:none;border:2px dashed var(--secondary-text-color)}
 i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
-.here{grid-column:1/-1;padding:16px;border-radius:8px;background:var(--soft)}
+.here{grid-column:1/-1;min-width:0;padding:16px;border-radius:8px;background:var(--soft)}
 .gap{display:grid;gap:16px}:host(.narrow) .gap{gap:12px}
 /* setup */
 .field{display:grid;gap:4px;padding:8px 0}
@@ -203,7 +205,16 @@ class DeadParrotPanel extends HTMLElement {
       // A control that is drawn anew loses the focus without the user moving it.
       if (this._drawing) return;
       const moved = event.relatedTarget !== null || event.composedPath()[0]?.isConnected;
-      if (moved && !root.contains(event.relatedTarget)) kept.keepFocus(null);
+      if (moved && !root.contains(event.relatedTarget)) {
+        if (event.relatedTarget !== null) kept.keepFocus(null);
+        else {
+          // Chromium also sends it, without a target, while Home Assistant removes the
+          // whole element (the number in the sidebar changed): after that turn it is gone.
+          queueMicrotask(() => {
+            if (this.isConnected && !this._drawing && !root.activeElement) kept.keepFocus(null);
+          });
+        }
+      }
       if (event.relatedTarget?.tagName !== 'SELECT') this._flush();
     });
     // A choice is made: the select is closed, what was held can be drawn.
@@ -412,6 +423,8 @@ class DeadParrotPanel extends HTMLElement {
       return;
     }
     this._drawn = state;
+    // `hyphens:auto` needs the language of the text.
+    this.lang = lang;
     this.classList.toggle('dark', dark);
     this.classList.toggle('narrow', this._narrow);
     this.classList.toggle('bar', bar);
