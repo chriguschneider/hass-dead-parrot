@@ -191,7 +191,7 @@ custom_components/dead_parrot/
 ├── overview.py          # what the page says: blocks, entries, the sentence on top (pure)
 ├── house.py             # floors, rooms, and why a device is not checked (pure)
 ├── websocket.py         # the page subscribes to a tab; internal, administrators only
-├── panel.py             # registers the page in the sidebar
+├── panel.py             # the page in the sidebar: registers it, its name and symbol
 ├── coordinator.py       # runs the check, typed ConfigEntry + runtime_data
 ├── sensor.py / event.py / button.py   # entities (Health on each device)
 ├── services.py / services.yaml        # actions
@@ -356,14 +356,22 @@ is shipped.
 
 ### The page in the sidebar
 
-`frontend/panel/` holds plain ES modules, no build step (ADR-0014). The look is
-`docs/adr/0014-page-draft.html`.
+`frontend/panel/` holds plain ES modules, no build step (ADR-0014). The look follows
+the [design the owner's extensions share](https://github.com/chriguschneider/repo-standard/blob/master/docs/design.md)
+(head, tabs, colours, sizes, words, symbol in the sidebar; for cards too).
+`docs/adr/0014-page-draft.html` has it ready with its styles, for who cannot open
+the link. Where a rule is missing, ask the owner; do not invent a look here.
 
 - **A reload keeps the panel.** It is removed only when the entry is disabled or
   deleted; otherwise everyone who has it open is thrown to the dashboard.
 - **The address carries a hash of the files**, not `?v=`: modules that import each
   other do not pass a query on.
 - **No `ha-*` elements.** They may not be loaded when the page is opened directly.
+  Only `ha-menu-button`, with a button of our own until it is defined.
+- **Nothing the user is doing lives in the element only.** Home Assistant builds it
+  anew when name or symbol in the sidebar change (ADR-0014 sections 10 and 13).
+- **The state in the sidebar is the one of the page,** from the same function, and
+  *not known* never looks like *in order*.
 - **No rule in JavaScript**, and names only with `textContent`.
 - **Only actions of `dead_parrot`.** A button that changes something in Home
   Assistant needs an ADR of its own (ADR-0014 section 12).

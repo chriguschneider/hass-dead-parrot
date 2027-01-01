@@ -375,6 +375,33 @@ a test: register, reload, disable, enable, remove.
   start, sensor class `uptime`, on by default, unknown while the device is offline.
 - Area and floor registries keep the order the user gave them.
 
+The entry in the sidebar, read in the same versions, **not tried yet**:
+
+- `frontend.async_register_built_in_panel(..., update=True)` replaces a panel that is
+  there and fires `panels_updated`; `panel_custom.async_register_panel` has no
+  `update`. A panel of ours has `component_name="custom"` and the key `_panel_custom`
+  in its `config`.
+- `get_panels` puts the name and symbol set with `frontend/update_panel` over ours, and
+  lets that command lift `require_admin`. Home Assistant's own dialog for it offers
+  only built-in pages (`PANEL_DASHBOARDS` in `ha-config-lovelace-dashboards.ts`).
+- Frontend `src/layouts/partial-panel-resolver.ts` and
+  `src/panels/custom/ha-panel-custom.ts`: when anything in the entry of the open panel
+  differs, its name too, the element is removed and created again.
+- Frontend `src/data/custom_icons.ts`: sets in `window.customIcons`, each with
+  `getIcon(name)`, which promises `path`, `secondaryPath` and `viewBox`. The frontend
+  keeps the object it finds when it starts, so a set is added to it; a new object in
+  its place is not seen.
+- Frontend `src/components/ha-icon.ts`: when the set is missing at the moment a symbol is
+  drawn, the symbol stays empty. It does not look again, and another symbol of the
+  same set does not help either; only an `mdi:` one or a new load of the page does.
+- Frontend `src/html/index.html.template`: the modules of `add_extra_js_url` are
+  imported after the start of the app, without waiting for each other. Whether
+  ours is there before the sidebar is a race. In safe mode none is loaded.
+- `ha-menu-button` is loaded with the loading screen, which shows only after 400 ms,
+  or with a page of Home Assistant. Opened directly, our page can be there first.
+- `handle_safe_area` of `async_register_panel`: without it Home Assistant puts the
+  safe area of the phone around the page as padding.
+
 ## Config entries that do not load
 
 Read in the source of Home Assistant 2026.10.4,
