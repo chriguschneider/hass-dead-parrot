@@ -407,6 +407,24 @@ async def test_yes_on_the_phone_enters_the_change_and_clears_it(
     assert answers == {"sure_yes": 1}
 
 
+async def test_a_question_keeps_its_buttons_while_the_action_is_missing(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(RUN - timedelta(hours=1))
+    garden = _garden(hass)
+    _history(hass, garden)
+    _targets(hass, config_entry, PHONE)
+    await _setup(hass, config_entry)
+    # `mobile_app` is reloading: there is no action at the time of the question.
+    await _at(hass, freezer, RUN)
+    phone = _phone(hass)
+    await _at(hass, freezer, RUN + timedelta(minutes=3))
+
+    [asked] = _asked(phone)
+    assert "device page" not in asked.data["message"]
+    assert [a["title"] for a in asked.data["data"]["actions"]] == ["Yes", "No"]
+
+
 async def test_no_on_the_phone_enters_nothing(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:

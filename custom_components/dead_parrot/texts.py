@@ -553,7 +553,22 @@ def _summary(
 ) -> tuple[str, str]:
     new = message.problems
     count = len(new)
-    if lang == DE:
+    found = len(message.integrations)
+    if not count and found:
+        # Sent for an integration alone: no device problem to count.
+        if lang == DE:
+            title = (
+                "1 Integration läuft nicht"
+                if found == 1
+                else f"{found} Integrationen laufen nicht"
+            )
+        else:
+            title = (
+                "1 integration is not running"
+                if found == 1
+                else f"{found} integrations are not running"
+            )
+    elif lang == DE:
         title = "1 neues Problem" if count == 1 else f"{count} neue Probleme"
     else:
         title = "1 new problem" if count == 1 else f"{count} new problems"
