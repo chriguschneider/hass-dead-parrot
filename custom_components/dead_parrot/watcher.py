@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_RESTORED,
     STATE_ON,
@@ -51,7 +51,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import batteries, groups, library, settings
+from . import batteries, causes, groups, library, settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
 from .checks import (
     BATTERY,
@@ -75,16 +75,6 @@ _LOGGER = logging.getLogger(__name__)
 # Registry changes come in bursts, e.g. while an integration sets up.
 REGISTRY_DELAY = 5.0
 TICK = timedelta(minutes=1)
-
-# A config entry in one of these states is not loaded and stays so without
-# help; `not_loaded` and `setup_in_progress` are part of every start (#46).
-NOT_LOADED = frozenset(
-    {
-        ConfigEntryState.SETUP_RETRY,
-        ConfigEntryState.SETUP_ERROR,
-        ConfigEntryState.FAILED_UNLOAD,
-    }
-)
 
 # docs/upstream.md, "Access point of a client": the UniFi client tracker names
 # its access point in this attribute while the client is connected.
@@ -203,6 +193,9 @@ class DeviceWatcher:
         self._learning: set[str] = set()
         # Config entries of the devices that are not loaded, and since when.
         self._not_loaded: dict[str, datetime] = {}
+        # The integrations whose entries with one device are all not loaded,
+        # and since when, by domain (#142).
+        self._whole: dict[str, datetime] = {}
         # The last state of network equipment other than `unavailable` and
         # `unknown`, by main id: those are no dropout and do not end one.
         self._last_network: dict[str, str] = {}
@@ -253,25 +246,22 @@ class DeviceWatcher:
     def integrations(self) -> list[tuple[str, datetime]]:
         """Domain and since of the integrations not loaded for 15 minutes.
 
-        Only entries with several devices, of which at least one has a
-        checked `offline`: an entry with one device is that device (#50).
+        Entries with several devices, of which at least one has a checked
+        `offline`: an entry with one device is that device (#50). And the
+        integrations of which three or more such entries are all not loaded
+        (#142). Each once, with its earliest since.
         """
-        now = dt_util.utcnow()
         listed = {
             d.config_entry_id
             for d in self.devices.values()
             if d.default is not None and not self._alone(d)
         }
-        found = []
+        found = list(self._whole.items())
         for entry_id, since in self._not_loaded.items():
             entry = self.hass.config_entries.async_get_entry(entry_id)
-            if (
-                entry is not None
-                and entry_id in listed
-                and now - since >= INTEGRATION_AFTER
-            ):
+            if entry is not None and entry_id in listed:
                 found.append((entry.domain, since))
-        return sorted(found)
+        return causes.integrations(found, dt_util.utcnow())
 
     async def async_load(self) -> None:
         """Read the stored records and settings; never fails the setup."""
@@ -1023,13 +1013,41 @@ class DeviceWatcher:
     def _update_integrations(self, now: datetime) -> None:
         entry_ids = {d.config_entry_id for d in self.devices.values()}
         for entry_id in entry_ids:
-            entry = self.hass.config_entries.async_get_entry(entry_id)
-            if entry is not None and entry.state in NOT_LOADED:
-                self._not_loaded.setdefault(entry_id, now)
-            else:
+            since = causes.not_loaded_since(
+                self._entry_state(entry_id), self._not_loaded.get(entry_id), now
+            )
+            if since is None:
                 self._not_loaded.pop(entry_id, None)
+            else:
+                self._not_loaded[entry_id] = since
         for entry_id in self._not_loaded.keys() - entry_ids:
             del self._not_loaded[entry_id]
+        alone = {
+            d.config_entry_id
+            for d in self.devices.values()
+            if d.default is not None and self._alone(d)
+        }
+        self._whole = causes.whole(
+            (domain, self._not_loaded.get(entry_id))
+            for entry_id in alone
+            # A disabled entry does not count (#142).
+            if self._entry_state(entry_id) is not None
+            and (domain := self._domain(entry_id)) is not None
+        )
+
+    @callback
+    def _entry_state(self, entry_id: str) -> str | None:
+        """The state of a config entry, None when it is removed or disabled:
+        that ends its time not loaded (#142)."""
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.disabled_by is not None:
+            return None
+        return entry.state.value
+
+    @callback
+    def _domain(self, entry_id: str) -> str | None:
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        return None if entry is None else entry.domain
 
     @callback
     def _update_parents(self) -> None:
@@ -1184,14 +1202,20 @@ class DeviceWatcher:
         if device.default is not None:
             results[OFFLINE] = self._offline(device, now)
             since = self._not_loaded.get(device.config_entry_id)
+            if self._alone(device):
+                # An entry with one device is that device: `offline` judges
+                # it as usual (#50), unless all entries of its integration
+                # are not loaded; a critical one still speaks at once (#142).
+                since = (
+                    None
+                    if device.default.level is Level.CRITICAL
+                    else self._whole.get(self._domain(device.config_entry_id) or "")
+                )
             if (
                 since is not None
                 and now - since >= INTEGRATION_AFTER
                 # Between two ticks the entry may have loaded again.
                 and self._entry_not_loaded(device)
-                # An entry with one device is that device: `offline` judges
-                # it as usual (#50).
-                and not self._alone(device)
             ):
                 # Its devices say nothing now; no device is named after it
                 # (#46).
@@ -1419,8 +1443,10 @@ class DeviceWatcher:
 
     @callback
     def _entry_not_loaded(self, device: Device) -> bool:
-        entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
-        return entry is not None and entry.state in NOT_LOADED
+        entry_id = device.config_entry_id
+        return causes.not_loaded(
+            self._entry_state(entry_id), self._not_loaded.get(entry_id)
+        )
 
     @callback
     def _is_offline(self, device: Device) -> bool | None:
