@@ -36,7 +36,10 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_point_in_utc_time,
+)
 from homeassistant.util import dt as dt_util
 
 from . import overview, websocket
@@ -143,6 +146,8 @@ class _Sidebar:
         self._unsub_coordinator: CALLBACK_TYPE | None = None
         self._unsub_down: CALLBACK_TYPE | None = None
         self._unsub_due: CALLBACK_TYPE | None = None
+        self._unsub_grace: CALLBACK_TYPE | None = None
+        self._grace_at: datetime | None = None
         self._wanted: tuple[str, str] | None = None
         self._changed_at: datetime | None = None
         self._building = False
@@ -151,6 +156,9 @@ class _Sidebar:
         # change then.
         self._went_down_job = HassJob(
             self._went_down, f"{DOMAIN} sidebar not loaded", cancel_on_shutdown=True
+        )
+        self._grace_job = HassJob(
+            self._grace_over, f"{DOMAIN} sidebar grace", cancel_on_shutdown=True
         )
         self._due_job = HassJob(
             self._due, f"{DOMAIN} sidebar change", cancel_on_shutdown=True
@@ -178,6 +186,7 @@ class _Sidebar:
             if unsub is not None:
                 unsub()
         self._unsub_down = self._unsub_due = None
+        self._cancel_grace()
         self._wanted = None
         self._dirty = False
 
@@ -191,6 +200,38 @@ class _Sidebar:
         self._coordinator = coordinator
         if coordinator is not None:
             self._unsub_coordinator = coordinator.async_add_listener(self._refresh)
+        self._watch_grace()
+
+    @callback
+    def _watch_grace(self) -> None:
+        """Work the state out once more at the end of the startup grace, not
+        with the next tick. The end moves when Home Assistant has started, so
+        it is looked at with every refresh."""
+        coordinator = self._coordinator
+        at = None
+        if coordinator is not None and dt_util.utcnow() < coordinator.grace_end:
+            at = coordinator.grace_end
+        if at == self._grace_at:
+            return
+        self._cancel_grace()
+        if at is not None:
+            self._grace_at = at
+            self._unsub_grace = async_track_point_in_utc_time(
+                self.hass, self._grace_job, at
+            )
+
+    @callback
+    def _cancel_grace(self) -> None:
+        if self._unsub_grace is not None:
+            self._unsub_grace()
+        self._unsub_grace = None
+        self._grace_at = None
+
+    @callback
+    def _grace_over(self, _now: datetime) -> None:
+        self._unsub_grace = None
+        self._grace_at = None
+        self._refresh()
 
     @callback
     def _entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
@@ -225,6 +266,7 @@ class _Sidebar:
         never lost."""
         if self._coordinator is None:
             return
+        self._watch_grace()
         self._dirty = True
         if self._building:
             return

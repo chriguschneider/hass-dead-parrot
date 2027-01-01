@@ -300,6 +300,13 @@ def test_the_area_is_added_unless_the_name_has_it() -> None:
         (None, None, "TH-1", "TH-1"),
         (None, None, None, "abc123"),
         (None, "", "", "abc123"),
+        (None, "Acme", "Acme TH-1", "Acme TH-1"),
+        (None, "Acme", "ACME th-1", "ACME th-1"),
+        (None, "Acme", "Acme", "Acme"),
+        (None, "Acme", "Acme-TH1", "Acme-TH1"),
+        (None, "Acm", "Acme TH-1", "Acm Acme TH-1"),
+        (None, "Acme", "Acme1 TH", "Acme Acme1 TH"),
+        (None, "Acme", "BLU Acme", "Acme BLU Acme"),
     ],
 )
 def test_a_device_without_a_name_is_named_by_its_make(
