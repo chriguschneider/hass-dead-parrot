@@ -296,7 +296,7 @@ def test_fine_says_how_many_devices_are_muted() -> None:
     assert build(found)["muted"] == 2
 
 
-def test_muted_device_is_not_counted_twice() -> None:
+def test_muted_device_is_counted_once_and_is_not_cannot_be_judged() -> None:
     found = house(
         {
             # In *Good to know* already.
@@ -305,6 +305,8 @@ def test_muted_device_is_not_counted_twice() -> None:
             "mower": {OFFLINE: OK, BATTERY: muted(LOW)},
             "new": {OFFLINE: UNKNOWN},
             "quiet": {BATTERY: muted(LOW)},
+            # Not judged, but with a problem hidden by a mute: muted (#201).
+            "both": {OFFLINE: UNKNOWN, BATTERY: muted(LOW)},
             "fine": {OFFLINE: OK},
         },
         integrations=[
@@ -321,10 +323,12 @@ def test_muted_device_is_not_counted_twice() -> None:
     )
     content = build(found)
     assert content["title"] == "Everything is fine"
-    assert content["subtitle"] == "2 things good to know. 1 cannot be judged, 1 muted."
+    assert content["subtitle"] == "2 things good to know. 1 cannot be judged, 4 muted."
     assert build(found, DE)["subtitle"] == (
-        "2 Dinge gut zu wissen. 1 nicht beurteilbar, 1 stumm."
+        "2 Dinge gut zu wissen. 1 nicht beurteilbar, 4 stumm."
     )
+    # The line below the blocks says the same number (#201).
+    assert content["muted"] == 4
 
 
 def test_device_is_listed_once_with_its_other_problems() -> None:

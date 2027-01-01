@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
@@ -13,11 +15,12 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from . import groups, panel, websocket
-from .const import DOMAIN, VERSION
+from .const import CONF_PLAIN, DOMAIN, SIGNAL_HEALTH, VERSION
 from .coordinator import (
     IntegrationConfigEntry,
     IntegrationCoordinator,
@@ -205,6 +208,10 @@ def _async_follow_groups(
     entry.async_on_unload(coordinator.async_add_listener(_add))
 
 
+def _without_plain(options: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in options.items() if key != CONF_PLAIN}
+
+
 async def _async_update_listener(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
@@ -214,5 +221,13 @@ async def _async_update_listener(
     data = entry.runtime_data
     if dict(entry.options) == data.options:
         data.coordinator.async_groups_changed()
+        return
+    if _without_plain(entry.options) == _without_plain(data.options):
+        # Only the expressions of the page: it and the sidebar work their
+        # content out anew, nothing else (ADR-0014 section 10). Reloading
+        # would stop the page for seconds. Changed together with another
+        # option it reloads, once.
+        data.options = dict(entry.options)
+        async_dispatcher_send(hass, SIGNAL_HEALTH)
         return
     await hass.config_entries.async_reload(entry.entry_id)

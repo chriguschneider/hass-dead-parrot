@@ -60,15 +60,22 @@ def device_name(
     name: str | None,
     manufacturer: str | None,
     model: str | None,
-    device_id: str,
+    entity_name: str | None,
+    integration: str,
+    lang: str,
 ) -> str:
-    """The name of a device; without one its manufacturer and model, and its
-    registry id only when those are missing too (#118)."""
+    """The name of a device; without one its manufacturer and model, then the
+    name of one of its entities, then its integration with "device" ("MQTT
+    device"). The registry id never is a name (#201)."""
     if name:
         return name
     if made := made_by(manufacturer, model):
         return made
-    return device_id
+    if entity_name:
+        return entity_name
+    if not integration:
+        return _pick(("Gerät", "Device"), lang)
+    return _pick(("{}-Gerät", "{} device"), lang).format(integration)
 
 
 def made_by(manufacturer: str | None, model: str | None) -> str:
@@ -1299,18 +1306,22 @@ def mute_about(check: str | None, lang: str, names: Names) -> str:
 
 
 def messages_line(targets: int, summary: str, lang: str) -> str:
-    """What is set for the messages: "1 Telefon, Sammelmeldung um 08:00";
+    """What is set for the messages: "1 Empfänger, Sammelmeldung um 08:00";
     `summary` is the local time of the summary."""
     if not targets:
         if lang == DE:
-            return "kein Telefon gewählt, es kommt keine Meldung"
-        return "no phone chosen, no message is sent"
-    phones = _counted(
-        targets, lang, ("1 Telefon", "{n} Telefone"), ("1 phone", "{n} phones")
+            return "kein Empfänger gewählt, es kommt keine Meldung"
+        return "no recipient chosen, no message is sent"
+    # A target is not always a phone: a tablet, a speaker, a notify action (#201).
+    recipients = _counted(
+        targets,
+        lang,
+        ("1 Empfänger", "{n} Empfänger"),
+        ("1 recipient", "{n} recipients"),
     )
     if lang == DE:
-        return f"{phones}, Sammelmeldung um {summary}"
-    return f"{phones}, summary at {summary}"
+        return f"{recipients}, Sammelmeldung um {summary}"
+    return f"{recipients}, summary at {summary}"
 
 
 def groups_line(count: int, own: int, lang: str) -> str:

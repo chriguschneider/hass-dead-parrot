@@ -1068,12 +1068,12 @@ GARDEN_PHONE = "notify.mobile_app_garden_phone"
 @pytest.mark.parametrize(
     ("lang", "args", "expected"),
     [
-        (texts.DE, (1, "08:00"), "1 Telefon, Sammelmeldung um 08:00"),
-        (texts.EN, (1, "08:00"), "1 phone, summary at 08:00"),
-        (texts.DE, (2, "07:30"), "2 Telefone, Sammelmeldung um 07:30"),
-        (texts.EN, (2, "07:30"), "2 phones, summary at 07:30"),
-        (texts.DE, (0, "08:00"), "kein Telefon gewählt, es kommt keine Meldung"),
-        (texts.EN, (0, "08:00"), "no phone chosen, no message is sent"),
+        (texts.DE, (1, "08:00"), "1 Empfänger, Sammelmeldung um 08:00"),
+        (texts.EN, (1, "08:00"), "1 recipient, summary at 08:00"),
+        (texts.DE, (2, "07:30"), "2 Empfänger, Sammelmeldung um 07:30"),
+        (texts.EN, (2, "07:30"), "2 recipients, summary at 07:30"),
+        (texts.DE, (0, "08:00"), "kein Empfänger gewählt, es kommt keine Meldung"),
+        (texts.EN, (0, "08:00"), "no recipient chosen, no message is sent"),
     ],
 )
 def test_messages_line(lang: str, args: tuple[int, str], expected: str) -> None:
@@ -1221,7 +1221,7 @@ async def test_the_setup_tab(
         },
     ]
     assert content["areas"] == {
-        "messages": "1 Telefon, Sammelmeldung um 08:00",
+        "messages": "1 Empfänger, Sammelmeldung um 08:00",
         "groups": "3 Gruppen",
         "muted": "3 Probleme",
     }
@@ -1362,7 +1362,7 @@ async def test_set_messages_arrives_without_not_loaded(
     page = await _page(hass, hass_ws_client)
     await page.subscribe(SETTINGS)
     (content,) = await page.contents(SETTINGS)
-    assert content["areas"]["messages"] == "no phone chosen, no message is sent"
+    assert content["areas"]["messages"] == "no recipient chosen, no message is sent"
 
     await clock.at(timedelta(seconds=5))
     await hass.services.async_call(
@@ -1381,7 +1381,7 @@ async def test_set_messages_arrives_without_not_loaded(
         {"target": GARDEN_PHONE, "name": GARDEN_PHONE, "chosen": True}
     ]
     assert (messages["summary_time"], messages["language"]) == ("07:30:00", "de")
-    assert found[-1]["areas"]["messages"] == "1 phone, summary at 07:30"
+    assert found[-1]["areas"]["messages"] == "1 recipient, summary at 07:30"
 
 
 async def test_a_notify_entity_by_its_name(

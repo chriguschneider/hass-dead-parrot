@@ -56,12 +56,36 @@ async def test_set_page_changes_only_its_option(
 
     await _call(hass, "set_page", plain=True)
     assert dict(config_entry.options) == before | {CONF_PLAIN: True}
-    # Reloaded, as saving the gear does.
-    assert config_entry.runtime_data.coordinator is not coordinator
+    # No reload: the page and the sidebar work their content out anew.
+    assert config_entry.runtime_data.coordinator is coordinator
 
     # Off is a missing key, as for a new entry.
     await _call(hass, "set_page", plain=False)
     assert dict(config_entry.options) == before
+
+
+async def test_another_option_still_reloads_once_also_with_plain(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    coordinator = await _with_options(hass, config_entry)
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, CONF_GONE_AFTER: 9}
+    )
+    await hass.async_block_till_done()
+    reloaded = config_entry.runtime_data.coordinator
+    assert reloaded is not coordinator
+
+    # Together with `plain`: one reload, and the next `plain` alone none.
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={**config_entry.options, CONF_GONE_AFTER: 11, CONF_PLAIN: True},
+    )
+    await hass.async_block_till_done()
+    again = config_entry.runtime_data.coordinator
+    assert again is not reloaded
+    await _call(hass, "set_page", plain=False)
+    assert config_entry.runtime_data.coordinator is again
+    assert config_entry.options[CONF_GONE_AFTER] == 11
 
 
 async def test_the_same_value_does_not_reload(
