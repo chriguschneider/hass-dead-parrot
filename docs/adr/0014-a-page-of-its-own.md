@@ -111,8 +111,10 @@ Section 5 is the answer, as far as it only **shows**. Solving is section 12.
 ### 2. In the sidebar
 
 - `panel_custom.async_register_panel`, path `dead_parrot`, no iframe, name and symbol
-  as in section 13. `handle_safe_area` is on: the bar at the bottom keeps clear of
-  the edge of the phone itself. `panel_custom` becomes a dependency in
+  as in section 13. `handle_safe_area` is off (amendment 2027-01-01: it was on, and
+  the head went under the notch): `ha-panel-custom` pads the page with the safe
+  areas itself, and the page takes them off its height
+  (`docs/upstream.md`, "Panels"). `panel_custom` becomes a dependency in
   `manifest.json`. The path of a dashboard always has a hyphen, so this one can
   never collide with one.
 - **For administrators** (`require_admin`): the page changes what is watched, and
