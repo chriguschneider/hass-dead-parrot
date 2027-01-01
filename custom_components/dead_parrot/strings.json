@@ -267,6 +267,9 @@
     "no_open_incident": {
       "message": "The device {device_id} is not part of an open incident."
     },
+    "no_open_question": {
+      "message": "There is no open question about a battery change of the device {device_id}."
+    },
     "unknown_check": {
       "message": "There is no check {check}. Checks are offline, dropouts, battery, signal, fault: followed by the key of a fault sensor that exists, such as fault:smoke, and value: followed by the key of a value check, such as value:disk."
     },
@@ -493,6 +496,10 @@
         "group_id": {
           "name": "Group",
           "description": "A group, as for `set_check`."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Only these go back to the default: level, after (the waiting time) or both. Leave empty to remove the whole setting."
         }
       }
     },
@@ -502,7 +509,7 @@
       "fields": {
         "device_id": {
           "name": "Device",
-          "description": "The device. Leave empty for an own check without a device."
+          "description": "One device or a list of devices, all muted the same way. Leave empty for an own check without a device."
         },
         "check": {
           "name": "Check",
@@ -520,7 +527,7 @@
       "fields": {
         "device_id": {
           "name": "Device",
-          "description": "The device. Leave empty for an own check without a device."
+          "description": "One device or a list of devices. Leave empty for an own check without a device."
         },
         "check": {
           "name": "Check",
@@ -623,6 +630,20 @@
     "get_batteries": {
       "name": "Get batteries",
       "description": "Returns every device with a battery: level, type, quantity, note and every change. For administrators."
+    },
+    "answer_battery_change": {
+      "name": "Answer battery change",
+      "description": "Answers the open question whether the battery of a device was changed, as Yes and No on the device page and on the phone do. Refused without an open question. For administrators.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "A device with an open question about a battery change."
+        },
+        "changed": {
+          "name": "Changed",
+          "description": "On: the battery was changed at the moment found. Off: it was not."
+        }
+      }
     }
   }
 }

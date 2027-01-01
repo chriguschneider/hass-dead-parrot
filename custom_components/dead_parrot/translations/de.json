@@ -267,6 +267,9 @@
     "no_open_incident": {
       "message": "Das Gerät {device_id} gehört zu keinem offenen Vorfall."
     },
+    "no_open_question": {
+      "message": "Zum Gerät {device_id} ist keine Frage zu einem Batteriewechsel offen."
+    },
     "unknown_check": {
       "message": "Es gibt keine Prüfung {check}. Prüfungen sind offline, dropouts, battery, signal, fault: mit dem Schlüssel eines vorhandenen Störungssensors, etwa fault:smoke, und value: mit dem Schlüssel einer Wertprüfung, etwa value:disk."
     },
@@ -493,6 +496,10 @@
         "group_id": {
           "name": "Gruppe",
           "description": "Eine Gruppe, wie bei `set_check`."
+        },
+        "fields": {
+          "name": "Felder",
+          "description": "Nur diese gehen auf den Standard zurück: level, after (die Wartezeit) oder beide. Leer lassen, um die ganze Einstellung zu entfernen."
         }
       }
     },
@@ -502,7 +509,7 @@
       "fields": {
         "device_id": {
           "name": "Gerät",
-          "description": "Das Gerät. Leer lassen für eine eigene Prüfung ohne Gerät."
+          "description": "Ein Gerät oder eine Liste von Geräten, alle gleich stummgeschaltet. Leer lassen für eine eigene Prüfung ohne Gerät."
         },
         "check": {
           "name": "Prüfung",
@@ -520,7 +527,7 @@
       "fields": {
         "device_id": {
           "name": "Gerät",
-          "description": "Das Gerät. Leer lassen für eine eigene Prüfung ohne Gerät."
+          "description": "Ein Gerät oder eine Liste von Geräten. Leer lassen für eine eigene Prüfung ohne Gerät."
         },
         "check": {
           "name": "Prüfung",
@@ -623,6 +630,20 @@
     "get_batteries": {
       "name": "Batterien abrufen",
       "description": "Liefert jedes Gerät mit Batterie: Stand, Typ, Anzahl, Notiz und jeden Wechsel. Nur für Administratoren."
+    },
+    "answer_battery_change": {
+      "name": "Batteriewechsel beantworten",
+      "description": "Beantwortet die offene Frage, ob die Batterie eines Geräts gewechselt wurde, wie Ja und Nein auf der Geräteseite und auf dem Telefon. Abgelehnt ohne offene Frage. Nur für Administratoren.",
+      "fields": {
+        "device_id": {
+          "name": "Gerät",
+          "description": "Ein Gerät mit einer offenen Frage zu einem Batteriewechsel."
+        },
+        "changed": {
+          "name": "Gewechselt",
+          "description": "Ein: die Batterie wurde zum gefundenen Zeitpunkt gewechselt. Aus: nicht."
+        }
+      }
     }
   }
 }

@@ -158,9 +158,7 @@ class BatteryEntity(DeviceSettingEntity):
 
     def _changed(self) -> None:
         """The battery data were changed in place: save and show them."""
-        self.coordinator.devices.async_batteries_changed()
-        # Every device of the same model may show another type now.
-        self.coordinator.async_update_listeners()
+        self.coordinator.async_batteries_changed()
 
 
 @callback

@@ -548,6 +548,15 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self.devices.async_settings_changed()
         self.async_recompute_now()
 
+    @callback
+    def async_batteries_changed(self) -> None:
+        """Battery data were changed in place, by an entity, an action or a
+        phone: save them and tell the listeners. The entities follow, every
+        device of the same model may show another type, and the evaluation
+        this leads to takes an answered question off every phone (#96)."""
+        self.devices.async_batteries_changed()
+        self.async_update_listeners()
+
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]
     ) -> None:

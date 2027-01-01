@@ -234,13 +234,9 @@ class Notifier:
         if (found := parse_action(event.data.get("action"))) is None:
             return
         key, yes = found
-        watcher = self._coordinator.devices
-        if not questions.answer(watcher.batteries, key, yes, dt_util.utcnow()):
-            return
-        watcher.async_batteries_changed()
-        # The buttons on the device page follow, and the evaluation this
-        # leads to takes the question off every phone.
-        self._coordinator.async_update_listeners()
+        coordinator = self._coordinator
+        if questions.answer(coordinator.devices.batteries, key, yes, dt_util.utcnow()):
+            coordinator.async_batteries_changed()
 
     @callback
     def _async_stop(self) -> None:
