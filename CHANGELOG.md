@@ -11,6 +11,7 @@ release notes.
 
 ### Fixed
 
+- **The page says so on every tab when Dead Parrot is not loaded, and no click is lost in the forms.** *House* and *Setup* showed an empty house or forms whose actions all failed; they now show the same note as *Today*, with the link to the integration. A click on Save, Cancel or a device in the form of a group no longer does nothing when new content arrived while a field had the focus, and the summary time is not replaced while you set it. *Frontend only (browser reload).*
 - **Devices that fail together are one entry on *Today*.** Five or more of one radio that went weak or offline at the same time were listed one by one. *Requires restart.*
 - **An integration that does not come up is listed again.** Home Assistant tries a failed integration again every few minutes; each attempt started Dead Parrot's 15 minutes anew, so an integration with slow attempts was never listed in `integrations`. An integration that fails to *migrate* counts as not loaded too. *Requires restart.*
 - **Three or more devices of one integration that all fail are one problem.** When every entry of an integration with one device each is not loaded, such as vacuums whose maker's cloud does not answer, the integration is listed once after 15 minutes instead of each device being reported on its own after 12 hours. A device set to *critical*, such as a lock, is still reported at once. *Requires restart.*
