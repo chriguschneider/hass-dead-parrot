@@ -779,9 +779,8 @@ class Headline:
     `row` is `EMPTY`, `CRITICAL`, `STARTING`, `UNKNOWN`, `DAILY` or `FINE`.
     `integrations` counts those in *Soon*; `things` the devices in *Good to
     know*, each once, and the integrations there. `judged_from` is the end of
-    the startup grace, None when it is not known. `muted` counts the devices
-    whose problem now is hidden by a mute and that are neither in *Good to
-    know* nor `unknown` (#169).
+    the startup grace, None when it is not known. `muted` counts every device
+    with a problem that is hidden by a mute, each once (#201).
     """
 
     row: str
@@ -826,14 +825,10 @@ QUIPS: Mapping[str, tuple[str, str]] = {
 _PERCH_REASONS = frozenset({OLDER_THAN, NOT_REPORTED})
 
 
-def quip_key(
-    check: str, level: str | None, reason: str | None, muted: bool = False
-) -> str | None:
-    """The expression of a problem: a key of `QUIPS`, or None. A muted problem
-    is only resting, whatever its check. `offline` has one only when it is
-    `critical`."""
-    if muted:
-        return RESTING
+def quip_key(check: str, level: str | None, reason: str | None) -> str | None:
+    """The expression of a problem: a key of `QUIPS`, or None. `offline` has
+    one only when it is `critical`. A muted problem is only resting: the row
+    in *Muted* says so, not this function."""
     if level is None:
         return None
     if check == OFFLINE:

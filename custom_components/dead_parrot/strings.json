@@ -691,7 +691,7 @@
     },
     "set_page": {
       "name": "Set page",
-      "description": "Changes the option of the page in the sidebar, as the switch in its setup does. Every other option stays. A change restarts Dead Parrot, the same value does not. For administrators.",
+      "description": "Changes the option of the page in the sidebar, as the switch in its setup does. Every other option stays. Dead Parrot is not restarted. For administrators.",
       "fields": {
         "plain": {
           "name": "I have no sense of humour",

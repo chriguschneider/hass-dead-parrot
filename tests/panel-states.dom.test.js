@@ -27,10 +27,11 @@ function makeConnection() {
   return connection;
 }
 
-function makeHass({ language = 'en', connected = true, connection } = {}) {
+function makeHass({ language = 'en', connected = true, connection, locale = {} } = {}) {
   return {
     user: { is_admin: true },
-    locale: { language },
+    locale: { language, time_format: '24', time_zone: 'local', ...locale },
+    config: { time_zone: 'Europe/Zurich' },
     language,
     themes: { darkMode: false },
     dockedSidebar: 'docked',
@@ -145,6 +146,18 @@ describe('old data', () => {
     expect($(page, '.status h1').textContent).toBe('Nothing urgent');
     expect($(page, '.status').classList.contains('notice')).toBe(true);
     expect(page.shadowRoot.textContent).not.toContain('No connection');
+  });
+
+  it('says the time as the user has set it: 12 hours, the time zone of the server', async () => {
+    vi.setSystemTime(new Date(Date.UTC(2027, 0, 1, 10, 57, 30)));
+    const connection = makeConnection();
+    const locale = { time_format: '12', time_zone: 'server' };
+    const page = mount(makeHass({ connection, locale: { ...locale } }));
+    await tick();
+    connection.subs[0].callback(content());
+    page.hass = makeHass({ connection, connected: false, locale });
+    // 10:57 UTC is 11:57 in Zurich in winter.
+    expect($(page, '.status h1').textContent).toBe('No connection since 11:57 AM');
   });
 
   it('is in German', async () => {

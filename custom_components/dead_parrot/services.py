@@ -2,7 +2,8 @@
 `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
 `test_message` (#52), `set_own_check` and `remove_own_check` (#54),
 `set_battery` and `get_batteries` (#74), `answer_battery_change` (#145),
-`set_messages` (#155), `set_group` and `remove_group` (#156)."""
+`set_messages` (#155), `set_group` and `remove_group` (#156) and `set_page`
+(#185)."""
 
 from __future__ import annotations
 

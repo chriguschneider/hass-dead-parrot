@@ -1,7 +1,8 @@
 // The tab `settings` (ADR-0014 section 8): its areas, Messages, Groups and
 // Muted. What each says comes from Python (`areas`, `messages`, `groups`,
 // `muted`); this only draws it, keeps what the user is doing in state.js and
-// calls the actions `set_messages`, `set_check`, `reset_check` and `unmute`.
+// calls the actions `set_messages`, `set_page`, `unmute` and, through groups.js,
+// `set_check`, `reset_check`, `set_group` and `remove_group`.
 import * as kept from './state.js';
 import { labels } from './texts.js';
 import { SYMBOLS, el, jokeSheet, linkTo, mark, navigate, pressButton, quipped, reasonOf, savedMark, symbol, text } from './ui.js';

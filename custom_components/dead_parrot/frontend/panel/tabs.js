@@ -1,6 +1,5 @@
 // The tabs of the page: names, addresses and symbols, here and nowhere else
-// (ADR-0014 section 10). Everything else calls a tab by its key. A tab is
-// there once its module is in the table; the others follow with their issues.
+// (ADR-0014 section 10). Everything else calls a tab by its key.
 import { renderHouse } from './house.js';
 import { renderOverview } from './overview.js';
 import { PARTS, renderSettings } from './settings.js';
@@ -46,10 +45,10 @@ export function useTabs(tabs) {
 }
 
 /**
- * The tabs that are there: their module is in the table. A tab may name
- * second parts of its address (`parts`, for instance `groups`).
+ * The tabs that are there. A tab may name second parts of its address
+ * (`parts`, for instance `groups`).
  */
-export const available = () => (replaced ?? TABS).filter((tab) => tab.render !== null);
+export const available = () => replaced ?? TABS;
 
 const cleanPath = (path) => path.split(/[?#]/, 1)[0].replace(/\/+$/, '');
 
@@ -81,6 +80,3 @@ export function knownPath(path) {
 
 /** The tab to show for an address: its own, else the first. */
 export const tabFor = (path) => tabOfPath(path) ?? available()[0];
-
-/** The name of a tab in a language (`de` or `en`). */
-export const tabName = (tab, lang) => (lang === 'de' ? tab.name.de : tab.name.en);

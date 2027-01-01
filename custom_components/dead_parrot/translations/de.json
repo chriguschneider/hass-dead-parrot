@@ -691,10 +691,10 @@
     },
     "set_page": {
       "name": "Seite einstellen",
-      "description": "Ändert die Option der Seite in der Seitenleiste, wie der Schalter in ihrem Einrichten. Alle anderen Optionen bleiben. Eine Änderung startet Dead Parrot neu, derselbe Wert nicht. Für Administratoren.",
+      "description": "Ändert die Option der Seite in der Seitenleiste, wie der Schalter in ihrem Einrichten. Alle anderen Optionen bleiben. Dead Parrot wird dabei nicht neu gestartet. Für Administratoren.",
       "fields": {
         "plain": {
-          "name": "Ich habe keinen Humor",
+          "name": "Ich verstehe keinen Humor",
           "description": "Ein: die Seite hat keine Ausdrücke mit Anspielung auf den Papagei, und die Seitenleiste zeigt schlichte Symbole. Meldungen, Entitäten und die Karte sind in beiden Fällen schlicht."
         }
       }

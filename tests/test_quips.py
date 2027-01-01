@@ -69,8 +69,8 @@ NONE = [
 ]
 
 
-def _key(check: str, result: CheckResult, is_muted: bool = False) -> str | None:
-    return texts.quip_key(check, result.level, result.reason, is_muted)
+def _key(check: str, result: CheckResult) -> str | None:
+    return texts.quip_key(check, result.level, result.reason)
 
 
 @pytest.mark.parametrize(("check", "result", "de", "en"), ROWS)
@@ -79,13 +79,6 @@ def test_every_row_of_the_table(
 ) -> None:
     assert texts.quip(_key(check, result), DE) == de
     assert texts.quip(_key(check, result), EN) == en
-
-
-def test_a_muted_problem_is_only_resting_whatever_the_check() -> None:
-    for check, result, _, _ in ROWS:
-        assert texts.quip(_key(check, result, True), DE) == "Ruht sich nur aus"
-        assert texts.quip(_key(check, result, True), EN) == "Only resting"
-    assert texts.quip(_key(SMOKE, FIRE, True), EN) == "Only resting"
 
 
 @pytest.mark.parametrize(("check", "result"), NONE)

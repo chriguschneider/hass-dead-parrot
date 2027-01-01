@@ -1,6 +1,7 @@
 // The content of the tab `overview` for a test house, written by hand in the
 // shape of `overview.overview` (custom_components/dead_parrot/overview.py) and
-// with the words of texts.py. Every name is invented.
+// with the words of texts.py. Every name is invented. An entry has a `quip`
+// (`null`: none), as `overview._entry` builds it.
 
 const call = (action, data) => ({ action: `dead_parrot.${action}`, data });
 const mute = (...targets) => ({
@@ -22,6 +23,7 @@ export const SWITCH = {
   level: 'critical',
   title: 'Example switch',
   subtitle: 'Keeps dropping out: 5 times in the last hour · Utility room',
+  quip: null,
   text: '',
   devices: [device('sw1', 'Example switch', 'Utility room', 'critical', ['Keeps dropping out: 5 times in the last hour.'])],
   actions: [mute({ device_id: 'sw1', check: 'dropouts' })],
@@ -34,6 +36,7 @@ export const VACUUMS = {
   level: 'daily',
   title: 'Example Vacuums',
   subtitle: 'integration is not running · 3 devices · for 25 minutes',
+  quip: null,
   text: 'Home Assistant cannot start the integration and keeps trying. Reason given by Home Assistant: "<b>Timeout</b> while signing in"',
   devices: [
     device('vac1', 'Library vacuum', 'Library', null, []),
@@ -50,6 +53,7 @@ export const CONTROLLERS = {
   level: 'daily',
   title: 'Example Mini Controller',
   subtitle: 'Offline · 3 devices',
+  quip: null,
   text: '',
   devices: [
     device('c1', 'Aquarium controller', 'Lounge', 'daily', ['Offline for 3 days.']),
@@ -66,6 +70,7 @@ export const FAN = {
   level: 'daily',
   title: 'Fan button',
   subtitle: 'Signal weaker than usual · Greenhouse',
+  quip: null,
   text: '',
   devices: [
     device('fan', 'Fan button', 'Greenhouse', 'daily', ['Signal weaker than usual: -84 dBm, usually -62 dBm.'], [
@@ -82,6 +87,7 @@ export const WEAK = {
   level: 'info',
   title: 'Signal weak',
   subtitle: '2 devices',
+  quip: null,
   text: '',
   devices: [
     device('hum', 'Humidity sensor', 'Greenhouse', 'info', ['Signal weak: -82 dBm.']),
@@ -97,6 +103,7 @@ export const QUESTION = {
   level: null,
   title: 'Window sensor',
   subtitle: 'Battery replaced on 30 December?',
+  quip: null,
   text: 'It went from 12 to 100 %.',
   devices: [device('win', 'Window sensor', 'Library', null, [])],
   actions: [
@@ -112,6 +119,7 @@ export const MISSING = {
   level: null,
   title: '2 devices are not back since the restart',
   subtitle: 'Home Assistant started at 08:02',
+  quip: null,
   text: '',
   devices: [
     device('desk', 'Desk light', 'Studio', null, ['Offline since the restart.']),

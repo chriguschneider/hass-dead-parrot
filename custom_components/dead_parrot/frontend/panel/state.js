@@ -136,8 +136,8 @@ export function setBars(key, bars) {
 }
 
 // The switch "no humour": the value sent and not yet confirmed (null: none) and
-// whether the sheet laughs. A laugh lasts LAUGH_MS and is never forgotten early
-// by the timer, it ends itself.
+// whether the sheet laughs. A laugh lasts LAUGH_MS and ends itself; `forget` also
+// ends it.
 export const LAUGH_MS = 800;
 const joke = { pending: null, laughing: false, timer: null };
 export const jokePending = () => joke.pending;
@@ -230,7 +230,7 @@ export function setDraft(key, value) {
   else drafts.set(key, String(value));
 }
 
-/** Forget text not yet saved too; for tests and after saving everything. */
+/** Forget text not yet saved too; only tests use it. */
 export function clearDrafts() {
   drafts.clear();
 }

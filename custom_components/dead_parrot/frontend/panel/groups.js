@@ -1,7 +1,7 @@
 // The area Groups of the tab `settings` (ADR-0014 section 8): when a group
 // reports that a device is offline. What a group says comes from Python
 // (`groups`); this draws it, keeps what the user is doing in state.js and calls
-// `set_check` and `reset_check`.
+// `set_check`, `reset_check`, `set_group` and `remove_group`.
 import * as kept from './state.js';
 import { ask, el, pressButton, reasonOf, savedMark, text } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';

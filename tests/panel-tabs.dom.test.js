@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The tab bar of the page: with invented tabs, as only one tab is there yet.
+// The tab bar of the page: with invented tabs, so it does not depend on the real ones.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PANEL_TAG, STYLE } from '../custom_components/dead_parrot/frontend/panel/dead-parrot-panel.js';
 import { useTabs } from '../custom_components/dead_parrot/frontend/panel/tabs.js';
