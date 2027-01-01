@@ -39,7 +39,7 @@ release notes.
 - **A daily summary missed late in the evening is still sent after midnight.** With the summary at 22:00 and a restart at 00:30 it was lost, although it may be up to 4 hours late. *Requires restart.*
 - **A message on the phone is no longer lost while the companion app reloads.** Taking back a notification is tried again until the app answers, and a question keeps its *Yes* and *No* buttons. *Requires restart.*
 - **A summary about integrations alone is no longer titled "0 new problems".** It now says, for example, "1 integration is not running". *Requires restart.*
-- **No false "fine again" when you switch a check off and on.** Switching it off now says nothing, and an outage that is still there keeps its start and is not sent a second time. *Requires restart.*
+- **No false "fine again" when you switch a check off and on, or leave a device out and take it back.** Both now say nothing, and an outage that is still there keeps its start and is not sent a second time. *Requires restart.*
 - **An integration that keeps failing is listed.** Every new attempt of Home Assistant started the 15 minutes anew, so a slow one never showed up. A failed migration counts too. *Requires restart.*
 - **A battery question goes away with its device**, also its notification on the phone, when you delete the device or leave it out. *Requires restart.*
 - ***Battery replaced now* is no longer ignored** after you corrected the date of a detected change, and a corrected date is no longer listed twice. *Requires restart.*
