@@ -20,10 +20,7 @@ export const STYLE = `
 --ok:#44739e;--ok-soft:rgba(132,209,253,.27);--notice:#ff9800;--notice-soft:rgba(255,152,0,.2);--problem:#db4437;--problem-soft:rgba(219,68,55,.17);--danger:#c62828;
 --soft:rgba(0,0,0,.065);--soft-strong:rgba(0,0,0,.13);--field-line:rgba(0,0,0,.5);
 --hatch:repeating-linear-gradient(135deg,var(--soft-strong) 0 2px,transparent 2px 8px);
---inset-top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--inset-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));--inset-left:var(--safe-area-inset-left,env(safe-area-inset-left,0px));--inset-right:var(--safe-area-inset-right,env(safe-area-inset-right,0px));
-/* Home Assistant adds nothing at the edges (handle_safe_area): the page keeps clear of them. At the bottom that is the bar's job when it is there, else the content's (--end). */
---end:calc(24px + var(--inset-bottom));
-display:block;height:100vh;height:100dvh;padding:var(--inset-top) var(--inset-right) 0 var(--inset-left);overflow:hidden;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
+display:block;height:calc(100vh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));overflow:hidden;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
 :host(.dark){--accent-text:var(--ha-family-accent-text,#84d1fd);--accent-soft:rgba(132,209,253,.17);--soft:rgba(255,255,255,.1);--soft-strong:rgba(255,255,255,.2);--field-line:rgba(255,255,255,.5)}
 *{box-sizing:border-box}
 /* The page is as high as the screen and only this scrolls. It is as wide as the page, so the scrollbar stands at the edge of the window; head and content sit in the column inside it. */
@@ -68,15 +65,14 @@ header{position:sticky;top:0;z-index:2;background:var(--primary-background-color
 .tabs a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;color:inherit;text-decoration:none}
 .tabs a[aria-selected=true]{background:var(--accent);color:#fff;font-weight:600}
 .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--notice);color:#212121;font-size:12px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-:host(.narrow.bar){--end:24px}
-:host(.narrow) .tabs{position:sticky;bottom:0;z-index:1;gap:0;padding:8px 4px calc(8px + var(--inset-bottom));border-radius:0;border-top:1px solid var(--divider-color);background:var(--card-background-color)}
+:host(.narrow) .tabs{position:sticky;bottom:0;z-index:1;gap:0;padding:8px 4px;border-radius:0;border-top:1px solid var(--divider-color);background:var(--card-background-color)}
 :host(.narrow) .tabs a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:0;padding:0;text-align:center;overflow-wrap:anywhere;font-size:12px;color:var(--secondary-text-color)}
 :host(.narrow) .tabs i{padding:4px 16px;border-radius:99px}
 :host(.narrow) .tabs a[aria-selected=true]{background:none;color:var(--accent-text)}
 :host(.narrow) .tabs a[aria-selected=true] i{background:var(--accent-soft)}
 :host(.narrow) .tabs .count{position:absolute;top:-2px;left:calc(50% + 6px)}
-main{flex:1;width:100%;padding:4px 16px var(--end)}
-:host(.narrow) main{padding:4px 12px var(--end)}
+main{flex:1;width:100%;padding:4px 16px 24px}
+:host(.narrow) main{padding:4px 12px 24px}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .cols>.all{grid-column:1/-1}
 :host(.narrow) .cols{grid-template-columns:minmax(0,1fr);gap:12px}

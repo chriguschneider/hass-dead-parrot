@@ -129,7 +129,8 @@ describe('the bar', () => {
     expect(STYLE).toMatch(/:host\(\.narrow\) \.tabs a\{[^}]*min-width:0[^}]*overflow-wrap:anywhere/);
     expect(STYLE).toMatch(/\.scroll\{[^}]*overflow-x:hidden/);
     expect(STYLE).toMatch(/:host\(\.narrow\) \.tabs\{position:sticky;bottom:0/);
-    expect(STYLE).toContain('env(safe-area-inset-bottom');
+    // ha-panel-custom pads the page with the safe areas (ADR-0014 section 2); the bar adds none.
+    expect(STYLE).not.toContain('safe-area-inset-bottom,env(');
   });
 });
 
