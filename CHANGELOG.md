@@ -19,6 +19,10 @@ release notes.
 - **Take back only the level or only the waiting time.** `dead_parrot.reset_check` has `fields` (`level`, `after`); the rest of the setting stays. *Requires restart.*
 - **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
 
+### Under the hood
+
+- The coming page in the sidebar can subscribe to what a tab shows (internal command `dead_parrot/subscribe`, administrators only). Nothing visible changes yet.
+
 ## [v0.1.0-beta.3] — 2027-01-01
 
 ![Left, the form Add group with a name, its devices, the level when offline and the waiting time in minutes; right, the page of a group that is critical after 15 minutes offline and has one device.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/groups.png)
