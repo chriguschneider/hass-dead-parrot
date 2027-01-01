@@ -39,6 +39,7 @@ release notes.
 - **Devices with a connection sensor can be offline.** An ESPHome device with a status sensor, a Home Connect appliance and others keep that sensor available when the device is gone, so they always looked fine. Now its `off` counts like unavailable when the rest of the device is unavailable too, so such devices that were wrongly `ok` can now be reported as offline. A bridge that other devices hang on is left as before. *Requires restart.*
 - **A device without a name is named by its make.** A message about a device that has no name now says its manufacturer and model, not its long registry id; the id only when both are unknown. *Requires restart.*
 - **No deprecation warning for the group pages.** The pages of the groups are placed below the Dead Parrot device the way newer Home Assistant expects, so the log no longer says `sets DeviceInfo['via_device_id']; set the attribute instead`. *Requires restart.*
+- **No offline message for a service.** A level for a group, such as *When offline* of "Other devices", or for all devices no longer switches `offline` on for a service (System monitor, Backup, an app), so its unavailable sensors no longer send "Offline for 21 minutes." Only a level set for the service itself still does. *Requires restart.*
 
 ## [v0.1.0-beta.2] — 2026-12-31
 
