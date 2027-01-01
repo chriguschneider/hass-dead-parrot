@@ -351,14 +351,16 @@ describe('what outlives the element', () => {
     expect(page.shadowRoot.querySelector('.scroll > main')).not.toBeNull();
   });
 
-  it('takes both safe areas off its height and pads nothing with them', () => {
+  it('keeps clear of the safe areas itself: the bar and the content at the bottom, the host at the others', () => {
     const host = STYLE.match(/:host\{[^}]*\}/)[0];
-    expect(host).toContain('height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px))');
-    expect(host).toContain('height:calc(100vh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px))');
-    for (const rule of STYLE.split('}')) {
-      if (/padding|margin/.test(rule)) expect(rule).not.toMatch(/safe-area-inset/);
+    for (const side of ['top', 'bottom', 'left', 'right']) {
+      expect(host).toContain(`--inset-${side}:var(--safe-area-inset-${side},env(safe-area-inset-${side},0px))`);
     }
-    expect(STYLE).not.toContain('env(safe-area');
+    expect(host).toContain('padding:var(--inset-top) var(--inset-right) 0 var(--inset-left)');
+    expect(STYLE).toMatch(/:host\(\.narrow\) \.tabs\{[^}]*padding:8px 4px calc\(8px \+ var\(--inset-bottom\)\)/);
+    expect(host).toContain('--end:calc(24px + var(--inset-bottom))');
+    // The bar takes the bottom edge; the content does not clear it twice.
+    expect(STYLE).toContain(':host(.narrow.bar){--end:24px}');
   });
 
   it('lets the button of an empty page wrap and stay inside it', () => {

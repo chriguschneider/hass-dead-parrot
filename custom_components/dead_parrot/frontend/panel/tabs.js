@@ -34,8 +34,21 @@ export const TABS = Object.freeze([
   }),
 ]);
 
-/** The tabs that are there: their module is in the table. */
-export const available = () => TABS.filter((tab) => tab.render !== null);
+// Tests put their own tabs here; null is the table above.
+let replaced = null;
+
+/** For tests only: the tabs to use instead of the table, or null for the table. */
+export function useTabs(tabs) {
+  replaced = tabs;
+}
+
+/**
+ * The tabs that are there: their module is in the table. A tab may name
+ * second parts of its address (`parts`, for instance `groups`).
+ */
+export const available = () => (replaced ?? TABS).filter((tab) => tab.render !== null);
+
+const cleanPath = (path) => path.split(/[?#]/, 1)[0].replace(/\/+$/, '');
 
 /**
  * The tab of an address, or null. The address is only compared with the
@@ -44,8 +57,23 @@ export const available = () => TABS.filter((tab) => tab.render !== null);
  */
 export function tabOfPath(path) {
   if (typeof path !== 'string') return null;
-  const clean = path.split(/[?#]/, 1)[0].replace(/\/+$/, '');
+  const clean = cleanPath(path);
   return available().find((tab) => tab.path === clean || clean.startsWith(`${tab.path}/`)) ?? null;
+}
+
+/** What follows the address of the tab (`groups` in `/dead_parrot/setup/groups`), or null. */
+export function partOfPath(path) {
+  const tab = tabOfPath(path);
+  if (tab === null) return null;
+  return cleanPath(path).slice(tab.path.length + 1) || null;
+}
+
+/** An address of a tab, with no second part or one the tab names in `parts`. */
+export function knownPath(path) {
+  const tab = tabOfPath(path);
+  if (tab === null) return false;
+  const part = partOfPath(path);
+  return part === null || (tab.parts ?? []).some((known) => known === part);
 }
 
 /** The tab to show for an address: its own, else the first. */

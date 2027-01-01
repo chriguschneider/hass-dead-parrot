@@ -5,6 +5,7 @@
 const LABELS = Object.freeze({
   de: Object.freeze({
     menu: 'Menü',
+    entries: (count) => (count === 1 ? '1 Eintrag' : `${count} Einträge`),
     adminOnly: 'Diese Seite ist nur für Administratoren.',
     openDevices: 'Geräte & Dienste öffnen',
     openIntegration: 'Dead Parrot in Home Assistant öffnen',
@@ -27,6 +28,7 @@ const LABELS = Object.freeze({
   }),
   en: Object.freeze({
     menu: 'Menu',
+    entries: (count) => (count === 1 ? '1 entry' : `${count} entries`),
     adminOnly: 'This page is for administrators only.',
     openDevices: 'Open Devices & services',
     openIntegration: 'Open Dead Parrot in Home Assistant',

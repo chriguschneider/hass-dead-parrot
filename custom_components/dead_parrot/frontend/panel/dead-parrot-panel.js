@@ -2,10 +2,10 @@
 // subscription. Plain ES module, no build step, no `ha-*` element, and no
 // top-level await: Home Assistant creates the element as soon as this module
 // has loaded. It decides nothing; what a tab says comes from Python.
-import { BASE, available, tabFor, tabOfPath } from './tabs.js';
+import { BASE, available, knownPath, partOfPath, tabFor } from './tabs.js';
 import { labels, languageOf } from './texts.js';
 import * as kept from './state.js';
-import { SYMBOLS, el, failed, failedLine, loadingShapes, logo, navigate, reasonOf, staleBox, staleNotice, symbol, text } from './ui.js';
+import { SYMBOLS, el, failed, failedLine, loadingShapes, logo, navigate, reasonOf, staleBox, staleNotice, symbol, tabBar, text } from './ui.js';
 
 export const PANEL_TAG = 'dead-parrot-panel';
 export const SUBSCRIBE = 'dead_parrot/subscribe';
@@ -20,11 +20,14 @@ export const STYLE = `
 --ok:#44739e;--ok-soft:rgba(132,209,253,.27);--notice:#ff9800;--notice-soft:rgba(255,152,0,.2);--problem:#db4437;--problem-soft:rgba(219,68,55,.17);--danger:#c62828;
 --soft:rgba(0,0,0,.065);--soft-strong:rgba(0,0,0,.13);--field-line:rgba(0,0,0,.5);
 --hatch:repeating-linear-gradient(135deg,var(--soft-strong) 0 2px,transparent 2px 8px);
-display:block;height:calc(100vh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));overflow:hidden;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
+--inset-top:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--inset-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));--inset-left:var(--safe-area-inset-left,env(safe-area-inset-left,0px));--inset-right:var(--safe-area-inset-right,env(safe-area-inset-right,0px));
+/* Home Assistant adds nothing at the edges (handle_safe_area): the page keeps clear of them. At the bottom that is the bar's job when it is there, else the content's (--end). */
+--end:calc(24px + var(--inset-bottom));
+display:block;height:100vh;height:100dvh;padding:var(--inset-top) var(--inset-right) 0 var(--inset-left);overflow:hidden;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
 :host(.dark){--accent-text:var(--ha-family-accent-text,#84d1fd);--accent-soft:rgba(132,209,253,.17);--soft:rgba(255,255,255,.1);--soft-strong:rgba(255,255,255,.2);--field-line:rgba(255,255,255,.5)}
 *{box-sizing:border-box}
 /* The page is as high as the screen and only this scrolls. It is as wide as the page, so the scrollbar stands at the edge of the window; head and content sit in the column inside it. */
-.scroll{display:flex;flex-direction:column;height:100%;overflow-y:auto;overscroll-behavior:contain}
+.scroll{display:flex;flex-direction:column;height:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 [hidden]{display:none!important}
 h1,h2,h3,p,ul{margin:0;padding:0;font-size:inherit;font-weight:400}
 h1,h2{font-size:18px;font-weight:600;line-height:1.3}
@@ -65,14 +68,15 @@ header{position:sticky;top:0;z-index:2;background:var(--primary-background-color
 .tabs a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;color:inherit;text-decoration:none}
 .tabs a[aria-selected=true]{background:var(--accent);color:#fff;font-weight:600}
 .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--notice);color:#212121;font-size:12px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-:host(.narrow) .tabs{position:sticky;bottom:0;z-index:1;gap:0;padding:8px 4px;border-radius:0;border-top:1px solid var(--divider-color);background:var(--card-background-color)}
-:host(.narrow) .tabs a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;gap:0;padding:0;font-size:12px;color:var(--secondary-text-color)}
+:host(.narrow.bar){--end:24px}
+:host(.narrow) .tabs{position:sticky;bottom:0;z-index:1;gap:0;padding:8px 4px calc(8px + var(--inset-bottom));border-radius:0;border-top:1px solid var(--divider-color);background:var(--card-background-color)}
+:host(.narrow) .tabs a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:0;padding:0;text-align:center;overflow-wrap:anywhere;font-size:12px;color:var(--secondary-text-color)}
 :host(.narrow) .tabs i{padding:4px 16px;border-radius:99px}
 :host(.narrow) .tabs a[aria-selected=true]{background:none;color:var(--accent-text)}
 :host(.narrow) .tabs a[aria-selected=true] i{background:var(--accent-soft)}
 :host(.narrow) .tabs .count{position:absolute;top:-2px;left:calc(50% + 6px)}
-main{flex:1;width:100%;padding:4px 16px 24px}
-:host(.narrow) main{padding:4px 12px 24px}
+main{flex:1;width:100%;padding:4px 16px var(--end)}
+:host(.narrow) main{padding:4px 12px var(--end)}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
 .cols>.all{grid-column:1/-1}
 :host(.narrow) .cols{grid-template-columns:minmax(0,1fr);gap:12px}
@@ -172,6 +176,7 @@ class DeadParrotPanel extends HTMLElement {
     // Set when state.js changed: the body is drawn anew with the same content.
     this._dirty = false;
     this._unlisten = null;
+    this._nav = null;
     this._onScroll = () => kept.keepScroll(this._scroll.scrollTop);
     const root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
@@ -250,9 +255,10 @@ class DeadParrotPanel extends HTMLElement {
     const hass = this._hass;
     const path = pathOf(this._route);
     const tab = tabFor(path);
-    // Without or with an unknown path: the first tab, in the browser too.
-    if (tabOfPath(path) !== null) {
-      // A known tab: the next unknown path is replaced again, also the same one.
+    // Without or with an unknown path (or an unknown second part): the tab's
+    // own address, in the browser too.
+    if (knownPath(path)) {
+      // A known address: the next unknown path is replaced again, also the same one.
       this._replaced = null;
     } else if (this._connected && path.startsWith(BASE) && this._replaced !== path) {
       this._replaced = path;
@@ -264,7 +270,7 @@ class DeadParrotPanel extends HTMLElement {
     if (hass?.connected === false && kept.lostAt() === null) kept.keepLostAt(Date.now());
     if (this._connected && hass && admin) this._subscribe(tab.key, lang);
     else this._unsubscribe();
-    this._draw(tab, lang, admin);
+    this._draw(tab, lang, admin, knownPath(path) ? partOfPath(path) : null);
   }
 
   _subscribe(key, lang) {
@@ -326,8 +332,12 @@ class DeadParrotPanel extends HTMLElement {
     this._slow = false;
   }
 
-  _draw(tab, lang, admin) {
+  _draw(tab, lang, admin, part) {
     const hass = this._hass;
+    const tabs = available();
+    // Without a second tab there is no bar.
+    const bar = admin && tabs.length > 1;
+    const needs = bar ? (kept.needsYou() ?? 0) : 0;
     const dark = Boolean(hass?.themes?.darkMode);
     const menu = showsMenu(hass, this._narrow);
     // What was there stays until the new content comes, in a new element too.
@@ -336,6 +346,9 @@ class DeadParrotPanel extends HTMLElement {
     const lostAt = kept.lostAt();
     const state = {
       tab: tab.key,
+      part,
+      bar: bar ? tabs.map((found) => found.key).join() : null,
+      needs,
       lang,
       admin,
       dark,
@@ -351,7 +364,13 @@ class DeadParrotPanel extends HTMLElement {
     const dirty = this._dirty;
     this._dirty = false;
     // What was done on a tab lasts until the tab is left.
+    const moved = drawn && (drawn.tab !== state.tab || drawn.part !== state.part);
     if (drawn && drawn.tab !== state.tab) kept.leave();
+    if (moved) {
+      // A new tab or part starts at the top.
+      kept.keepScroll(0);
+      this._scroll.scrollTop = 0;
+    }
     if (!dirty && drawn && Object.keys(state).every((k) => drawn[k] === state[k])) {
       this._giveBack(content !== null);
       return;
@@ -359,9 +378,12 @@ class DeadParrotPanel extends HTMLElement {
     this._drawn = state;
     this.classList.toggle('dark', dark);
     this.classList.toggle('narrow', this._narrow);
+    this.classList.toggle('bar', bar);
     if (!drawn || drawn.lang !== lang || drawn.menu !== menu) this._drawHead(lang, menu);
-    // Dark mode, width and the menu button change only the head and the style.
-    const outside = ['dark', 'narrow', 'menu'];
+    // The bar sits in the head or after the content, so it follows both.
+    this._drawBar(bar ? tabs : null, tab, lang, needs);
+    // Dark mode, width, the menu button and the bar change only the head and the style.
+    const outside = ['dark', 'narrow', 'menu', 'bar', 'needs'];
     if (dirty || !drawn || Object.keys(state).some((k) => !outside.includes(k) && drawn[k] !== state[k])) {
       this._main.replaceChildren(...this._body(tab, state));
     }
@@ -384,6 +406,35 @@ class DeadParrotPanel extends HTMLElement {
     }
   }
 
+  /** The tab bar: in the head when wide, after the content when narrow; none with one tab. */
+  _drawBar(tabs, tab, lang, needs) {
+    const root = this.shadowRoot;
+    const focused = this._nav?.contains(root.activeElement) ? root.activeElement.getAttribute('data-keep') : null;
+    this._nav?.remove();
+    this._nav = null;
+    this._main.removeAttribute('role');
+    this._main.removeAttribute('aria-labelledby');
+    if (!tabs) return;
+    this._nav = tabBar({
+      tabs,
+      active: tab,
+      lang,
+      count: needs,
+      narrow: this._narrow,
+      label: TITLE,
+      onGo: (found) => navigate(found.path),
+    });
+    this._main.setAttribute('role', 'tabpanel');
+    this._main.setAttribute('aria-labelledby', `tab-${tab.key}`);
+    if (this._narrow) this._scroll.append(this._nav);
+    else this._header.append(this._nav);
+    if (focused) {
+      [...this._nav.querySelectorAll('[data-keep]')]
+        .find((node) => node.getAttribute('data-keep') === focused)
+        ?.focus({ preventScroll: true });
+    }
+  }
+
   _drawHead(lang, menu) {
     const button = menu
       ? el(
@@ -401,7 +452,7 @@ class DeadParrotPanel extends HTMLElement {
     this._header.replaceChildren(...[button, el('div', { cls: 'name' }, logo(34), text('h2', TITLE))].filter(Boolean));
   }
 
-  _body(tab, { lang, admin, content, known, error, lostAt, slow }) {
+  _body(tab, { lang, admin, content, known, error, lostAt, slow, part }) {
     if (!known) return [];
     if (!admin) return [el('div', { cls: 'empty' }, logo(72), text('p', labels(lang).adminOnly))];
     const again = () => this._again();
@@ -411,7 +462,7 @@ class DeadParrotPanel extends HTMLElement {
     }
     const stale = lostAt === null ? null : staleNotice(lang, lostAt);
     const settings = available().find((found) => found.key === 'settings')?.path ?? null;
-    const drawn = tab.render(content, lang, { stale, settings, hass: () => this._hass });
+    const drawn = tab.render(content, lang, { stale, settings, part, hass: () => this._hass });
     return [
       error === null ? null : failedLine(lang, error, again),
       // A tab without a status field has the words of old data above its content.
