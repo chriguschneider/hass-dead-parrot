@@ -403,8 +403,13 @@ tried in `tests/test_panel.py` against 2026.10.4 (#148); the frontend points are
   ours is there before the sidebar is a race. In safe mode none is loaded.
 - `ha-menu-button` is loaded with the loading screen, which shows only after 400 ms,
   or with a page of Home Assistant. Opened directly, our page can be there first.
-- `handle_safe_area` of `async_register_panel`: without it Home Assistant puts the
-  safe area of the phone around the page as padding.
+- `handle_safe_area` of `async_register_panel` (corrected 2027-01-01): with it on,
+  the page has to keep clear of the edge of the phone itself. Without it
+  `ha-panel-custom` pads the page with the safe areas (home-assistant/frontend#53127,
+  in every version we support) and sets `--safe-area-inset-top` and
+  `--safe-area-inset-bottom` for the page. We leave it off and take the two off the
+  height of the page. Seen in Home Assistant 2026.12.4: with it on, the head went
+  under the notch.
 
 ## Config entries that do not load
 

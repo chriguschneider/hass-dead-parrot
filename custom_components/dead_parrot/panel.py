@@ -104,7 +104,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             module_url=f"{base}/{MODULE}",
             embed_iframe=False,
             require_admin=True,
-            handle_safe_area=True,
         )
     if OWN_SYMBOLS:
         # On every dashboard, for every user: it has only drawings.
