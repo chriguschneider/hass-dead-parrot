@@ -318,23 +318,51 @@ describe('what outlives the element', () => {
   });
 
   it('gives the position back in a new element, at once', async () => {
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    // jsdom has no `scrollTo` on an element.
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
     const connection = makeConnection();
     const page = mount(makeHass({ connection }));
     await tick();
     connection.subs[0].callback(content());
-    Object.defineProperty(window, 'scrollY', { configurable: true, value: 480 });
-    window.dispatchEvent(new Event('scroll'));
+    const scroller = page.shadowRoot.querySelector('.scroll');
+    scroller.scrollTop = 480;
+    scroller.dispatchEvent(new Event('scroll'));
     page.remove();
-    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
-    window.dispatchEvent(new Event('scroll'));
     expect(scrollTo).not.toHaveBeenCalled();
 
     mount(makeHass({ connection }));
     expect(scrollTo).toHaveBeenCalledTimes(1);
     expect(scrollTo).toHaveBeenCalledWith({ top: 480, behavior: 'instant' });
-    scrollTo.mockRestore();
-    delete window.scrollY;
+    delete Element.prototype.scrollTo;
+  });
+
+  it('is as high as the screen, and one element as wide as the page scrolls', () => {
+    const host = STYLE.match(/:host\{[^}]*\}/)[0];
+    expect(host).toContain('overflow:hidden');
+    expect(host).not.toContain('min-height');
+    const scroll = STYLE.match(/\.scroll\{[^}]*\}/)[0];
+    expect(scroll).toContain('overflow-y:auto');
+    expect(scroll).toContain('height:100%');
+    expect(scroll).not.toContain('max-width');
+    expect(STYLE).toMatch(/header\{position:sticky;top:0/);
+    const page = mount(makeHass());
+    expect(page.shadowRoot.querySelector('.scroll > header')).not.toBeNull();
+    expect(page.shadowRoot.querySelector('.scroll > main')).not.toBeNull();
+  });
+
+  it('takes both safe areas off its height and pads nothing with them', () => {
+    const host = STYLE.match(/:host\{[^}]*\}/)[0];
+    expect(host).toContain('height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px))');
+    expect(host).toContain('height:calc(100vh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px))');
+    for (const rule of STYLE.split('}')) {
+      if (/padding|margin/.test(rule)) expect(rule).not.toMatch(/safe-area-inset/);
+    }
+    expect(STYLE).not.toContain('env(safe-area');
+  });
+
+  it('lets the button of an empty page wrap and stay inside it', () => {
+    expect(STYLE).toContain('.empty .btn{white-space:normal;max-width:100%}');
   });
 });
 

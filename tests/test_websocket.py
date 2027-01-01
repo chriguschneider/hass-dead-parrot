@@ -720,6 +720,62 @@ async def test_not_back_since_the_restart(
     assert calls == []
 
 
+async def _start_in_grace(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Set the entry up while Home Assistant starts, as after a restart."""
+    hass.set_state(CoreState.starting)
+    await _setup(hass, entry)
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done()
+
+
+async def test_the_end_of_the_grace_is_sent_at_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    clock = Clock(hass, freezer)
+    _loaded(hass, add_device(hass, "shelly", (LIGHT,)))
+    # Home Assistant starts half a minute past a minute; the ticks of the page
+    # come at a quarter to, so the end of the grace falls between two of them.
+    freezer.move_to(clock.start + timedelta(seconds=30))
+    await _start_in_grace(hass, config_entry)
+    await clock.at(timedelta(seconds=45))
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe()
+    grace_end = config_entry.runtime_data.coordinator.grace_end
+    assert grace_end == clock.start + timedelta(seconds=30) + timedelta(minutes=10)
+    hub = hass.data[websocket._HUB]
+    assert hub._unsub_grace is not None
+
+    await clock.at(timedelta(minutes=10, seconds=29))
+    assert (await page.contents())[-1]["state"] == "starting"
+
+    await clock.at(timedelta(minutes=10, seconds=30))
+    assert (await page.contents())[-1]["state"] != "starting"
+    assert hub._unsub_grace is None
+
+
+async def test_the_timer_of_the_grace_ends_with_the_last_look(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    Clock(hass, freezer)
+    await _start_in_grace(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    subscription = await page.subscribe()
+    hub = hass.data[websocket._HUB]
+    assert hub._unsub_grace is not None
+    await page.received()
+    await page.unsubscribe(subscription)
+    await hass.async_block_till_done()
+    assert hub._unsub_grace is None
+
+    await page.subscribe()
+    assert hub._unsub_grace is not None
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    # The page is still there, without a coordinator to follow.
+    assert hub._unsub_grace is None
+
+
 # --- the dropouts of the last 24 hours (ADR-0014 section 6, #150) -------------
 
 HISTORY = "dead_parrot/history"

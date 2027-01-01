@@ -20,9 +20,11 @@ export const STYLE = `
 --ok:#44739e;--ok-soft:rgba(132,209,253,.27);--notice:#ff9800;--notice-soft:rgba(255,152,0,.2);--problem:#db4437;--problem-soft:rgba(219,68,55,.17);--danger:#c62828;
 --soft:rgba(0,0,0,.065);--soft-strong:rgba(0,0,0,.13);--field-line:rgba(0,0,0,.5);
 --hatch:repeating-linear-gradient(135deg,var(--soft-strong) 0 2px,transparent 2px 8px);
-display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
+display:block;height:calc(100vh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));overflow:hidden;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
 :host(.dark){--accent-text:var(--ha-family-accent-text,#84d1fd);--accent-soft:rgba(132,209,253,.17);--soft:rgba(255,255,255,.1);--soft-strong:rgba(255,255,255,.2);--field-line:rgba(255,255,255,.5)}
 *{box-sizing:border-box}
+/* The page is as high as the screen and only this scrolls. It is as wide as the page, so the scrollbar stands at the edge of the window; head and content sit in the column inside it. */
+.scroll{display:flex;flex-direction:column;height:100%;overflow-y:auto;overscroll-behavior:contain}
 [hidden]{display:none!important}
 h1,h2,h3,p,ul{margin:0;padding:0;font-size:inherit;font-weight:400}
 h1,h2{font-size:18px;font-weight:600;line-height:1.3}
@@ -56,14 +58,14 @@ a.more{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;colo
 /* head and tabs */
 /* One variable for the edge of head and content: on a wide screen both stand in the middle. */
 header,main{width:100%;max-width:var(--page-width);margin-inline:auto}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
+header{position:sticky;top:0;z-index:2;background:var(--primary-background-color);display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px}
 .name{display:flex;align-items:center;gap:8px}
 :host(.narrow) header{gap:4px;padding:8px 12px 8px 4px}
 .tabs{display:flex;gap:2px;padding:4px;border-radius:99px;background:var(--soft)}
 .tabs a{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:99px;color:inherit;text-decoration:none}
 .tabs a[aria-selected=true]{background:var(--accent);color:#fff;font-weight:600}
 .count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--notice);color:#212121;font-size:12px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
-:host(.narrow) .tabs{position:sticky;bottom:0;z-index:1;gap:0;padding:8px 4px calc(8px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));border-radius:0;border-top:1px solid var(--divider-color);background:var(--card-background-color)}
+:host(.narrow) .tabs{position:sticky;bottom:0;z-index:1;gap:0;padding:8px 4px;border-radius:0;border-top:1px solid var(--divider-color);background:var(--card-background-color)}
 :host(.narrow) .tabs a{position:relative;flex:1 1 0;min-width:0;flex-direction:column;gap:0;padding:0;font-size:12px;color:var(--secondary-text-color)}
 :host(.narrow) .tabs i{padding:4px 16px;border-radius:99px}
 :host(.narrow) .tabs a[aria-selected=true]{background:none;color:var(--accent-text)}
@@ -84,6 +86,7 @@ main{flex:1;width:100%;padding:4px 16px 24px}
 .mark.unknown{border:2px dashed var(--secondary-text-color)}
 .loading{min-height:15px;border-radius:8px;background:var(--soft);animation:dp-breathe 1.6s ease-in-out infinite alternate}
 .empty{display:grid;justify-items:center;gap:8px;padding:48px 16px;text-align:center}
+.empty .btn{white-space:normal;max-width:100%}
 @keyframes dp-turn{to{transform:rotate(1turn)}}@keyframes dp-breathe{to{opacity:.4}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* boxes and rows */
@@ -169,13 +172,15 @@ class DeadParrotPanel extends HTMLElement {
     // Set when state.js changed: the body is drawn anew with the same content.
     this._dirty = false;
     this._unlisten = null;
-    this._onScroll = () => kept.keepScroll(window.scrollY);
+    this._onScroll = () => kept.keepScroll(this._scroll.scrollTop);
     const root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = STYLE;
     this._header = document.createElement('header');
     this._main = el('main', { attrs: { id: 'tab' } });
-    root.append(style, this._header, this._main);
+    this._scroll = el('div', { cls: 'scroll' }, this._header, this._main);
+    this._scroll.addEventListener('scroll', this._onScroll, { passive: true });
+    root.append(style, this._scroll);
     root.addEventListener('focusin', (event) => {
       kept.keepFocus(event.composedPath()[0]?.closest?.('[data-keep]')?.getAttribute('data-keep'));
     });
@@ -230,7 +235,6 @@ class DeadParrotPanel extends HTMLElement {
       this._dirty = true;
       this._update();
     });
-    window.addEventListener('scroll', this._onScroll, { passive: true });
     this._update();
   }
 
@@ -238,7 +242,6 @@ class DeadParrotPanel extends HTMLElement {
     this._connected = false;
     this._unlisten?.();
     this._unlisten = null;
-    window.removeEventListener('scroll', this._onScroll);
     this._unsubscribe();
     kept.detach();
   }
@@ -248,7 +251,10 @@ class DeadParrotPanel extends HTMLElement {
     const path = pathOf(this._route);
     const tab = tabFor(path);
     // Without or with an unknown path: the first tab, in the browser too.
-    if (this._connected && tabOfPath(path) === null && path.startsWith(BASE) && this._replaced !== path) {
+    if (tabOfPath(path) !== null) {
+      // A known tab: the next unknown path is replaced again, also the same one.
+      this._replaced = null;
+    } else if (this._connected && path.startsWith(BASE) && this._replaced !== path) {
       this._replaced = path;
       navigate(tab.path, { replace: true });
     }
@@ -374,7 +380,7 @@ class DeadParrotPanel extends HTMLElement {
     if (!this._placed && hasContent) {
       this._placed = true;
       const top = kept.scroll();
-      if (top > 0) window.scrollTo({ top, behavior: 'instant' });
+      if (top > 0) this._scroll.scrollTo({ top, behavior: 'instant' });
     }
   }
 

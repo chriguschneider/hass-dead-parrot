@@ -220,6 +220,27 @@ describe('address', () => {
     replace.mockRestore();
   });
 
+  it.each(['/dead_parrot', '/dead_parrot/nowhere'])('replaces %s again after a known tab in between', async (start) => {
+    const replace = vi.spyOn(history, 'replaceState');
+    const page = document.createElement(PANEL_TAG);
+    page.hass = makeHass();
+    const at = (path) => {
+      history.replaceState(null, '', path);
+      replace.mockClear();
+      page.route = { prefix: '/dead_parrot', path: path.slice('/dead_parrot'.length) };
+    };
+    document.body.append(page);
+    for (let round = 0; round < 2; round += 1) {
+      at(start);
+      expect(window.location.pathname).toBe(FIRST.path);
+      expect(replace).toHaveBeenCalledTimes(1);
+      // The known tab in between, and the same address once more without a loop.
+      page.route = { prefix: '/dead_parrot', path: '/today' };
+      expect(replace).toHaveBeenCalledTimes(1);
+    }
+    replace.mockRestore();
+  });
+
   it('finds tabs only by comparing with the table', () => {
     for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'overview']) {
       expect(tabOfPath(`/dead_parrot/${name}`)).toBeNull();
