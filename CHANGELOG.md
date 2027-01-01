@@ -11,6 +11,7 @@ release notes.
 
 ### Fixed
 
+- **No false "fine again" when a check is switched off and on.** Two locks offline for 30 hours were set to *Do not check* and back; Dead Parrot reported them as fine again and, 15 minutes later, as a new problem. Switching a check off now ends nothing and says nothing; when it is on again during the same outage, the outage keeps its start and a critical message already sent is not sent again. If the device came back meanwhile, the outage starts anew. *Requires restart.*
 - **Devices that fail together are one entry on *Today*.** Five or more of one radio that went weak or offline at the same time were listed one by one. *Requires restart.*
 - **An integration that does not come up is listed again.** Home Assistant tries a failed integration again every few minutes; each attempt started Dead Parrot's 15 minutes anew, so an integration with slow attempts was never listed in `integrations`. An integration that fails to *migrate* counts as not loaded too. *Requires restart.*
 - **Three or more devices of one integration that all fail are one problem.** When every entry of an integration with one device each is not loaded, such as vacuums whose maker's cloud does not answer, the integration is listed once after 15 minutes instead of each device being reported on its own after 12 hours. A device set to *critical*, such as a lock, is still reported at once. *Requires restart.*
