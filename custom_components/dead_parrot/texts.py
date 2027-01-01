@@ -906,7 +906,7 @@ def headline(found: Headline, lang: str, names: Names) -> tuple[str, str]:
 
 
 def integration_subtitle(devices: int, delta: timedelta, lang: str) -> str:
-    """ "Integration läuft nicht · 3 Geräte · seit 13 Minuten"."""
+    """The subtitle: "Integration läuft nicht · 3 Geräte · seit 13 Minuten"."""
     d = duration(delta, lang, since=True)
     if lang == DE:
         return f"Integration läuft nicht · {_devices(devices, lang)} · seit {d}"
@@ -933,7 +933,7 @@ def integration_text(state: str, reasons: tuple[str, ...], lang: str) -> str:
 
 
 def missing_title(count: int, lang: str) -> str:
-    """ "6 Geräte sind seit dem Neustart noch nicht wieder da"."""
+    """The title: "6 Geräte sind seit dem Neustart noch nicht wieder da"."""
     return _counted(
         count,
         lang,
@@ -949,7 +949,8 @@ def missing_title(count: int, lang: str) -> str:
 
 
 def started_at(moment: datetime, lang: str, now: datetime, names: Names) -> str:
-    """ "Home Assistant started at 08:02", with the day when not today."""
+    """When it started: "Home Assistant started at 08:02", with the day when
+    not today."""
     at = clock(moment, names)
     if names.local_day(moment) != names.local_day(now):
         at = f"{day(names.local_day(moment), lang, now)}, {at}"
@@ -969,7 +970,8 @@ def heading(problem: Problem, lang: str, names: Names) -> str:
 
 
 def with_devices(what: str, count: int, lang: str) -> str:
-    """ "Batterie schwach · 4 Geräte"; without `what` the count alone."""
+    """With a count: "Batterie schwach · 4 Geräte"; without `what` the count
+    alone."""
     return f"{what} · {_devices(count, lang)}" if what else _devices(count, lang)
 
 

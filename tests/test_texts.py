@@ -335,3 +335,160 @@ def test_more_than_eight_lines_are_cut() -> None:
     assert len(lines) == 8
     assert lines[5] == "und 7 weitere"
     assert lines[6:] == ["Nicht geladen: hue", "Weiterhin offen: 2 bekannte Probleme"]
+
+
+# --- the sentence on top of the page (#143) ---------------------------------
+
+H = texts.Headline
+AT = datetime(2026, 12, 10, 8, 12, tzinfo=UTC)
+HEADLINES = [
+    (
+        H(texts.EMPTY),
+        ("Noch nichts zu überwachen", "Nothing to watch yet"),
+        (
+            "Sobald Home Assistant Geräte hat, erscheinen sie hier.",
+            "Devices show here as soon as Home Assistant has some.",
+        ),
+    ),
+    (
+        H(CRITICAL, critical=1),
+        ("1 Gerät braucht dich jetzt", "1 device needs you now"),
+        ("Sonst ist heute nichts zu tun.", "Nothing else to do today."),
+    ),
+    (
+        H(CRITICAL, critical=2, daily=9),
+        ("2 Geräte brauchen dich jetzt", "2 devices need you now"),
+        ("9 weitere kannst du heute ansehen.", "You can look at 9 more today."),
+    ),
+    (
+        H(CRITICAL, critical=2, daily=1, integrations=1),
+        ("2 Geräte brauchen dich jetzt", "2 devices need you now"),
+        (
+            "1 weiteres kannst du heute ansehen. 1 Integration läuft nicht.",
+            "You can look at 1 more today. 1 integration is not running.",
+        ),
+    ),
+    (
+        H(CRITICAL, critical=1, integrations=2),
+        ("1 Gerät braucht dich jetzt", "1 device needs you now"),
+        ("2 Integrationen laufen nicht.", "2 integrations are not running."),
+    ),
+    (
+        H(texts.STARTING, judged_from=AT),
+        ("Home Assistant ist gerade gestartet", "Home Assistant has just started"),
+        ("Geräte werden ab 08:12 beurteilt.", "Devices are judged from 08:12 on."),
+    ),
+    (
+        H(texts.STARTING, missing=6),
+        ("Home Assistant ist gerade gestartet", "Home Assistant has just started"),
+        (
+            "Gleich werden die Geräte beurteilt. 6 sind noch nicht wieder da.",
+            "Devices are judged in a moment. 6 are not back yet.",
+        ),
+    ),
+    (
+        H(texts.STARTING, judged_from=AT, missing=1),
+        ("Home Assistant ist gerade gestartet", "Home Assistant has just started"),
+        (
+            "Geräte werden ab 08:12 beurteilt. 1 ist noch nicht wieder da.",
+            "Devices are judged from 08:12 on. 1 is not back yet.",
+        ),
+    ),
+    (
+        H(texts.UNKNOWN),
+        ("Noch lässt sich kein Gerät beurteilen", "No device can be judged yet"),
+        (
+            "Das dauert nach dem Einrichten einen Moment.",
+            "This takes a moment after setup.",
+        ),
+    ),
+    (
+        H(texts.DAILY, daily=9, integrations=1),
+        ("Nichts Dringendes", "Nothing urgent"),
+        (
+            "9 Geräte solltest du heute ansehen. 1 Integration läuft nicht.",
+            "9 devices to look at today. 1 integration is not running.",
+        ),
+    ),
+    (
+        H(texts.DAILY, daily=1),
+        ("Nichts Dringendes", "Nothing urgent"),
+        ("1 Gerät solltest du heute ansehen.", "1 device to look at today."),
+    ),
+    (
+        H(texts.DAILY, integrations=2),
+        ("Nichts Dringendes", "Nothing urgent"),
+        ("2 Integrationen laufen nicht.", "2 integrations are not running."),
+    ),
+    (
+        H(texts.FINE, things=3, checked=212),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("3 Dinge gut zu wissen.", "3 things good to know."),
+    ),
+    (
+        H(texts.FINE, things=1, checked=212, unknown=4),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "1 Ding gut zu wissen. 4 lassen sich nicht beurteilen.",
+            "1 thing good to know. 4 cannot be judged.",
+        ),
+    ),
+    (
+        H(texts.FINE, checked=212),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("212 Geräte geprüft.", "212 devices checked."),
+    ),
+    (
+        H(texts.FINE, checked=1, unknown=1),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "1 Gerät geprüft. 1 lässt sich nicht beurteilen.",
+            "1 device checked. 1 cannot be judged.",
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize(("found", "titles", "subtitles"), HEADLINES)
+@pytest.mark.parametrize("index", [0, 1])
+def test_headline(
+    found: texts.Headline,
+    titles: tuple[str, str],
+    subtitles: tuple[str, str],
+    index: int,
+) -> None:
+    lang = (DE, EN)[index]
+    names = Names(tz=UTC)
+    assert texts.headline(found, lang, names) == (titles[index], subtitles[index])
+
+
+def test_headline_has_no_sharp_s() -> None:
+    for _, titles, subtitles in HEADLINES:
+        assert "ß" not in titles[0] + subtitles[0]
+
+
+def test_integration_subtitle_singular_and_plural() -> None:
+    minutes = timedelta(minutes=13)
+    assert texts.integration_subtitle(1, minutes, DE) == (
+        "Integration läuft nicht · 1 Gerät · seit 13 Minuten"
+    )
+    assert texts.integration_subtitle(3, minutes, EN) == (
+        "integration is not running · 3 devices · for 13 minutes"
+    )
+
+
+def test_integration_reasons_in_german() -> None:
+    assert texts.integration_text(texts.RETRY, ("a", "a", "b"), DE) == (
+        "Home Assistant kann die Integration nicht starten und versucht es weiter. "
+        "Grund laut Home Assistant: «a» Grund laut Home Assistant: «b»"
+    )
+
+
+def test_question_texts_without_levels() -> None:
+    from custom_components.dead_parrot.batteries import Question
+
+    question = Question("q", "d", NOW, True, NOW)
+    assert texts.question_texts(question, EN, NOW, NAMES) == (
+        "Battery replaced on 10 December?",
+        "",
+    )
