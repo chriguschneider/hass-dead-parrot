@@ -599,6 +599,7 @@ class DeviceWatcher:
         parents = self.parents
         self._update_parents()
         changed |= parents != self.parents
+        self._track_unchecked(now)
         results = {
             d.id: self._evaluate(d, now) for d in self.devices.values() if d.checked
         }
@@ -1046,7 +1047,9 @@ class DeviceWatcher:
             if entities.get_entry(registry_id) is not None
         } | self._names
         checked = {d.id for d in self.devices.values() if d.default is not None}
-        for device_id in records.offline_since.keys() - checked:
+        # A device whose `offline` is off keeps its outage while it lasts, so
+        # the check is not a new outage when it is on again (#200).
+        for device_id in records.offline_since.keys() - self.devices.keys():
             del records.offline_since[device_id]
         network = {d.id for d in self.devices.values() if d.has_dropouts}
         for kept in (
@@ -1251,6 +1254,7 @@ class DeviceWatcher:
             for d in self.devices.values()
             if d.config_entry_id in self._not_loaded.keys() | not_loaded_before
         }
+        self._track_unchecked(dt_util.utcnow())
         changed = self._judge(
             records.offline_since.keys()
             | self._pending
@@ -1588,6 +1592,28 @@ class DeviceWatcher:
             (v for e, v in values.items() if e not in lost),
             (v for e, v in values.items() if e in lost),
         )
+
+    @callback
+    def _track_unchecked(self, now: datetime) -> None:
+        """End the stored outage of a device whose `offline` is off when it is
+        back, or when it cannot be known that it stayed away (#200)."""
+        records = self._records
+        for device_id in list(records.offline_since):
+            device = self.devices.get(device_id)
+            if device is None or device.default is not None:
+                continue
+            count_from = self._count_from(device.config_entry_id)
+            if count_from is None or now < count_from:
+                continue
+            since = records.offline_since[device_id]
+            changed_since = any(
+                (state := self.hass.states.get(e)) is not None
+                and state.last_changed > since
+                for e in device.followed
+            )
+            if changed_since or self._is_offline(device) is not True:
+                del records.offline_since[device_id]
+                self._store.async_delay_save(records)
 
     @callback
     def _offline(self, device: Device, now: datetime) -> CheckResult:
