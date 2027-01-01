@@ -53,6 +53,43 @@
       "no_radio": "Select at least one radio."
     }
   },
+  "config_subentries": {
+    "group": {
+      "entry_type": "Group",
+      "initiate_flow": {
+        "user": "Add group"
+      },
+      "step": {
+        "user": {
+          "title": "Add group",
+          "description": "A group of your own, with the level and waiting time of offline for its devices. A device is in one group only: choosing it here takes it out of another group of your own.",
+          "data": {
+            "name": "Name",
+            "devices": "Devices",
+            "when_offline": "When offline",
+            "offline_after": "Offline after (minutes)"
+          }
+        },
+        "reconfigure": {
+          "title": "{name}",
+          "description": "Level and waiting time of offline for the devices of this group; a device's own setting wins. A device chosen here leaves another group of your own.",
+          "data": {
+            "name": "Name",
+            "devices": "Devices",
+            "when_offline": "When offline",
+            "offline_after": "Offline after (minutes)"
+          }
+        }
+      },
+      "error": {
+        "no_name": "Give the group a name.",
+        "name_exists": "Another group has this name."
+      },
+      "abort": {
+        "not_loaded": "Dead Parrot is not loaded."
+      }
+    }
+  },
   "selector": {
     "radios": {
       "options": {
@@ -67,6 +104,18 @@
         "auto": "Automatic",
         "de": "German",
         "en": "English"
+      }
+    },
+    "when_offline": {
+      "options": {
+        "default_critical": "Default: critical",
+        "default_daily": "Default: daily",
+        "default_info": "Default: info",
+        "default_off": "Default: off",
+        "critical": "Critical",
+        "daily": "Daily",
+        "info": "Info",
+        "off": "Off"
       }
     }
   },

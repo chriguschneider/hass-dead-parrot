@@ -117,7 +117,8 @@ you can add checks of your own: [settings.md](docs/settings.md).
 The device page of every watched device shows its level when offline and a
 switch to mute it, for administrators. Each group of devices (locks, Zigbee,
 Wi-Fi, ...) has a page below the Dead Parrot device that sets both for all its
-devices: [settings.md](docs/settings.md#groups).
+devices, and *Add group* makes groups of your own:
+[settings.md](docs/settings.md#groups).
 
 ## Messages
 

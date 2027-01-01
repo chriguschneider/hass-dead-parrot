@@ -53,6 +53,43 @@
       "no_radio": "Wähle mindestens eine Funkart."
     }
   },
+  "config_subentries": {
+    "group": {
+      "entry_type": "Gruppe",
+      "initiate_flow": {
+        "user": "Gruppe hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Gruppe hinzufügen",
+          "description": "Eine eigene Gruppe, mit Stufe und Wartezeit von offline für ihre Geräte. Ein Gerät ist nur in einer Gruppe: Wird es hier gewählt, verlässt es eine andere eigene Gruppe.",
+          "data": {
+            "name": "Name",
+            "devices": "Geräte",
+            "when_offline": "Wenn offline",
+            "offline_after": "Offline nach (Minuten)"
+          }
+        },
+        "reconfigure": {
+          "title": "{name}",
+          "description": "Stufe und Wartezeit von offline für die Geräte dieser Gruppe; die Einstellung eines Geräts geht vor. Ein hier gewähltes Gerät verlässt eine andere eigene Gruppe.",
+          "data": {
+            "name": "Name",
+            "devices": "Geräte",
+            "when_offline": "Wenn offline",
+            "offline_after": "Offline nach (Minuten)"
+          }
+        }
+      },
+      "error": {
+        "no_name": "Gib der Gruppe einen Namen.",
+        "name_exists": "Eine andere Gruppe hat diesen Namen."
+      },
+      "abort": {
+        "not_loaded": "Dead Parrot ist nicht geladen."
+      }
+    }
+  },
   "selector": {
     "radios": {
       "options": {
@@ -67,6 +104,18 @@
         "auto": "Automatisch",
         "de": "Deutsch",
         "en": "Englisch"
+      }
+    },
+    "when_offline": {
+      "options": {
+        "default_critical": "Vorgabe: kritisch",
+        "default_daily": "Vorgabe: morgen",
+        "default_info": "Vorgabe: Info",
+        "default_off": "Vorgabe: aus",
+        "critical": "Kritisch",
+        "daily": "Morgen",
+        "info": "Info",
+        "off": "Aus"
       }
     }
   },

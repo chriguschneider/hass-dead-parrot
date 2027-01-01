@@ -73,18 +73,45 @@ under *Devices*, with:
   devices are in the group. Dead Parrot's own devices are never counted or
   watched.
 
-`<group>` is the key of the group. Both settings are for administrators
-only. Each of level and waiting time comes from the first that sets it: the
-device, its group, all devices, the [device library](library.md), the table.
-So a setting of a device wins over its group, a group over all devices, and
-every setting of yours over the library. A level or waiting time set on the
-page of a group hides what the library knows about a model in it; a setting
-on the device is the way out. The library never moves a device into another
-group. Changing a group applies at once and does not reload Dead Parrot, so
-the quiet ten minutes after a start do not begin again.
+`<group>` is the key of the group, or the name of a group of your own in
+lower case with `_` for spaces (`Back garden` is `back_garden`). Both
+settings are for administrators only. Each of level and waiting time comes
+from the first that sets it: the device, its group, all devices, the
+[device library](library.md), the default of the group (the table). So a
+setting of a device wins over its group, a group over all devices, and every
+setting of yours over the library. A level or waiting time set on the page of
+a group hides what the library knows about a model in it; a setting on the
+device is the way out. The library never moves a device into another group.
+Changing a group applies at once and does not reload Dead Parrot, so the
+quiet ten minutes after a start do not begin again, and a problem that was
+already reported is not sent again.
 
-Each group is a config subentry of Dead Parrot. A group you delete comes back
-with its defaults at the next start, and its settings are gone.
+### Groups of your own
+
+Under *Settings → Devices & services → Dead Parrot*, **Add group** makes a
+group of your own:
+
+- **Name**: not empty, and not the name of another group.
+- **Devices**: any devices. A device is in one group only: one you choose
+  here leaves another group of your own. A group of your own goes before the
+  automatic groups.
+- **When offline** and **Offline after**: as on the page of the group.
+  Without a level of its own a group of your own is *Default: daily*, after
+  720 minutes, as `other`. `critical` with the waiting time left as shown
+  waits at most 15 minutes.
+
+The gear of a group changes the same: name, devices, level and waiting time
+of a group of your own; level and waiting time of an automatic group. Level
+and waiting time are kept once, as the page of the group and
+`dead_parrot.set_check` keep them; the form shows what applies now.
+
+A device deleted from Home Assistant leaves its group; a device whose main
+entry is deleted stays in it with the entry that carries it now, as its
+settings do.
+
+Each group is a config subentry of Dead Parrot. Deleting a group deletes its
+settings and its page, and its devices are in their automatic group again. An
+automatic group you delete comes back with its defaults at the next start.
 
 ## Battery type and changes
 
@@ -175,7 +202,8 @@ changes its waiting time keeps the level set for all devices.
   id. `entity_id` is for a fault or value sensor only, `device_id` may be any
   device of a group; without both the setting is for all devices.
   `group_id` is the id of the group's config subentry or the key of an
-  automatic group, such as `locks`. Own checks
+  automatic group, such as `locks`; a group of your own has its id only.
+  Own checks
   are changed with `dead_parrot.set_own_check`, see below.
 - A fault sensor without a default becomes a normal check once it has a
   level, waiting 5 minutes unless `after` is set. This does not reach a
@@ -205,7 +233,8 @@ changes its waiting time keeps the level set for all devices.
 - `dead_parrot.get_settings` returns every setting with its registry id,
   name and entity id and the built-in default it replaces, and every mute
   with its device id, name, check and end (`until`, null without an end). A
-  setting of a group has `group_id`, its key (`group`) and its `name`.
+  setting of a group has `group_id`, its key (`group`, null for a group of
+  your own) and its `name`.
   For `offline` of a device whose model the library knows, the default is
   the library's level and waiting time over those of its group, with
   `source: library`.

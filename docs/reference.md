@@ -74,7 +74,8 @@ Assistant, and the ids of a device's Health sensor and controls end in
 `_battery_replaced`, `_battery_replaced_now`, `_battery_change_yes` and `_battery_change_no` after the device's name; the names shown are
 translated. `<group>` is the key of a group: `pets`, `often_off`, `network`,
 `locks`, `solar`, `bluetooth`, `matter`, `zwave`, `zigbee`, `wifi` or `other`
-([checks.md](checks.md#offline)).
+([checks.md](checks.md#offline)), or the name of a group of one's own, in
+lower case with `_` for spaces ([settings.md](settings.md#groups-of-your-own)).
 
 ## Actions
 
@@ -87,7 +88,7 @@ translated. `<group>` is the key of a group: `pets`, `often_off`, `network`,
 | `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault or value sensor, one device, one group (`group_id`) or all. |
 | `dead_parrot.mute` | Administrators: mute a device (`device_id`) or one of its checks (`check`) `until` a date or a moment, without `until` until unmuted; an own check without a device by its `check` alone. |
 | `dead_parrot.unmute` | Administrators: end a mute earlier; without `check` every mute of the device. |
-| `dead_parrot.get_settings` | Administrators: returns every setting, each with the built-in default it replaces (for `offline` of a device the library's values over its group's, then with `source: library`; a setting of a group with `group_id`, its key `group` and `name`), every mute (`until` null without an end), the own checks (`own`, when there is one) and under `defaults` the built-in defaults for all devices of `offline` (the row "everything else"), `dropouts`, `battery`, `signal` and the waiting time of a fault sensor without a default. The fault and value tables are not in `defaults`; they are in [checks.md](checks.md). |
+| `dead_parrot.get_settings` | Administrators: returns every setting, each with the built-in default it replaces (for `offline` of a device the library's values over its group's, then with `source: library`; a setting of a group with `group_id`, its key `group`, null for a group of one's own, and `name`), every mute (`until` null without an end), the own checks (`own`, when there is one) and under `defaults` the built-in defaults for all devices of `offline` (the row "everything else"), `dropouts`, `battery`, `signal` and the waiting time of a fault sensor without a default. The fault and value tables are not in `defaults`; they are in [checks.md](checks.md). |
 | `dead_parrot.test_message` | Administrators: sends one test message, clearly marked, to every message target; with `urgent: true` as an urgent one while `urgent_breaks_through` is on. The answer lists the targets that `failed`. |
 | `dead_parrot.set_own_check` | Administrators: make an own check (`name`, `entity_id`, `condition`, `value`, `level`, `after` or `steps`, `urgent`), or change one with `check`. The answer has its `check`. |
 | `dead_parrot.remove_own_check` | Administrators: remove an own check (`check`) and its mutes. |

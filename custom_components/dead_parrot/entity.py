@@ -23,6 +23,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import slugify
 
 from . import batteries, groups, incidents
 from .baseline import BETTER
@@ -32,8 +33,9 @@ from .coordinator import (
     IntegrationConfigEntry,
     IntegrationCoordinator,
     group_ids,
+    own_groups,
 )
-from .defaults import GROUP_BY_KEY, Group
+from .defaults import Group
 from .levels import Answer, CheckResult, Level
 from .settings import until_to_json
 
@@ -447,13 +449,20 @@ class GroupEntity(CoordinatorEntity[IntegrationCoordinator]):
     ) -> None:
         super().__init__(coordinator)
         self._group_id = subentry.subentry_id
-        self._group_key: str = subentry.data[groups.KEY]
+        row = groups.row(subentry.data)
+        self._group_row = groups.OWN if row is None else row
         self._attr_translation_key = key
         # Not `<id>_<key>`: the device page follows its entities by that
         # ending, and would take these for its own.
         self._attr_unique_id = f"{subentry.subentry_id}-group-{key}"
-        # The same in every language (#62); only suggested.
-        self.entity_id = f"{platform}.{DOMAIN}_{self._group_key}_{key}"
+        # The same in every language (#62); only suggested. A group of one's
+        # own by its name, as the user wrote it.
+        name = (
+            slugify(subentry.title)
+            if row is groups.OWN
+            else subentry.data[groups.KEY]
+        )
+        self.entity_id = f"{platform}.{DOMAIN}_{name}_{key}"
         # `via_device` by identifier is deprecated: identifiers are unique
         # within a config entry only (docs/upstream.md, "Devices").
         main = dr.async_get(coordinator.hass).async_get_device_by_identifier(
@@ -470,7 +479,7 @@ class GroupEntity(CoordinatorEntity[IntegrationCoordinator]):
 
     @property
     def _group(self) -> Group:
-        return GROUP_BY_KEY[self._group_key]
+        return self._group_row
 
     @property
     def available(self) -> bool:
@@ -503,19 +512,19 @@ def async_follow_groups(
     make: Callable[[ConfigSubentry], list[Entity]],
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """The entities of every automatic group, added to its subentry; one
-    added later gets them on the next run. Home Assistant removes those of a
-    deleted subentry."""
+    """The entities of every group, added to its subentry; one added later
+    gets them on the next run. Home Assistant removes those of a deleted
+    subentry."""
     coordinator = entry.runtime_data.coordinator
     added: set[str] = set()
 
     @callback
     def _sync() -> None:
-        found = set(group_ids(entry).values())
+        found = {*group_ids(entry).values(), *own_groups(entry)}
         added.intersection_update(found)
         for subentry_id in sorted(found - added):
             subentry = entry.subentries[subentry_id]
-            if subentry.data[groups.KEY] not in GROUP_BY_KEY:
+            if groups.row(subentry.data) is None:
                 continue
             added.add(subentry_id)
             async_add_entities(make(subentry), config_subentry_id=subentry_id)

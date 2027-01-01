@@ -433,24 +433,50 @@ unter dem Gerät Dead Parrot, unter *Geräte*, mit:
   Geräte in der Gruppe sind. Die eigenen Geräte von Dead Parrot werden nie
   gezählt oder überwacht.
 
-`<group>` ist der Schlüssel der Gruppe. Beide Einstellungen sind nur für
-Administratoren. Stufe und Wartezeit kommen je für sich vom ersten, der sie
-setzt: das Gerät, seine Gruppe, alle Geräte, die Gerätebibliothek, die
-Tabelle. Eine Einstellung eines Geräts gilt also vor seiner Gruppe, eine
-Gruppe vor allen Geräten und jede eigene Einstellung vor der Bibliothek. Eine
-Stufe oder Wartezeit auf der Seite einer Gruppe verdeckt, was die Bibliothek
-über ein Modell darin weiss; der Ausweg ist eine Einstellung auf dem Gerät.
-Die Bibliothek verschiebt nie ein Gerät in eine andere Gruppe. `off` aus der
-Bibliothek schaltet die Prüfung für ein Modell aus, etwa für eine Art Gerät,
-die den grössten Teil des Tages weg ist; `critical` aus der Bibliothek ohne
-eigene Wartezeit wartet höchstens 15 Minuten. Die mitgelieferte Bibliothek
-hat noch keinen solchen Wert. Eine Änderung einer Gruppe gilt sofort und lädt Dead
-Parrot nicht neu, die ruhigen zehn Minuten nach einem Start beginnen also
-nicht von vorn.
+`<group>` ist der Schlüssel der Gruppe, oder der Name einer eigenen Gruppe in
+Kleinbuchstaben mit `_` statt Leerzeichen (`Back garden` wird `back_garden`).
+Beide Einstellungen sind nur für Administratoren. Stufe und Wartezeit kommen
+je für sich vom ersten, der sie setzt: das Gerät, seine Gruppe, alle Geräte,
+die Gerätebibliothek, die Vorgabe der Gruppe (die Tabelle). Eine Einstellung
+eines Geräts gilt also vor seiner Gruppe, eine Gruppe vor allen Geräten und
+jede eigene Einstellung vor der Bibliothek. Eine Stufe oder Wartezeit auf der
+Seite einer Gruppe verdeckt, was die Bibliothek über ein Modell darin weiss;
+der Ausweg ist eine Einstellung auf dem Gerät. Die Bibliothek verschiebt nie
+ein Gerät in eine andere Gruppe. `off` aus der Bibliothek schaltet die Prüfung
+für ein Modell aus, etwa für eine Art Gerät, die den grössten Teil des Tages
+weg ist; `critical` aus der Bibliothek ohne eigene Wartezeit wartet höchstens
+15 Minuten. Die mitgelieferte Bibliothek hat noch keinen solchen Wert. Eine
+Änderung einer Gruppe gilt sofort und lädt Dead Parrot nicht neu, die ruhigen
+zehn Minuten nach einem Start beginnen also nicht von vorn, und ein Problem,
+das schon gemeldet ist, wird nicht noch einmal gesendet.
 
-Jede Gruppe ist ein Untereintrag (config subentry) von Dead Parrot. Eine
-gelöschte Gruppe kommt beim nächsten Start mit ihren Standards zurück, ihre
-Einstellungen sind weg.
+#### Eigene Gruppen
+
+Unter *Einstellungen → Geräte & Dienste → Dead Parrot* legt **Gruppe
+hinzufügen** eine eigene Gruppe an:
+
+- **Name**: nicht leer und nicht der Name einer anderen Gruppe.
+- **Geräte**: beliebige Geräte. Ein Gerät ist nur in einer Gruppe: eines, das
+  hier gewählt wird, verlässt eine andere eigene Gruppe. Eine eigene Gruppe
+  geht den automatischen Gruppen vor.
+- **Wenn offline** und **Offline nach (Minuten)**: wie auf der Seite der
+  Gruppe. Ohne eigene Stufe ist eine eigene Gruppe *Vorgabe: morgen*, nach 720
+  Minuten, wie `other`. `critical` mit der Wartezeit, wie sie angezeigt wird,
+  wartet höchstens 15 Minuten.
+
+Das Zahnrad einer Gruppe ändert dasselbe: Name, Geräte, Stufe und Wartezeit
+einer eigenen Gruppe; Stufe und Wartezeit einer automatischen Gruppe. Stufe
+und Wartezeit sind nur einmal gespeichert, wie die Seite der Gruppe und
+`dead_parrot.set_check` sie speichern; das Formular zeigt, was gerade gilt.
+
+Ein Gerät, das aus Home Assistant gelöscht wird, verlässt seine Gruppe; ein
+Gerät, dessen Haupteintrag gelöscht wird, bleibt mit dem Eintrag darin, der es
+jetzt trägt, wie seine Einstellungen.
+
+Jede Gruppe ist ein Untereintrag (config subentry) von Dead Parrot. Wird eine
+Gruppe gelöscht, sind ihre Einstellungen und ihre Seite weg, und ihre Geräte
+sind wieder in ihrer automatischen Gruppe. Eine gelöschte automatische Gruppe
+kommt beim nächsten Start mit ihren Standards zurück.
 
 ### Batterietyp und Wechsel
 

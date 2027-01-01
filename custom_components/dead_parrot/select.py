@@ -19,7 +19,6 @@ from . import batteries, groups
 from .checks import OFFLINE
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
-from .defaults import GROUP_BY_KEY
 from .entity import (
     BatteryEntity,
     DeviceSettingEntity,
@@ -29,13 +28,12 @@ from .entity import (
     async_follow_groups,
     async_require_admin,
 )
+from .groups import CHOICES, DEFAULT_PREFIX
 from .settings import (
     AFTER,
     DEVICE,
     GROUP,
     LEVEL,
-    LEVELS,
-    OFF,
     Invalid,
     Key,
     Setting,
@@ -48,14 +46,9 @@ BATTERY_TYPE = "battery_type"
 NOT_ENTERED = "not_entered"
 WHEN_OFFLINE = "when_offline"
 _SUFFIX = f"_{WHEN_OFFLINE}"
-# The default is an option of its own per level, so that it says what it
-# means; a device offers only the one that applies to it.
-DEFAULT_PREFIX = "default_"
 # Where the default option of a device takes its values from (#103).
 SOURCE_LIBRARY = batteries.LIBRARY
 SOURCE_DEFAULT = "default"
-# Highest level first, as the issue (#73) lists them.
-CHOICES = (*reversed(LEVELS), OFF)
 
 
 async def async_setup_entry(
@@ -151,10 +144,11 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
         if raw is None:
             level = devices.settings.offline_default(None)
         else:
+            group_id, group = devices.group_of(self._device_id)
             level = devices.settings.offline_default(
-                raw.default,
-                devices.group_ids.get(raw.group),
-                GROUP_BY_KEY[raw.group].after,
+                None if raw.service else group.default,
+                group_id,
+                group.after,
                 devices.offline_library(self._device_id),
             )
         return f"{DEFAULT_PREFIX}{level}"
@@ -168,7 +162,7 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
         if from_library is None or raw is None:
             return SOURCE_DEFAULT
         above = devices.settings.resolve(
-            OFFLINE, None, group_id=devices.group_ids.get(raw.group)
+            OFFLINE, None, group_id=devices.group_id(self._device_id)
         )
         if (from_library.level is not None and above.level is None) or (
             from_library.after is not None and above.after is None
@@ -210,7 +204,6 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
             self.current_option,
             self.extra_state_attributes,
         )
-
 
 
 class GroupWhenOfflineSelect(GroupEntity, _LevelSelect):

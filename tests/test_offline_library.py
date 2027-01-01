@@ -48,6 +48,7 @@ from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
 )
 from .test_notify import PHONE, _options, _phone, _with
 from .test_offline_after import _number
+from .test_own_groups import _add, _own
 
 MINUTE = timedelta(minutes=1)
 DOOR = ("Example", "Door 1")
@@ -276,6 +277,37 @@ async def test_the_library_before_the_default_of_the_group(
         await _call(hass, "set_check", check="offline", device_id=away.id, after=30)
     await _call(hass, "set_check", check="offline", device_id=away.id, level="daily")
     assert _number(hass, away).state == "720"
+
+
+async def test_the_library_before_the_default_of_a_group_of_ones_own(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, entries
+) -> None:
+    freezer.move_to(T0)
+    entries(_entry(DOOR, level="critical"))
+    door, plain = _of_model(hass, DOOR), _of_model(hass, PLAIN)
+    tv = _loaded(hass, add_device(hass, "cast", (LIGHT,)))
+    await _setup(hass, config_entry)
+    assert _select(hass, tv).state == "default_off"
+
+    await _add(hass, config_entry, "Garden", [door.id, plain.id, tv.id])
+    garden = _own(config_entry)["Garden"].subentry_id
+    # Nothing set for the group: the library, then the default of the group.
+    assert _select(hass, door).state == "default_critical"
+    assert _select(hass, door).attributes["source"] == "library"
+    assert _number(hass, door).state == "15"
+    assert _select(hass, plain).state == "default_daily"
+    assert _select(hass, plain).attributes["source"] == "default"
+    # The group switches the check on, so a waiting time alone is enough.
+    assert _select(hass, tv).state == "default_daily"
+    await _call(hass, "set_check", check="offline", device_id=tv.id, after=30)
+    assert _number(hass, tv).state == "30"
+
+    # What is set for the group is the user's and wins over the library.
+    await _call(hass, "set_check", check="offline", group_id=garden, level="info")
+    await _call(hass, "set_check", check="offline", group_id=garden, after=90)
+    assert _select(hass, door).state == "default_info"
+    assert _select(hass, door).attributes["source"] == "default"
+    assert _number(hass, door).state == "90"
 
 
 async def test_the_shipped_library_changes_no_device(
