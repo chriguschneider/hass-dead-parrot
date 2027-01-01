@@ -232,3 +232,24 @@ set_messages:
             - auto
             - de
             - en
+set_group:
+  fields:
+    group_id:
+      example: "01JGARDEN0000000000000000"
+      selector:
+        text:
+    name:
+      example: "Garden"
+      selector:
+        text:
+    devices:
+      selector:
+        device:
+          multiple: true
+remove_group:
+  fields:
+    group_id:
+      required: true
+      example: "01JGARDEN0000000000000000"
+      selector:
+        text:
