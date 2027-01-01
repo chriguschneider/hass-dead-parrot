@@ -55,6 +55,9 @@ def explained(cause: str) -> CheckResult:
 
 
 def house(health: dict[str, dict[str, CheckResult]], **kw: Any) -> House:
+    # These tests are about the content without expressions, the same as
+    # before them (#185); `test_quips.py` has the others.
+    kw.setdefault("plain", True)
     devices = kw.pop("devices", None)
     if devices is None:
         devices = {d: Device(d.replace("_", " ").title()) for d in health}

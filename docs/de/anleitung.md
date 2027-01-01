@@ -941,6 +941,7 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 | `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel; fehlt ein Wechsel, den Dead Parrot selbst eingetragen hat, ist er zurückgenommen). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
 | `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note`, `replaced` (jeder Wechsel, der älteste zuerst) und `question` (die offene Frage zu einem erkannten Wechsel mit `moment`, `sure` und `asked`, sonst null). Einmal für alle Geräte: `yes_in_a_row` (Ja auf `sure`-Fragen hintereinander) und `yes_needed` (5: ab dann wird ein `sure`-Wechsel ohne Frage eingetragen). |
 | `dead_parrot.answer_battery_change` | Administratoren: die offene Frage zu einem Batteriewechsel eines Geräts (`device_id`) mit `changed` beantworten (`true` trägt den Wechsel zum gefundenen Zeitpunkt ein, `false` trägt nichts ein), wie *Batteriewechsel: ja* und *nein* und das Telefon. Ohne offene Frage abgelehnt; anders als *Batteriewechsel: nein* nimmt sie nie einen ohne Frage eingetragenen Wechsel zurück. |
+| `dead_parrot.set_page` | Administratoren: die Option `plain` der Seite ändern (`true` oder `false`); alle anderen Optionen bleiben. Eine Änderung lädt die Integration neu wie das Speichern der Optionen, derselbe Wert nicht. |
 | `dead_parrot.set_messages` | Administratoren: die Optionen des Abschnitts *Meldungen* ändern, mit `targets` (eine Liste; leer heisst keine Meldungen), `summary_time`, `urgent_breaks_through`, `say_when_over` und `language` (`auto`, `de`, `en`), jedes davon nach Wahl. Nur die angegebenen Felder ändern sich; alle anderen Optionen bleiben. Eine Änderung lädt die Integration neu wie das Speichern der Optionen, dieselben Werte nicht. Abgelehnt ohne Feld und für ein Ziel, das weder eine notify-Aktion oder -Entität noch schon gewählt ist. |
 | `dead_parrot.set_group` | Administratoren: eine eigene Gruppe mit `name` und `devices` (eine Liste) anlegen, oder eine mit `group_id` ändern: dann ändern sich nur die angegebenen Felder. Die Antwort hat ihre `group_id`. Ein hier gewähltes Gerät verlässt die eigene Gruppe, in der es war; zwei Registereinträge eines Geräts zählen einmal. Nach den Regeln des Formulars: abgelehnt für einen leeren Namen, den Namen einer anderen Gruppe, ein unbekanntes Gerät, eine unbekannte Gruppe und eine automatische Gruppe. Stufe und Wartezeit: `set_check` mit `group_id`. Nichts davon lädt die Integration neu. |
 | `dead_parrot.remove_group` | Administratoren: eine eigene Gruppe (`group_id`) löschen, wie Home Assistant es tut: ihre Geräte sind wieder in ihrer automatischen Gruppe, ihre Einstellungen sind gelöscht. Abgelehnt für eine unbekannte oder automatische Gruppe. |
@@ -965,6 +966,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 | `urgent_breaks_through` | Abschnitt *Meldungen*: Prüfungen mit `urgent` durchbrechen ein stummes Telefon. | ein |
 | `say_when_over` | Abschnitt *Meldungen*: eine kritische Meldung durch eine ersetzen, die sagt, dass es vorbei ist und wie lange es dauerte. Aus: sie wird nur entfernt. | ein |
 | `language` | Abschnitt *Meldungen*: Sprache der Meldungen, `auto` (die von Home Assistant), `de` oder `en`. | `auto` |
+| `plain` | Die Seite: keine Ausdrücke mit Anspielung auf den Papagei, und schlichte Symbole in der Seitenleiste. Nicht im Formular der Optionen, aber es bleibt beim Speichern erhalten: ändern Sie es mit `dead_parrot.set_page`. Meldungen, Entitäten und die Karte sind in beiden Fällen schlicht. | aus |
 
 ## Meldungen
 
@@ -1078,6 +1080,33 @@ baut Home Assistant eine offene Seite neu auf, die dort weitermacht, wo Sie
 waren. Ein Name oder Symbol, das Sie dem Eintrag in Home Assistant gegeben
 haben, gewinnt: Mit einem eigenen Namen steht keine Zahl da, mit einem eigenen
 Symbol kein Zustand. Nur Administratoren sehen den Eintrag.
+
+### Ausdrücke des Papageis
+
+Die Seite darf kurze Ausdrücke mit Anspielung auf den Papagei zeigen. Sie stehen
+**zusätzlich** zur schlichten Aussage, was, wo, wie viele und seit wann; sie
+ersetzen sie nie.
+
+| Was | Ausdruck |
+|---|---|
+| `offline`, kritisch | Ex-Papagei |
+| `dropouts` | Nur betäubt |
+| `signal` | Sehnt sich nach den Fjorden |
+| Batterie schwach | Müde vom Krächzen |
+| ein stummgeschaltetes Problem | Ruht sich nur aus |
+| Wert- oder eigene Prüfung mit `older_than` oder `not_reported` | An die Stange genagelt |
+| alles in Ordnung | Prächtiges Gefieder |
+
+Alles andere hat keinen, vor allem keine Störung (Rauch, Wasser, Gas). Sind alle
+Geräte unter *Jetzt* `offline`, heisst der Satz oben «2 Ex-Papageien». Meldungen
+an das Telefon, Entitäten, Diagnose, die Karte und der Name des Eintrags in der
+Seitenleiste sind immer schlicht.
+
+Der Schalter **Ich habe keinen Humor** (Option `plain`, Aktion
+`dead_parrot.set_page`) schaltet die Ausdrücke aus, und die Seitenleiste zeigt
+statt des Papageis `mdi:check-circle` (in Ordnung), `mdi:alert-circle` (bald),
+`mdi:close-circle` (jetzt) und `mdi:help-circle` (nicht bekannt); die Zahl bleibt.
+Er ist am Anfang aus, auch nach einem Update.
 
 ## Dashboard
 

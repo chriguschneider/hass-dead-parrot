@@ -426,3 +426,30 @@ build an open page anew, which goes on where you were. A name or symbol you gave
 the entry in Home Assistant wins: with a name of your own the number is not
 shown, with a symbol of your own the state is not. Only administrators see the
 entry.
+
+### Expressions of the parrot
+
+The page may use short expressions that allude to the parrot. They come **in
+addition to** the plain statement (what, where, how many, since when), never
+instead of it.
+
+| What | Expression |
+|---|---|
+| `offline`, critical | Ex-parrot |
+| `dropouts` | Only stunned |
+| `signal` | Pining for the fjords |
+| battery low | Tired from squawking |
+| a muted problem | Only resting |
+| a value or own check with `older_than` or `not_reported` | Nailed to the perch |
+| everything is fine | Beautiful plumage |
+
+Everything else has none, above all no fault (smoke, water, gas). When every
+device in *Now* is offline, the sentence on top says "2 ex-parrots". Messages to
+the phone, entities, diagnostics, the card and the name of the entry in the
+sidebar are plain either way.
+
+The switch **I have no sense of humour** (option `plain`, action
+`dead_parrot.set_page`) turns the expressions off, and the sidebar shows
+`mdi:check-circle` (in order), `mdi:alert-circle` (soon), `mdi:close-circle`
+(now) and `mdi:help-circle` (not known) instead of the parrot; the number stays.
+It is off from the start, also after an update.

@@ -107,6 +107,9 @@ Section 5 is the answer, as far as it only **shows**. Solving is section 12.
   button is simpler than two that take turns. Plain HTML elements with Home
   Assistant's CSS variables work in every version and follow the theme.
 - Looked at again when a form needs a real device or entity picker.
+- **Amendment 2027-01-01 (decided by the owner, #185): expressions.** The words of the
+  expressions are not in `texts.js`: Python sends them, in the language of the user, as
+  the field `quip` (section 10). The page only shows them, with `textContent`.
 
 ### 2. In the sidebar
 
@@ -323,6 +326,9 @@ JavaScript draws, translates fixed labels and calls actions.
   group of one's own are forms with *Save*.
 - Radios, excluded devices and the other options stay in the gear; a link leads
   there.
+- **Amendment 2027-01-01 (#185):** what concerns the page itself has the switch "I have
+  no sense of humour" (`plain`, section 10). The tab `settings` carries its value in
+  `page`; the switch calls `set_page`. It is built in its own task.
 
 ### 9. New and wider actions, for administrators
 
@@ -333,6 +339,9 @@ JavaScript draws, translates fixed labels and calls actions.
 - `set_group`, `remove_group`: groups of one's own only, with the code of the form
   that exists.
 - `set_messages`: only the fields given.
+- **Amendment 2027-01-01 (#185):** `set_page` with `plain` (true or false) changes only
+  the option `plain` and leaves every other option, as `set_messages` does. Off is stored
+  as a missing key.
 
 ### 10. Language, look, states
 
@@ -373,7 +382,41 @@ JavaScript draws, translates fixed labels and calls actions.
   appears only when that is known.**
   A critical problem comes before "just started".
 - Names are written with `textContent`, never as HTML.
-- **Humour:** name and logo only, as the shared design says. So no switch either.
+- **Humour: name and logo only, as the shared design says. So no switch either.**
+  **Replaced on 2027-01-01 (decided by the owner, #185)** by the following.
+  - The page may use seven short expressions that allude to the parrot. They are
+    **added** to the plain statement (what is wrong, where, how many, since when), never
+    instead of it. One table in `texts.py` (`QUIPS`) maps check to expression:
+
+    | What | German | English |
+    |---|---|---|
+    | `offline`, critical | Ex-Papagei | Ex-parrot |
+    | `dropouts` | Nur betäubt | Only stunned |
+    | `signal` | Sehnt sich nach den Fjorden | Pining for the fjords |
+    | battery low | Müde vom Krächzen | Tired from squawking |
+    | a muted problem | Ruht sich nur aus | Only resting |
+    | value or own check with `older_than` or `not_reported` | An die Stange genagelt | Nailed to the perch |
+    | everything is fine | Prächtiges Gefieder | Beautiful plumage |
+
+    Nothing else has one, above all not `fault` (smoke, water, gas), and `offline` that
+    is not critical has none. These seven are all; no other words, no whole lines of
+    a sketch.
+  - Every entry of *Today* and every row of the muted problems has the field `quip`: the
+    expression in the language of the user, or `null`. Title and subtitle stay. A merged
+    entry has it when all its devices have the same one; muted wins over the check.
+  - The sentence on top: when all devices in *Now* are `offline` the title is
+    "1 Ex-Papagei" / "{n} Ex-Papageien" and the subtitle begins with the plain title as a
+    sentence; with any other critical problem the title stays plain. When everything is
+    fine the title is "Prächtiges Gefieder" and the subtitle begins with "Alles in
+    Ordnung." followed by the plain subtitle. All other rows stay plain.
+  - **Plain whatever the setting:** messages to the phone, notifications, entities and
+    their attributes, actions, log, diagnostics, the card, the name of the entry in the
+    sidebar (ADR-0008 section 7 stays valid for messages).
+  - **Setting `plain`,** "I have no sense of humour" of the shared design: an option of
+    the entry, off from the start, also for those who update (a missing key is off). On,
+    every `quip` is `null` and the sentences on top are the plain ones. The tab
+    `settings` has its value (`page.plain`), `set_page` changes it, and the form of the
+    gear keeps it when it saves other options.
 
 ### 11. The card
 
@@ -430,6 +473,11 @@ this" for a device that cannot be judged. Both exist as actions already
   the list of panels and builds an open page anew.
 - A reload of the entry changes nothing. If Dead Parrot is not running for more than
   ten seconds, the state is not known.
+- **Amendment 2027-01-01 (#185): with `plain` on** the symbols are `mdi:check-circle`
+  (in order), `mdi:alert-circle` (soon), `mdi:close-circle` (now) and `mdi:help-circle`
+  (not known) instead of the parrot and the bird; the name and the number are the same.
+  A change of the setting shows at once, not after the ten seconds, and not with the
+  next change of a device.
 - **A name or symbol somebody has set wins.** With a name of their own the number is
   not shown, with a symbol of their own the state is not.
 

@@ -243,7 +243,7 @@ def test_the_reason_translated_or_as_given() -> None:
 
 @pytest.mark.parametrize(
     ("language", "title"),
-    [("de-CH", "Alles in Ordnung"), ("fr", "Everything is fine")],
+    [("de-CH", "Prächtiges Gefieder"), ("fr", "Beautiful plumage")],
 )
 async def test_the_content_at_once_in_the_language(
     hass: HomeAssistant,
@@ -1192,6 +1192,7 @@ async def test_the_setup_tab(
             "name": "Cellar humidity",
             "room": None,
             "about": "Cellar too damp",
+            "quip": "Ruht sich nur aus",
             "until": None,
         },
         {
@@ -1200,6 +1201,7 @@ async def test_the_setup_tab(
             "name": "Garden sensor",
             "room": "Shed",
             "about": "Batterie schwach",
+            "quip": "Ruht sich nur aus",
             "until": until.isoformat(),
         },
         {
@@ -1208,6 +1210,7 @@ async def test_the_setup_tab(
             "name": "Hall lamp",
             "room": None,
             "about": "Alle Prüfungen",
+            "quip": "Ruht sich nur aus",
             "until": None,
         },
     ]
