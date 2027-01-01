@@ -270,6 +270,59 @@ def test_only_muted_problem_is_in_no_block() -> None:
     assert content["needs_you"] == 0
 
 
+def test_fine_says_how_many_devices_are_muted() -> None:
+    found = house(
+        {
+            "quiet": {BATTERY: muted(LOW), SIGNAL: muted(WEAKER), OFFLINE: OK},
+            "hushed": {OFFLINE: muted(GONE)},
+            "calm": {OFFLINE: muted(OK)},
+            "fine": {OFFLINE: OK},
+        }
+    )
+    for lang, subtitle in (
+        (EN, "4 devices checked. 2 muted."),
+        (DE, "4 Geräte geprüft. 2 stumm."),
+    ):
+        content = build(found, lang)
+        assert content["title"] in ("Everything is fine", "Alles in Ordnung")
+        assert content["tone"] == overview.OK
+        assert content["needs_you"] == 0
+        assert content["subtitle"] == subtitle
+    # The field counts problems, the sentence devices.
+    assert build(found)["muted"] == 3
+
+
+def test_muted_device_is_not_counted_twice() -> None:
+    found = house(
+        {
+            # In *Good to know* already.
+            "weak": {SIGNAL: LOW_INFO, BATTERY: muted(LOW)},
+            # Hidden by the integration that is not running.
+            "mower": {OFFLINE: OK, BATTERY: muted(LOW)},
+            "new": {OFFLINE: UNKNOWN},
+            "quiet": {BATTERY: muted(LOW)},
+            "fine": {OFFLINE: OK},
+        },
+        integrations=[
+            Integration(
+                "acme",
+                "Acme Cloud",
+                NOW - timedelta(minutes=13),
+                False,
+                texts.RETRY,
+                (),
+                ("mower",),
+            )
+        ],
+    )
+    content = build(found)
+    assert content["title"] == "Everything is fine"
+    assert content["subtitle"] == "2 things good to know. 1 cannot be judged, 1 muted."
+    assert build(found, DE)["subtitle"] == (
+        "2 Dinge gut zu wissen. 1 nicht beurteilbar, 1 stumm."
+    )
+
+
 def test_device_is_listed_once_with_its_other_problems() -> None:
     content = build(house({"a": {SMOKE: FIRE, BATTERY: LOW, SIGNAL: WEAKER}}))
     assert ids(content, overview.NOW) == ["device:a"]
