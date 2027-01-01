@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 
+from .batteries import Question
 from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, OWN, SIGNAL, VALUE
 from .checks.battery import LOW
 from .checks.fault import LOST
@@ -602,6 +603,26 @@ def render(message: Message, lang: str, now: datetime, names: Names) -> tuple[st
     return "", ""
 
 
+def question_texts(
+    question: Question, lang: str, now: datetime, names: Names
+) -> tuple[str, str]:
+    """The question and how the battery rose: ("Battery replaced on 3
+    November?", "It went from 12 to 100 %."); the second is empty when the
+    levels are not known."""
+    de = lang == DE
+    when = day(names.local_day(question.moment), lang, now)
+    asked = f"Batterie am {when} gewechselt?" if de else f"Battery replaced on {when}?"
+    if question.before is None or question.level is None:
+        return asked, ""
+    before, level = _number(round(question.before)), _number(round(question.level))
+    rose = (
+        f"Sie stieg von {before} auf {level} %."
+        if de
+        else f"It went from {before} to {level} %."
+    )
+    return asked, rose
+
+
 def _question(
     message: Message, lang: str, now: datetime, names: Names
 ) -> tuple[str, str]:
@@ -610,21 +631,8 @@ def _question(
     de = lang == DE
     if message.buttons:
         question = message.questions[0]
-        when = day(names.local_day(question.moment), lang, now)
-        text = (
-            f"Batterie am {when} gewechselt?"
-            if de
-            else f"Battery replaced on {when}?"
-        )
-        if question.before is not None and question.level is not None:
-            before, level = _number(round(question.before)), _number(
-                round(question.level)
-            )
-            text += (
-                f" Sie stieg von {before} auf {level} %."
-                if de
-                else f" It went from {before} to {level} %."
-            )
+        asked, rose = question_texts(question, lang, now, names)
+        text = f"{asked} {rose}" if rose else asked
         return names.device(question.device), text
     count = message.total
     devices = [names.device(q.device) for q in message.questions]
@@ -667,3 +675,314 @@ def for_test_message(lang: str, *, urgent: bool) -> tuple[str, str]:
     if urgent:
         text += " It is urgent and also reaches a silent phone."
     return "Dead Parrot: test message", text
+
+
+# --- the page (ADR-0014) ----------------------------------------------------
+
+# Rows of the sentence on top; the first that fits wins (#143). A critical
+# problem is the row `CRITICAL`.
+EMPTY = "empty"
+STARTING = "starting"
+UNKNOWN = "unknown"
+DAILY = "daily"
+FINE = "fine"
+
+# What Home Assistant does with an integration that is not loaded (#143).
+RETRY = "retry"
+FAILED = "failed"
+STUCK = "stuck"
+SIGN_IN = "sign_in"
+INTEGRATION_STATES: Mapping[str, tuple[str, str]] = {
+    RETRY: (
+        "Home Assistant kann die Integration nicht starten und versucht es weiter.",
+        "Home Assistant cannot start the integration and keeps trying.",
+    ),
+    FAILED: (
+        "Home Assistant konnte die Integration nicht starten und versucht es "
+        "nicht von selbst wieder.",
+        "Home Assistant could not start the integration and does not try again "
+        "by itself.",
+    ),
+    STUCK: (
+        "Die Integration hängt. Erst ein Neustart von Home Assistant versucht es "
+        "wieder.",
+        "The integration is stuck. Only a restart of Home Assistant tries again.",
+    ),
+    SIGN_IN: (
+        "Home Assistant verlangt eine neue Anmeldung.",
+        "Home Assistant asks for a new sign-in.",
+    ),
+}
+# Set in #143: at most this many different reasons, each cut at this length.
+MAX_REASONS = 3
+MAX_REASON = 200
+
+
+def _counted(count: int, lang: str, de: tuple[str, str], en: tuple[str, str]) -> str:
+    """The singular or plural text of the language, `{n}` the count."""
+    one, many = de if lang == DE else en
+    return (one if count == 1 else many).format(n=count)
+
+
+def _devices(count: int, lang: str) -> str:
+    return _counted(count, lang, ("1 Gerät", "{n} Geräte"), ("1 device", "{n} devices"))
+
+
+def clock(moment: datetime, names: Names) -> str:
+    """The local time of a moment: "08:12"."""
+    local = moment if names.tz is None else moment.astimezone(names.tz)
+    return local.strftime("%H:%M")
+
+
+@dataclass(frozen=True, slots=True)
+class Headline:
+    """What the sentence on top says, in numbers of devices (#143).
+
+    `row` is `EMPTY`, `CRITICAL`, `STARTING`, `UNKNOWN`, `DAILY` or `FINE`.
+    `integrations` counts those in *Soon*; `things` the devices in *Good to
+    know*, each once, and the integrations there. `judged_from` is the end of
+    the startup grace, None when it is not known.
+    """
+
+    row: str
+    critical: int = 0
+    daily: int = 0
+    integrations: int = 0
+    judged_from: datetime | None = None
+    missing: int = 0
+    things: int = 0
+    checked: int = 0
+    unknown: int = 0
+
+
+def _not_running(count: int, lang: str) -> str:
+    return _counted(
+        count,
+        lang,
+        ("1 Integration läuft nicht.", "{n} Integrationen laufen nicht."),
+        ("1 integration is not running.", "{n} integrations are not running."),
+    )
+
+
+def _headline_critical(found: Headline, lang: str) -> tuple[str, str]:
+    title = _counted(
+        found.critical,
+        lang,
+        ("1 Gerät braucht dich jetzt", "{n} Geräte brauchen dich jetzt"),
+        ("1 device needs you now", "{n} devices need you now"),
+    )
+    parts = []
+    if found.daily:
+        parts.append(
+            _counted(
+                found.daily,
+                lang,
+                (
+                    "1 weiteres kannst du heute ansehen.",
+                    "{n} weitere kannst du heute ansehen.",
+                ),
+                ("You can look at 1 more today.", "You can look at {n} more today."),
+            )
+        )
+    if found.integrations:
+        parts.append(_not_running(found.integrations, lang))
+    if not parts:
+        parts.append(
+            "Sonst ist heute nichts zu tun."
+            if lang == DE
+            else "Nothing else to do today."
+        )
+    return title, " ".join(parts)
+
+
+def _headline_starting(found: Headline, lang: str, names: Names) -> tuple[str, str]:
+    de = lang == DE
+    if found.judged_from is None:
+        parts = [
+            "Gleich werden die Geräte beurteilt."
+            if de
+            else "Devices are judged in a moment."
+        ]
+    else:
+        at = clock(found.judged_from, names)
+        parts = [
+            f"Geräte werden ab {at} beurteilt."
+            if de
+            else f"Devices are judged from {at} on."
+        ]
+    if found.missing:
+        parts.append(
+            _counted(
+                found.missing,
+                lang,
+                ("1 ist noch nicht wieder da.", "{n} sind noch nicht wieder da."),
+                ("1 is not back yet.", "{n} are not back yet."),
+            )
+        )
+    title = (
+        "Home Assistant ist gerade gestartet"
+        if de
+        else "Home Assistant has just started"
+    )
+    return title, " ".join(parts)
+
+
+def _headline_daily(found: Headline, lang: str) -> tuple[str, str]:
+    parts = []
+    if found.daily:
+        parts.append(
+            _counted(
+                found.daily,
+                lang,
+                (
+                    "1 Gerät solltest du heute ansehen.",
+                    "{n} Geräte solltest du heute ansehen.",
+                ),
+                ("1 device to look at today.", "{n} devices to look at today."),
+            )
+        )
+    if found.integrations:
+        parts.append(_not_running(found.integrations, lang))
+    return ("Nichts Dringendes" if lang == DE else "Nothing urgent"), " ".join(parts)
+
+
+def _headline_fine(found: Headline, lang: str) -> tuple[str, str]:
+    if found.things:
+        parts = [
+            _counted(
+                found.things,
+                lang,
+                ("1 Ding gut zu wissen.", "{n} Dinge gut zu wissen."),
+                ("1 thing good to know.", "{n} things good to know."),
+            )
+        ]
+    else:
+        parts = [
+            _counted(
+                found.checked,
+                lang,
+                ("1 Gerät geprüft.", "{n} Geräte geprüft."),
+                ("1 device checked.", "{n} devices checked."),
+            )
+        ]
+    if found.unknown:
+        parts.append(
+            _counted(
+                found.unknown,
+                lang,
+                ("1 lässt sich nicht beurteilen.", "{n} lassen sich nicht beurteilen."),
+                ("1 cannot be judged.", "{n} cannot be judged."),
+            )
+        )
+    return ("Alles in Ordnung" if lang == DE else "Everything is fine"), " ".join(parts)
+
+
+def headline(found: Headline, lang: str, names: Names) -> tuple[str, str]:
+    """Title and subtitle of the sentence on top of the page."""
+    if found.row == EMPTY:
+        if lang == DE:
+            return (
+                "Noch nichts zu überwachen",
+                "Sobald Home Assistant Geräte hat, erscheinen sie hier.",
+            )
+        return (
+            "Nothing to watch yet",
+            "Devices show here as soon as Home Assistant has some.",
+        )
+    if found.row == CRITICAL:
+        return _headline_critical(found, lang)
+    if found.row == STARTING:
+        return _headline_starting(found, lang, names)
+    if found.row == UNKNOWN:
+        if lang == DE:
+            return (
+                "Noch lässt sich kein Gerät beurteilen",
+                "Das dauert nach dem Einrichten einen Moment.",
+            )
+        return "No device can be judged yet", "This takes a moment after setup."
+    if found.row == DAILY:
+        return _headline_daily(found, lang)
+    return _headline_fine(found, lang)
+
+
+def integration_subtitle(devices: int, delta: timedelta, lang: str) -> str:
+    """The subtitle: "Integration läuft nicht · 3 Geräte · seit 13 Minuten"."""
+    d = duration(delta, lang, since=True)
+    if lang == DE:
+        return f"Integration läuft nicht · {_devices(devices, lang)} · seit {d}"
+    return f"integration is not running · {_devices(devices, lang)} · for {d}"
+
+
+def integration_text(state: str, reasons: tuple[str, ...], lang: str) -> str:
+    """What Home Assistant does, and at most three different reasons."""
+    parts = []
+    if state in INTEGRATION_STATES:
+        parts.append(_pick(INTEGRATION_STATES[state], lang))
+    seen: list[str] = []
+    for reason in reasons:
+        cut = reason.strip()[:MAX_REASON]
+        if cut and cut not in seen:
+            seen.append(cut)
+    for reason in seen[:MAX_REASONS]:
+        parts.append(
+            f"Grund laut Home Assistant: «{reason}»"
+            if lang == DE
+            else f'Reason given by Home Assistant: "{reason}"'
+        )
+    return " ".join(parts)
+
+
+def missing_title(count: int, lang: str) -> str:
+    """The title: "6 Geräte sind seit dem Neustart noch nicht wieder da"."""
+    return _counted(
+        count,
+        lang,
+        (
+            "1 Gerät ist seit dem Neustart noch nicht wieder da",
+            "{n} Geräte sind seit dem Neustart noch nicht wieder da",
+        ),
+        (
+            "1 device is not back since the restart",
+            "{n} devices are not back since the restart",
+        ),
+    )
+
+
+def started_at(moment: datetime, lang: str, now: datetime, names: Names) -> str:
+    """When it started: "Home Assistant started at 08:02", with the day when
+    not today."""
+    at = clock(moment, names)
+    if names.local_day(moment) != names.local_day(now):
+        at = f"{day(names.local_day(moment), lang, now)}, {at}"
+    if lang == DE:
+        return f"Home Assistant startete um {at}"
+    return f"Home Assistant started at {at}"
+
+
+def not_back(lang: str) -> str:
+    """A device whose cause is over and that is not back yet."""
+    return "Noch nicht wieder da" if lang == DE else "Not back yet"
+
+
+def heading(problem: Problem, lang: str, names: Names) -> str:
+    """What a problem is, as a heading: "Batterie schwach"."""
+    return _capitalized(label(problem, lang, names))
+
+
+def with_devices(what: str, count: int, lang: str) -> str:
+    """With a count: "Batterie schwach · 4 Geräte"; without `what` the count
+    alone."""
+    return f"{what} · {_devices(count, lang)}" if what else _devices(count, lang)
+
+
+def together(count: int, lang: str) -> tuple[str, str]:
+    """Subtitle and text of a shared incident (ADR-0004)."""
+    if lang == DE:
+        return (
+            f"{_devices(count, lang)} · gleichzeitig",
+            "Sie haben gleichzeitig begonnen, wohl aus einem gemeinsamen Grund.",
+        )
+    return (
+        f"{_devices(count, lang)} · at the same time",
+        "They began together, probably for one reason.",
+    )
