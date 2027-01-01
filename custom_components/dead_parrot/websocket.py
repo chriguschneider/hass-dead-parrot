@@ -272,7 +272,7 @@ def ws_devices(
 ) -> None:
     """Every watched device once, by its main id, with the subentry id of
     its group: what can be chosen for a group of one's own."""
-    coordinator = _loaded_coordinator(hass)
+    coordinator = loaded_coordinator(hass)
     if coordinator is None:
         connection.send_error(
             msg["id"], websocket_api.ERR_NOT_FOUND, "Dead Parrot is not loaded"
