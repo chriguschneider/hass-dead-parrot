@@ -266,6 +266,10 @@ def test_english() -> None:
         (timedelta(hours=47), DE, True, "47 Stunden"),
         (timedelta(days=2), DE, True, "2 Tagen"),
         (timedelta(days=2), DE, False, "2 Tage"),
+        # "seit" and "vor" take the dative: 1 and 2 of hour and day
+        (timedelta(hours=2), DE, True, "2 Stunden"),
+        (timedelta(hours=24), DE, True, "24 Stunden"),
+        (timedelta(days=3), DE, True, "3 Tagen"),
         (timedelta(days=1, hours=23), EN, False, "47 hours"),
         (timedelta(days=3), EN, True, "3 days"),
         (timedelta(minutes=1), EN, True, "1 minute"),

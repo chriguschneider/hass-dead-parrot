@@ -155,6 +155,16 @@ describe('the address', () => {
     expect($(page, 'section.box[data-box="muted"]')).not.toBeNull();
   });
 
+  it('draws the row of the way back: a round arrow button, then the title', async () => {
+    const { page } = await open('/setup/muted');
+    const way = $(page, '.way-back');
+    expect([...way.children].map((child) => child.tagName)).toEqual(['BUTTON', 'H1']);
+    expect(way.querySelector('button path').getAttribute('d')).toBe(
+      'M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z',
+    );
+    expect(way.querySelector('h1').textContent).toBe('Muted');
+  });
+
   it('knows only the areas that work', () => {
     expect(tabOfPath('/dead_parrot/setup/messages').key).toBe('settings');
     expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['messages', 'groups', 'muted']);

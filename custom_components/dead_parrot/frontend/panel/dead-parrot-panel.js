@@ -155,7 +155,9 @@ i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
 .check{display:flex;align-items:center;gap:12px;min-height:44px}
 .check input{flex:none;width:24px;height:24px;margin:0}
 .pick{max-height:280px;overflow:auto;padding:0 12px;border:1px solid var(--field-line);border-radius:8px;background:var(--card-background-color)}
-.back{display:flex;align-items:center;gap:4px;margin:0 0 4px -12px}
+.way-back{display:flex;align-items:center;gap:12px;min-height:44px}
+.way-back h1{flex:1;min-width:0}
+.way-back .icon{flex:none;border-radius:50%;background:var(--soft)}
 `;
 
 /** The menu button is there when narrow or the sidebar is always hidden, never in kiosk mode. */

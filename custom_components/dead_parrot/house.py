@@ -64,6 +64,16 @@ class Floor:
 
     id: str
     name: str
+    level: int | None = None
+
+
+def floors_top_down(floors: Iterable[Floor]) -> list[Floor]:
+    """The highest floor first, by its level; floors without a level come after
+    those with one, in the order given (the sort is stable)."""
+    return sorted(
+        floors,
+        key=lambda floor: (floor.level is None, -(floor.level or 0)),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -324,7 +334,7 @@ def house(
     floor_ids = {floor.id for floor in layout.floors}
     floors = []
     for floor_id, floor_name in [
-        *((floor.id, floor.name) for floor in layout.floors),
+        *((floor.id, floor.name) for floor in floors_top_down(layout.floors)),
         (None, None),
     ]:
         rooms = [

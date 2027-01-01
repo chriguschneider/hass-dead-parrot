@@ -665,7 +665,7 @@ def _layout(
             others += 1
     return Layout(
         floors=[
-            Floor(floor.floor_id, floor.name)
+            Floor(floor.floor_id, floor.name, floor.level)
             for floor in fr.async_get(hass).async_list_floors()
         ],
         areas=[

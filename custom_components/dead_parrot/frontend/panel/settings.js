@@ -506,7 +506,7 @@ function areaView(area, ctx) {
   return el(
     'div',
     { cls: 'gap' },
-    el('div', { cls: 'back' }, back, name),
+    el('div', { cls: 'way-back' }, back, name),
     { messages: messagesArea, groups: groupsArea, muted: mutedArea }[area.key](ctx),
   );
 }
