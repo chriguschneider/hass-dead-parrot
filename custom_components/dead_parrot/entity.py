@@ -459,13 +459,14 @@ class GroupEntity(CoordinatorEntity[IntegrationCoordinator]):
         main = dr.async_get(coordinator.hass).async_get_device_by_identifier(
             (DOMAIN, entry.entry_id), entry.entry_id
         )
+        # Given to the constructor, never written afterwards: newer Home
+        # Assistant warns on `info[...] = ...` (docs/upstream.md, "Devices").
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, subentry.subentry_id)},
             entry_type=DeviceEntryType.SERVICE,
             name=subentry.title,
+            **({"via_device_id": main.id} if main is not None else {}),
         )
-        if main is not None:
-            self._attr_device_info["via_device_id"] = main.id
 
     @property
     def _group(self) -> Group:
