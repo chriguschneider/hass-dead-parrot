@@ -29,6 +29,7 @@ release notes.
 ### Under the hood
 
 - The coming page in the sidebar can subscribe to what a tab shows (internal command `dead_parrot/subscribe`, administrators only). Nothing visible changes yet. The tab `settings` has the messages, the groups and the mutes.
+- The page has the area *Groups* in its tab `settings`: a row per group with when it reports and after how long, and two selects, *When offline* and *After*, that save at once. Frontend only (browser reload).
 - The page can list every watched device with its room and group, to choose the devices of a group of one's own (internal command `dead_parrot/devices`, administrators only).
 - `npm run check` checks every `.js` file below `frontend/`, the card and the page.
 

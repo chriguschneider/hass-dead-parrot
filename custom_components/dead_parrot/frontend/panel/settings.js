@@ -1,16 +1,17 @@
-// The tab `settings` (ADR-0014 section 8): its areas, of which Messages and
-// Muted work. What each says comes from Python (`areas`, `messages`, `muted`);
-// this only draws it, keeps what the user is doing in state.js and calls the
-// actions `set_messages` and `unmute`.
+// The tab `settings` (ADR-0014 section 8): its areas, Messages, Groups and
+// Muted. What each says comes from Python (`areas`, `messages`, `groups`,
+// `muted`); this only draws it, keeps what the user is doing in state.js and
+// calls the actions `set_messages`, `set_check`, `reset_check` and `unmute`.
 import * as kept from './state.js';
 import { labels } from './texts.js';
 import { SYMBOLS, el, linkTo, mark, navigate, pressButton, reasonOf, savedMark, symbol, text } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';
+import { groupsArea } from './groups.js';
 
-// The areas that work, in the order of the first view: key, symbol and the label
-// of its name. Groups follow with their own issue.
+// The areas, in the order of the first view: key, symbol and the label of its name.
 export const AREAS = Object.freeze([
   Object.freeze({ key: 'messages', icon: 'messages', name: 'areaMessages' }),
+  Object.freeze({ key: 'groups', icon: 'groups', name: 'areaGroups' }),
   Object.freeze({ key: 'muted', icon: 'muted', name: 'areaMuted' }),
 ]);
 
@@ -425,7 +426,7 @@ function areaView(area, ctx) {
     'div',
     { cls: 'gap' },
     el('div', { cls: 'back' }, back, name),
-    area.key === 'messages' ? messagesArea(ctx) : mutedArea(ctx),
+    { messages: messagesArea, groups: groupsArea, muted: mutedArea }[area.key](ctx),
   );
 }
 

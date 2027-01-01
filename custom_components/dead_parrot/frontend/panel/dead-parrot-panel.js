@@ -171,6 +171,8 @@ class DeadParrotPanel extends HTMLElement {
     this._placed = false;
     // Set when state.js changed: the body is drawn anew with the same content.
     this._dirty = false;
+    // Content that came while a select was open, drawn when it is closed.
+    this._held = null;
     this._unlisten = null;
     this._nav = null;
     this._onScroll = () => kept.keepScroll(this._scroll.scrollTop);
@@ -189,7 +191,22 @@ class DeadParrotPanel extends HTMLElement {
       // A control that is drawn anew loses the focus without the user moving it.
       const moved = event.relatedTarget !== null || event.composedPath()[0]?.isConnected;
       if (moved && !root.contains(event.relatedTarget)) kept.keepFocus(null);
+      if (event.relatedTarget?.tagName !== 'SELECT') this._flush();
     });
+    // A choice is made: the select is closed, what was held can be drawn.
+    root.addEventListener('change', () => this._flush());
+  }
+
+  _selectHasFocus() {
+    return this._main.contains(this.shadowRoot.activeElement) && this.shadowRoot.activeElement?.tagName === 'SELECT';
+  }
+
+  /** Draw the content held while a select was open. */
+  _flush() {
+    const held = this._held;
+    this._held = null;
+    // The focus has not left yet at `focusout`: the next turn is after it.
+    if (held) Promise.resolve().then(() => held(true));
   }
 
   set hass(hass) {
@@ -275,8 +292,14 @@ class DeadParrotPanel extends HTMLElement {
     const sub = { key, lang, error: null, unsub: null };
     this._sub = sub;
     if (kept.contentOf(key) === null) this._startSlow();
-    const onContent = (content) => {
+    const onContent = (content, force = false) => {
       if (this._sub !== sub) return;
+      // Drawing anew would close a select the user has open: the content waits
+      // until the choice is made or the select loses the focus.
+      if (!force && this._selectHasFocus()) {
+        this._held = (now) => onContent(content, now);
+        return;
+      }
       kept.keepContent(key, content);
       sub.error = null;
       // The first content after the connection is back ends the old data.
