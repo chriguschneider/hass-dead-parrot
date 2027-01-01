@@ -333,6 +333,21 @@ Assistant starts is offline from the start stored before the restart, or else
 from the moment its entry was first seen not loaded after the first ten
 minutes; a device whose `offline` is not checked stays unchecked.
 
+When **every** entry of an integration with one device each is not loaded, as
+with three vacuums whose maker's cloud does not answer, the integration is the
+cause. With three or more such entries (each with `offline` checked, disabled
+ones not counted) that have all been not loaded for 15 minutes, it is listed in
+`integrations` with the moment from which all were not loaded, and `offline` of
+its devices is unknown with `reason: integration`. A device whose `offline` is
+`critical`, such as a lock, is still judged as above and reported at once. Once
+one entry loads again, each device is judged by itself, from the real start of
+its outage.
+
+An integration is listed once, with its earliest `since`, also when it has
+several entries. A new attempt to set an entry up (`setup_in_progress`) does not
+start the 15 minutes again; an entry that loads, is unloaded, disabled or
+removed ends them.
+
 ## New devices
 
 Everything present when Dead Parrot first runs counts as known. A device seen

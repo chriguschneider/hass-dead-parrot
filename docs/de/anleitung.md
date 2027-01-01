@@ -362,6 +362,22 @@ dem Moment, in dem sein Eintrag nach den ersten zehn Minuten zum ersten Mal
 als nicht geladen gesehen wurde; ein Gerät, dessen `offline` nicht geprüft
 wird, bleibt ungeprüft.
 
+Ist **jeder** Eintrag einer Integration mit je einem Gerät nicht geladen, etwa
+bei drei Staubsaugern, deren Herstellercloud nicht antwortet, ist die
+Integration die Ursache. Mit drei oder mehr solchen Einträgen (jeder mit
+geprüftem `offline`, deaktivierte zählen nicht), die alle seit 15 Minuten nicht
+geladen sind, wird sie in `integrations` aufgeführt, mit dem Moment, ab dem alle
+nicht geladen waren, und `offline` ihrer Geräte ist unbekannt mit
+`reason: integration`. Ein Gerät, dessen `offline` `critical` ist, etwa ein
+Schloss, wird weiter wie oben beurteilt und sofort gemeldet. Sobald ein Eintrag
+wieder lädt, wird jedes Gerät für sich beurteilt, ab dem echten Beginn seines
+Ausfalls.
+
+Eine Integration wird einmal aufgeführt, mit ihrem frühesten `since`, auch wenn
+sie mehrere Einträge hat. Ein neuer Versuch, einen Eintrag einzurichten
+(`setup_in_progress`), startet die 15 Minuten nicht neu; ein Eintrag, der lädt,
+entladen, deaktiviert oder entfernt wird, beendet sie.
+
 ### Neue Geräte
 
 Alles, was beim ersten Lauf von Dead Parrot vorhanden ist, gilt als bekannt.

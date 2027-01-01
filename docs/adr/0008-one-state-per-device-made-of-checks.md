@@ -612,3 +612,12 @@ and that nothing reports twice.
 Section 8 says settings are changed from the card. They are changed on the device
 pages (ADR-0009), the group pages (ADR-0010) and the page in the sidebar, by
 administrators only. All of them write to the same store. Decided by: ADR-0014.
+
+## Amendment: an integration with one entry per device (#142)
+
+The fifth step says an entry with exactly one device is never listed in
+`integrations`. That stays true for one of them. When an integration has three or
+more such entries and all of them are not loaded for 15 minutes, the integration is
+the cause: it is listed once, and `offline` of its devices is `unknown` with
+`reason: integration`, except where its level is `critical`. An attempt to set up
+an entry again (`setup_in_progress`) does not end the time it is not loaded.

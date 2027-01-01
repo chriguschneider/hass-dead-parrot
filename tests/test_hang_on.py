@@ -10,13 +10,21 @@ import json
 from datetime import datetime, timedelta
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
 from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    MockModule,
+    async_mock_service,
+    mock_integration,
+)
 
+from custom_components.dead_parrot import causes
+from custom_components.dead_parrot.const import CONF_SUMMARY_TIME, CONF_TARGETS
 from custom_components.dead_parrot.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -369,6 +377,208 @@ async def test_a_printer_that_is_off_gives_nothing(
     assert house.state == "ok"
     assert house.attributes["integrations"] == []
     assert _health(hass, lamp).state == "ok"
+
+
+def test_the_states_not_loaded_are_those_of_home_assistant() -> None:
+    values = {s.value for s in ConfigEntryState}
+    assert causes.NOT_LOADED | {causes.ATTEMPT} <= values
+
+
+def _listed(hass: HomeAssistant) -> list[dict[str, str]]:
+    return hass.states.get(HOUSE).attributes["integrations"]
+
+
+async def test_an_attempt_does_not_start_the_clock_again(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """Each new attempt is `setup_in_progress` for a minute (#142)."""
+    freezer.move_to(T0)
+    hub = MockConfigEntry(domain="hue")
+    hub.add_to_hass(hass)
+    hub.mock_state(hass, ConfigEntryState.LOADED)
+    lamps = [add_device(hass, "hue", (("light", None),), source=hub) for _ in "abc"]
+    await _setup(hass, config_entry)
+    for each in lamps:
+        _set_all(hass, each, STATE_UNAVAILABLE)
+
+    for minute in range(1, 61):
+        attempt = minute % 11 == 10
+        hub.mock_state(
+            hass,
+            ConfigEntryState.SETUP_IN_PROGRESS
+            if attempt
+            else ConfigEntryState.SETUP_RETRY,
+        )
+        await _at(hass, freezer, timedelta(minutes=minute))
+        if minute < 16:
+            assert _listed(hass) == []
+            continue
+        assert _listed(hass) == [
+            {"domain": "hue", "since": (T0 + timedelta(minutes=1)).isoformat()}
+        ], minute
+        offline = _offline(hass, lamps[0])
+        assert (offline["answer"], offline["reason"]) == ("unknown", "integration")
+
+
+def _alone(
+    hass: HomeAssistant, domain: str = "roborock", entity: str = "vacuum"
+) -> dr.DeviceEntry:
+    """A device that is the only one of its config entry."""
+    return _loaded(hass, add_device(hass, domain, ((entity, None),)))
+
+
+def _fail(hass: HomeAssistant, *devices: dr.DeviceEntry) -> None:
+    for device in devices:
+        _loaded(hass, device, ConfigEntryState.SETUP_RETRY)
+        _set_all(hass, device, STATE_UNAVAILABLE)
+
+
+async def test_every_entry_of_an_integration_not_loaded(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """Three vacuums whose maker's cloud does not answer (#142)."""
+    freezer.move_to(T0)
+    vacuums = [_alone(hass) for _ in "abc"]
+    await _setup(hass, config_entry)
+    _fail(hass, *vacuums)
+
+    await _at(hass, freezer, timedelta(minutes=13))
+    assert _listed(hass) == []
+    assert _offline(hass, vacuums[0])["reason"] == "waiting"
+
+    await _at(hass, freezer, timedelta(minutes=16))
+    assert _listed(hass) == [{"domain": "roborock", "since": T0.isoformat()}]
+    for vacuum in vacuums:
+        offline = _offline(hass, vacuum)
+        assert (offline["answer"], offline["reason"]) == ("unknown", "integration")
+    house = hass.states.get(HOUSE)
+    assert house.state == "daily"
+    assert house.attributes["daily"] == 0
+
+    # Still so after the 12 hours a vacuum would wait.
+    await _at(hass, freezer, timedelta(hours=13))
+    assert _listed(hass) == [{"domain": "roborock", "since": T0.isoformat()}]
+    assert hass.states.get(HOUSE).attributes["daily"] == 0
+
+    # Two are back: each device is judged by itself, from its real start.
+    for vacuum in vacuums[:2]:
+        _loaded(hass, vacuum)
+        _set_all(hass, vacuum, "docked")
+    await _at(hass, freezer, timedelta(hours=13, minutes=1))
+    assert _listed(hass) == []
+    assert _health(hass, vacuums[0]).state == "ok"
+    offline = _offline(hass, vacuums[2])
+    assert offline["level"] == "daily"
+    assert datetime.fromisoformat(offline["since"]) == T0
+    assert hass.states.get(HOUSE).attributes["daily"] == 1
+
+
+async def test_not_every_entry_not_loaded(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """Two of three, or two entries in all: the devices as today (#142)."""
+    freezer.move_to(T0)
+    vacuums = [_alone(hass) for _ in "abc"]
+    relays = [_alone(hass, "shelly", "switch") for _ in "ab"]
+    await _setup(hass, config_entry)
+    _fail(hass, *vacuums[:2], *relays)
+    await _at(hass, freezer, timedelta(minutes=16))
+    assert _listed(hass) == []
+    for device in (*vacuums[:2], *relays):
+        assert _offline(hass, device)["reason"] == "waiting"
+    await _at(hass, freezer, timedelta(hours=12, minutes=1))
+    assert hass.states.get(HOUSE).attributes["daily"] == 4
+
+
+async def test_three_of_many_relays_not_loaded(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    relays = [_alone(hass, "shelly", "switch") for _ in range(138)]
+    await _setup(hass, config_entry)
+    _fail(hass, *relays[:3])
+    await _at(hass, freezer, timedelta(minutes=16))
+    assert _listed(hass) == []
+    assert _offline(hass, relays[0])["reason"] == "waiting"
+
+
+async def test_a_lock_among_them_speaks_at_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """`offline` at level `critical` is judged as today (#142)."""
+    freezer.move_to(T0)
+    lock = _alone(hass, "nuki", "lock")
+    others = [_alone(hass, "nuki", "sensor") for _ in "ab"]
+    await _setup(hass, config_entry)
+    _fail(hass, lock, *others)
+    await _at(hass, freezer, timedelta(minutes=16))
+    assert _listed(hass) == [{"domain": "nuki", "since": T0.isoformat()}]
+    assert _offline(hass, others[0])["reason"] == "integration"
+    offline = _offline(hass, lock)
+    assert (offline["answer"], offline["level"]) == ("problem", "critical")
+    assert hass.states.get(HOUSE).state == "critical"
+
+
+async def test_a_disabled_or_removed_entry_ends_the_time(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    # Disabling unloads the entry: the integrations are mocked.
+    for domain in ("test_hub", "test_vacuum"):
+        mock_integration(hass, MockModule(domain))
+    hub = MockConfigEntry(domain="test_hub")
+    hub.add_to_hass(hass)
+    hub.mock_state(hass, ConfigEntryState.LOADED)
+    for _ in "abc":
+        add_device(hass, "test_hub", (("light", None),), source=hub)
+    vacuums = [_alone(hass, "test_vacuum") for _ in "abcd"]
+    await _setup(hass, config_entry)
+    hub.mock_state(hass, ConfigEntryState.SETUP_RETRY)
+    _fail(hass, *vacuums)
+    await _at(hass, freezer, timedelta(minutes=1))
+    await _at(hass, freezer, timedelta(minutes=16))
+    assert [i["domain"] for i in _listed(hass)] == ["test_hub", "test_vacuum"]
+
+    await hass.config_entries.async_set_disabled_by(
+        hub.entry_id, ConfigEntryDisabler.USER
+    )
+    # Disabled, one vacuum does not count: three are left.
+    entry = hass.config_entries.async_get_entry(vacuums[0].config_entry_id)
+    await hass.config_entries.async_set_disabled_by(
+        entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await _at(hass, freezer, timedelta(minutes=17))
+    assert [i["domain"] for i in _listed(hass)] == ["test_vacuum"]
+
+    # Removed, one more: two are left.
+    await hass.config_entries.async_remove(vacuums[1].config_entry_id)
+    await _at(hass, freezer, timedelta(minutes=18))
+    assert _listed(hass) == []
+
+
+async def test_the_daily_summary_names_the_integration_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    phone = async_mock_service(hass, "notify", "mobile_app_test_phone")
+    vacuums = [_alone(hass) for _ in "abc"]
+    at = (T0 + timedelta(hours=20)).astimezone(dt_util.get_default_time_zone())
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            CONF_TARGETS: ["notify.mobile_app_test_phone"],
+            CONF_SUMMARY_TIME: at.time().isoformat(),
+        },
+    )
+    await _setup(hass, config_entry)
+    _fail(hass, *vacuums)
+    for hours in (1, 12, 20):
+        await _at(hass, freezer, timedelta(hours=hours))
+    [summary] = phone
+    assert summary.data["message"].count("roborock") == 1
+    assert "Not loaded: roborock" in summary.data["message"]
+    await _at(hass, freezer, timedelta(hours=44))
+    assert len(phone) == 1
 
 
 async def test_diagnostics_count_affected_without_names(
