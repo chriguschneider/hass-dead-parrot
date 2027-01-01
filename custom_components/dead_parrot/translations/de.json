@@ -178,6 +178,13 @@
         "state_attributes": {
           "after": {
             "name": "Wartezeit"
+          },
+          "source": {
+            "name": "Quelle",
+            "state": {
+              "library": "Bibliothek",
+              "default": "Vorgabe"
+            }
           }
         }
       },

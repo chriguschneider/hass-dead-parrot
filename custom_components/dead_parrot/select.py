@@ -46,6 +46,9 @@ BATTERY_TYPE = "battery_type"
 NOT_ENTERED = "not_entered"
 WHEN_OFFLINE = "when_offline"
 _SUFFIX = f"_{WHEN_OFFLINE}"
+# Where the default option of a device takes its values from (#103).
+SOURCE_LIBRARY = batteries.LIBRARY
+SOURCE_DEFAULT = "default"
 
 
 async def async_setup_entry(
@@ -134,7 +137,8 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
         return Key(OFFLINE, DEVICE, self._device_id)
 
     def _default(self) -> str:
-        """The level of the group of the device (ADR-0010 section 4)."""
+        """The level of the group of the device, or of the library where it
+        has one (ADR-0010 section 4, #103)."""
         devices = self.coordinator.devices
         raw = devices.raw.get(self._device_id)
         if raw is None:
@@ -142,9 +146,29 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
         else:
             group_id, group = devices.group_of(self._device_id)
             level = devices.settings.offline_default(
-                None if raw.service else group.default, group_id, group.after
+                None if raw.service else group.default,
+                group_id,
+                group.after,
+                devices.offline_library(self._device_id),
             )
         return f"{DEFAULT_PREFIX}{level}"
+
+    def _source(self) -> str:
+        """`library` when the library gives the level or the waiting time
+        the default option brings back, else `default` (#103)."""
+        devices = self.coordinator.devices
+        from_library = devices.offline_library(self._device_id)
+        raw = devices.raw.get(self._device_id)
+        if from_library is None or raw is None:
+            return SOURCE_DEFAULT
+        above = devices.settings.resolve(
+            OFFLINE, None, group_id=devices.group_id(self._device_id)
+        )
+        if (from_library.level is not None and above.level is None) or (
+            from_library.after is not None and above.after is None
+        ):
+            return SOURCE_LIBRARY
+        return SOURCE_DEFAULT
 
     def _shown(self) -> bool:
         return self._device_id in self.coordinator.devices.raw
@@ -169,7 +193,8 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
         device = self.coordinator.devices.devices.get(self._device_id)
         rule = None if device is None else device.default
         return {
-            "after": None if rule is None else int(rule.after.total_seconds() // 60)
+            "after": None if rule is None else int(rule.after.total_seconds() // 60),
+            "source": self._source(),
         }
 
     def _snapshot(self) -> tuple[Any, ...]:
@@ -179,7 +204,6 @@ class WhenOfflineSelect(DeviceSettingEntity, _LevelSelect):
             self.current_option,
             self.extra_state_attributes,
         )
-
 
 
 class GroupWhenOfflineSelect(GroupEntity, _LevelSelect):

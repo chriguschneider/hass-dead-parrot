@@ -5,8 +5,8 @@ may stay silent before `offline` is a problem. The library lives in
 `custom_components/dead_parrot/library/devices.json`, ships with every release
 and is read once at setup. Nothing is downloaded (ADR-0012).
 
-The battery type is taken from it (#102); `offline` follows with #103. The
-file starts empty and grows one sourced entry at a time.
+The battery type is taken from it (#102), and level and waiting time of
+`offline` (#103). The file starts empty and grows one sourced entry at a time.
 
 ## The library of Battery Notes
 
@@ -39,6 +39,28 @@ is never changed; `not_entered` brings the library's back.
 Both files are read once in the executor, and only what matches a model of
 the house stays in memory. A device of a model that was not there yet reads
 them again.
+
+## Where `offline` comes from
+
+Level and waiting time each come from the first that has one: a setting of
+the device, of its group, for all devices, then `devices.json`, then the
+table of the automatic group ([checks.md](checks.md#offline)). Battery Notes
+has no such field.
+
+- Everything you set wins over the library, also a value on the page of a
+  group. A group's value from the table loses to it.
+- `level: off` switches the check off for the model, for a kind of device
+  that is away most of the day; a level switches it on where the group has it
+  off.
+- *Critical is quick*: `critical` without `after` waits at most 15 minutes.
+- The default option of *When offline* names the level that applies, with
+  `source: library` when the library gives the level or the waiting time,
+  else `source: default`. Choosing it brings the library's values back.
+  `dead_parrot.get_settings` shows them as the default a setting replaces.
+- The library never moves a device into another group.
+- A release that changes a value applies it after the restart. A problem
+  that is already open stays the same problem, with its start: no second
+  message.
 
 ## An entry
 

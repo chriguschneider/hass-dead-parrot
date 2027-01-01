@@ -526,7 +526,15 @@ def _needs_level(
             return
         level = changed.resolve(key.check, found[0].id, key.id).level
     elif key.check == OFFLINE:
-        if raw[key.id].default is not None:
+        # The library may switch the check on or off for a model (#103).
+        found = coordinator.devices.offline_library(key.id)
+        from_library = None if found is None else found.level
+        if from_library is None:
+            # The group of the device decides, one of one's own too.
+            group = coordinator.devices.group_of(key.id)[1]
+            if not raw[key.id].service and group.default is not None:
+                return
+        elif from_library != OFF:
             return
         level = changed.resolve(OFFLINE, key.id).level
     elif settings.kind(key.check) == FAULT:
@@ -822,11 +830,22 @@ def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:
         elif device is not None:
             group = coordinator.devices.group_of(device.id)[1]
         default = None if device is not None and device.service else group.default
-        if default is None:
-            return {LEVEL: OFF, AFTER: int(group.after.total_seconds() // 60)}
-        return settings.setting_to_json(
-            Setting(level=default.level.value, after=default.after)
+        built_in = (
+            Setting(level=OFF, after=group.after)
+            if default is None
+            else Setting(level=default.level.value, after=default.after)
         )
+        # On a device the library comes before the default of its group.
+        from_library = (
+            None
+            if key.scope != DEVICE or key.id is None
+            else coordinator.devices.offline_library(key.id)
+        )
+        if from_library is None:
+            return settings.setting_to_json(built_in)
+        return settings.setting_to_json(from_library.over(built_in)) | {
+            "source": batteries.LIBRARY
+        }
     if kind == BATTERY:
         return settings.setting_to_json(Setting(limits=battery.STEPS))
     if kind == DROPOUTS:
