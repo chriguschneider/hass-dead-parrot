@@ -19,6 +19,7 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dead_parrot import house as house_tab
@@ -29,6 +30,7 @@ from custom_components.dead_parrot.checks.signal import LEARNING_RULE
 from custom_components.dead_parrot.const import CONF_EXCLUDED_DEVICES
 from custom_components.dead_parrot.house import Area, Facts, Floor, Layout
 from custom_components.dead_parrot.levels import Answer, CheckResult, Level
+from custom_components.dead_parrot.notify import device_name_of, names_of
 from custom_components.dead_parrot.overview import Device, House
 from custom_components.dead_parrot.settings import FOREVER
 from custom_components.dead_parrot.texts import DE, EN, Names
@@ -886,9 +888,52 @@ def test_a_room_has_the_expressions_of_the_tab_today(lang: str, words: str) -> N
     }
 
 
+@pytest.mark.parametrize(
+    ("language", "without", "entity"),
+    [
+        ("en", "shelly device", "Garden lamp"),
+        ("de", "shelly-Gerät", "Garden lamp"),
+    ],
+)
+# The integration is not loaded in the test: its domain stands for its name.
+async def test_a_device_without_a_name_never_shows_its_id(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    language: str,
+    without: str,
+    entity: str,
+) -> None:
+    freezer.move_to(T0)
+    hass.config_entries.async_update_entry(config_entry, options={"language": language})
+    named = add_device(hass, "shelly", (LIGHT,))
+    bare = add_device(hass, "shelly", (LIGHT,))
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    for device in (named, bare):
+        dev_reg.async_update_device(device.id, name=None)
+    (lamp,) = er.async_entries_for_device(ent_reg, named.id)
+    ent_reg.async_update_entity(lamp.entity_id, name=entity)
+    _loaded(hass, named)
+    _loaded(hass, bare)
+    coordinator = await _setup(hass, config_entry)
+
+    found = {
+        device.id: device_name_of(hass, coordinator, device.id).name
+        for device in (named, bare)
+    }
+    assert found == {named.id: entity, bare.id: without}
+    names = names_of(hass, coordinator, [named.id, bare.id], [])
+    assert {n for n, _ in names.devices.values()} == {entity, without}
+    content = await _content(hass, coordinator, language)
+    assert {d["name"] for d in content["no_room"]["devices"]} <= {entity, without}
+
+
 def test_a_room_has_no_expression_with_plain() -> None:
     health = {"bridge": {OFFLINE: FIRE}}
     devices = {"bridge": Device("Bridge")}
     layout = Layout(floors=FLOORS, areas=AREAS, rooms={"bridge": "kitchen"})
-    content = house_tab.house(House(health, devices, plain=True), layout, NOW, EN, NAMES)
+    content = house_tab.house(
+        House(health, devices, plain=True), layout, NOW, EN, NAMES
+    )
     assert room(content, "kitchen")["devices"][0]["quip"] is None

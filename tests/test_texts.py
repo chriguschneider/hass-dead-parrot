@@ -298,8 +298,6 @@ def test_the_area_is_added_unless_the_name_has_it() -> None:
         (None, "Acme", "TH-1", "Acme TH-1"),
         ("", "Acme", None, "Acme"),
         (None, None, "TH-1", "TH-1"),
-        (None, None, None, "abc123"),
-        (None, "", "", "abc123"),
         (None, "Acme", "Acme TH-1", "Acme TH-1"),
         (None, "Acme", "ACME th-1", "ACME th-1"),
         (None, "Acme", "Acme", "Acme"),
@@ -312,7 +310,32 @@ def test_the_area_is_added_unless_the_name_has_it() -> None:
 def test_a_device_without_a_name_is_named_by_its_make(
     name: str | None, manufacturer: str | None, model: str | None, expected: str
 ) -> None:
-    assert texts.device_name(name, manufacturer, model, "abc123") == expected
+    for lang in (texts.DE, texts.EN):
+        assert texts.device_name(name, manufacturer, model, None, "MQTT", lang) == (
+            expected
+        )
+
+
+@pytest.mark.parametrize(
+    ("entity", "integration", "de", "en"),
+    [
+        ("Garden Lamp", "MQTT", "Garden Lamp", "Garden Lamp"),
+        (None, "MQTT", "MQTT-Gerät", "MQTT device"),
+        ("", "Shelly", "Shelly-Gerät", "Shelly device"),
+        (None, "", "Gerät", "Device"),
+    ],
+)
+def test_a_device_without_name_make_or_entity_is_named_by_its_integration(
+    entity: str | None, integration: str, de: str, en: str
+) -> None:
+    for manufacturer, model in ((None, None), ("", "")):
+        for lang, expected in ((texts.DE, de), (texts.EN, en)):
+            found = texts.device_name(
+                None, manufacturer, model, entity, integration, lang
+            )
+            assert found == expected
+            # The registry id is never shown (#201).
+            assert "abc123" not in found
 
 
 def test_five_devices_of_one_kind_are_one_line() -> None:

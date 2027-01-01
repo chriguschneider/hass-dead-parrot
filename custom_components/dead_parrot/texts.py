@@ -60,15 +60,22 @@ def device_name(
     name: str | None,
     manufacturer: str | None,
     model: str | None,
-    device_id: str,
+    entity_name: str | None,
+    integration: str,
+    lang: str,
 ) -> str:
-    """The name of a device; without one its manufacturer and model, and its
-    registry id only when those are missing too (#118)."""
+    """The name of a device; without one its manufacturer and model, then the
+    name of one of its entities, then its integration with "device" ("MQTT
+    device"). The registry id never is a name (#201)."""
     if name:
         return name
     if made := made_by(manufacturer, model):
         return made
-    return device_id
+    if entity_name:
+        return entity_name
+    if not integration:
+        return _pick(("Gerät", "Device"), lang)
+    return _pick(("{}-Gerät", "{} device"), lang).format(integration)
 
 
 def made_by(manufacturer: str | None, model: str | None) -> str:
