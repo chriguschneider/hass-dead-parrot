@@ -15,7 +15,7 @@ release notes.
 
 **Your devices now come in groups, and Dead Parrot notices a new battery.** Decide once for all locks how long they may be offline, or make your own groups. When a battery looks new, your phone asks: tap Yes and the date is saved.
 
-**This is a beta**, for people who like to test: choose *Include pre-releases* in the ⋮ menu of Dead Parrot.
+**This is a beta**, for people who like to test: choose *Include pre-releases* in the ⋮ menu of Dead Parrot. The battery question has not been tried on real phones yet, only on a simulated one.
 
 **What you need to do:** restart Home Assistant after updating. If you set devices to *critical* or use the battery type in an automation, read *Changed* below.
 
