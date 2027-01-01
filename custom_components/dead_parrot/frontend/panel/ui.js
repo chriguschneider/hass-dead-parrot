@@ -286,16 +286,10 @@ export function loadingShapes(lang) {
   );
 }
 
-/** Hours and minutes of a time in ms, as on a clock: `10:57`. */
-export function clockTime(time) {
-  const at = new Date(time);
-  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-}
-
-/** Old data: what the status field says instead, as not known. */
-export function staleNotice(lang, lostAt) {
+/** Old data: what the status field says instead, as not known; the time as `timeFormat(hass)` has it. */
+export function staleNotice(lang, lostAt, hass) {
   const words = labels(lang);
-  return { tone: 'unknown', title: words.noConnection(clockTime(lostAt)), subtitle: words.fromThen };
+  return { tone: 'unknown', title: words.noConnection(timeFormat(hass).format(new Date(lostAt))), subtitle: words.fromThen };
 }
 
 /** Old data on a tab without a status field: the same words, above the content. */

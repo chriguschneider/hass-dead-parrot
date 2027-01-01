@@ -11,7 +11,8 @@ The content is built again when the coordinator tells its listeners or sends
 `SIGNAL_HEALTH`, when the state of a config entry, a device, an area or a
 floor changes, and once a minute for the durations and new notify targets.
 The tab `settings` changes its options by actions only, `set_messages` among
-them; a change of the options reloads the entry. It outlives a reload of
+them; a change of the options reloads the entry, except `plain`, the one option
+that does not (`set_page`). It outlives a reload of
 the entry and follows the new coordinator; while the entry is not loaded
 nothing is sent, and after 10 seconds, or at the start, `not_loaded`.
 

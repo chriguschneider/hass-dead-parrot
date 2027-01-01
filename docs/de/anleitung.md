@@ -1127,10 +1127,10 @@ Modells mit derselben schwachen Batterie sind ein Eintrag, zählen aber 4.
 | Nicht bekannt | Dead Parrot (?), oder die Zahl, wenn es etwas anzuschauen gibt | der Vogel von Home Assistant |
 
 Der Name richtet sich nach der Sprache von Home Assistant, nicht nach der des
-einzelnen Benutzers. Er bleibt «Dead Parrot (6)», wenn Sie den Schalter «Ich habe
-keinen Humor» eingeschaltet haben, und bei einem Alarm: Rauch, Gas,
-Kohlenmonoxid, Hitze, ein klemmendes Schloss, Überhitzung oder ein Feuchtigkeitssensor
-unter *Jetzt* oder *Bald*, der nicht stummgeschaltet ist.
+einzelnen Benutzers. Er bleibt «Dead Parrot (6)», wenn Sie den Schalter «Ich verstehe
+keinen Humor» eingeschaltet haben, und bei einem Alarm: jede kritische Störung
+oder ein Feuchtigkeitssensor unter *Jetzt* oder *Bald*, der nicht
+stummgeschaltet ist.
 
 *Nicht bekannt* sieht nie wie *in Ordnung* aus: in den ruhigen zehn Minuten nach
 einem Start, solange nichts beurteilt werden kann, und wenn Dead Parrot länger
@@ -1162,10 +1162,9 @@ ersetzen sie nie.
 
 Alles andere hat keinen, vor allem keine Störung (Rauch, Wasser, Gas). Sind alle
 Geräte unter *Jetzt* `offline`, heisst der Satz oben «2 Ex-Papageien». Meldungen
-an das Telefon, Entitäten, Diagnose, die Karte und der Name des Eintrags in der
-Seitenleiste sind immer schlicht.
+an das Telefon, Entitäten, Diagnose und die Karte sind immer schlicht.
 
-Der Schalter **Ich habe keinen Humor** (Option `plain`, Aktion
+Der Schalter **Ich verstehe keinen Humor** (Option `plain`, Aktion
 `dead_parrot.set_page`) schaltet die Ausdrücke aus, und die Seitenleiste zeigt
 statt des Papageis `mdi:check-circle` (in Ordnung), `mdi:alert-circle` (bald),
 `mdi:close-circle` (jetzt) und `mdi:help-circle` (nicht bekannt); die Zahl bleibt.

@@ -469,6 +469,9 @@ this" for a device that cannot be judged. Both exist as actions already
 | otherwise | Dead Parrot | `ok` |
 | not known: as in section 4 | Dead Parrot (?) | `mdi:bird` |
 
+*Amendment 2027-01-01 (#213): the name in the first two rows is no longer plain; it
+follows the state, see the amendment of #210 below.*
+
 - Number and the first three rows are the shared design. The number is that of *Needs
   you*. In the last row it takes the place of the
   question mark when there is already something to look at.
@@ -478,6 +481,8 @@ this" for a device that cannot be judged. Both exist as actions already
 - **Until our symbols are proven on a test instance the symbol is always
   `mdi:bird`.** The name with its number works without them. One constant switches
   them on.
+  *Amendment 2027-01-01 (#213):* the constant `OWN_SYMBOLS` is on; our symbols are
+  shown. `mdi:bird` is the symbol only while they are off and for *not known*.
 - **The symbols** are a set in `window.customIcons` in a module of its own, added with
   `add_extra_js_url`. Every browser loads it, also for users who are not
   administrators: it has only drawings. If it comes after the sidebar has drawn, the

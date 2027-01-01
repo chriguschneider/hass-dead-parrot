@@ -457,7 +457,6 @@ class DeadParrotPanel extends HTMLElement {
     this.lang = lang;
     this.classList.toggle('dark', dark);
     this.classList.toggle('narrow', this._narrow);
-    this.classList.toggle('bar', bar);
     // Chromium sends `focusout` while it removes the focused element, when it is
     // still connected and `relatedTarget` is null: that is not the user leaving.
     this._drawing = true;
@@ -550,7 +549,7 @@ class DeadParrotPanel extends HTMLElement {
     if (content.state === 'not_loaded') {
       return [emptyTab(content.title, content.subtitle, labels(lang).openIntegration, internal(content.link))];
     }
-    const stale = lostAt === null ? null : staleNotice(lang, lostAt);
+    const stale = lostAt === null ? null : staleNotice(lang, lostAt, this._hass);
     const settings = available().find((found) => found.key === 'settings')?.path ?? null;
     const drawn = tab.render(content, lang, { stale, settings, part, hass: () => this._hass });
     return [

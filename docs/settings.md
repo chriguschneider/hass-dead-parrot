@@ -473,10 +473,15 @@ are one entry, but they count 4.
 
 | State | Name | Symbol |
 |---|---|---|
-| Something needs you now | Dead Parrot (6) | the parrot hangs |
-| Something for soon, nothing now | Dead Parrot (5) | the parrot sits |
+| Something needs you now | Ex-parrot (1) | the parrot hangs |
+| Something for soon, nothing now | Just stunned (6) | the parrot sits |
 | Nothing needs you | Dead Parrot | the parrot flies |
 | Not known | Dead Parrot (?), or the number when there is something to look at | Home Assistant's bird |
+
+The name follows the language of Home Assistant, not that of the single user. It
+is plain ("Dead Parrot (6)") when the switch *I have no sense of humour* is on,
+at an alarm (any critical fault or a moisture sensor, not muted, under *Now* or
+*Soon*), and when nothing is known.
 
 *Not known* never looks like *in order*: in the quiet ten minutes after a start,
 while nothing can be judged, and when Dead Parrot has not been running for more
@@ -507,8 +512,7 @@ instead of it.
 
 Everything else has none, above all no fault (smoke, water, gas). When every
 device in *Now* is offline, the sentence on top says "2 ex-parrots". Messages to
-the phone, entities, diagnostics, the card and the name of the entry in the
-sidebar are plain either way.
+the phone, entities, diagnostics, and the card are plain either way.
 
 The switch **I have no sense of humour** (option `plain`, action
 `dead_parrot.set_page`) turns the expressions off, and the sidebar shows

@@ -2,8 +2,9 @@
 
 Pure Python on purpose: nothing here imports Home Assistant. From the checks
 of every device and what else the coordinator knows, `overview` builds one
-plain structure that can be sent as JSON; `attention` gives only the tone and
-the number of *Needs you*, from the same grouping, and `sidebar` the name and
+plain structure that can be sent as JSON; `attention` gives only the tone, the
+number of *Needs you* and whether there is an `alarm`, from the same grouping,
+and `sidebar` the name and
 symbol of the entry in the sidebar made from them.
 
 - A device is listed once, in the block of its highest problem that is not
@@ -284,7 +285,7 @@ def _plan(house: House) -> _Plan:
     unknown = 0
     # One rule for both numbers: a device with a problem hidden by a mute is
     # muted, wherever else it is listed, and is then not "cannot be judged"
-    # (#201, replacing the exceptions of #169).
+    # (#201).
     muted: set[str] = set()
     for device_id, results in health.items():
         if any(r.muted for r in results.values()):

@@ -14,7 +14,8 @@ Name and symbol say whether something needs the user. They are worked out
 whenever the coordinator tells its listeners or sends `SIGNAL_HEALTH`, also
 while nobody has the page open, and changed only when they differ, at most
 once in ten seconds: each change makes every browser fetch the panels, and
-builds an open page anew. The last change is never lost. The panel is
+builds an open page anew. The last change is never lost; a change of the option
+`plain` shows at once, not after ten seconds. The panel is
 registered as not known, so a start never shows *in order*; not loaded for
 more than ten seconds is not known again.
 """
