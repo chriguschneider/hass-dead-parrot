@@ -236,6 +236,17 @@ async def test_dropouts_over_survive_a_long_restart(
     assert _over(hass, config_entry) == {ap.id: (T0 + NIGHT, T0 + LAST)}
 
 
+def test_dropouts_over_follow_the_new_main_entry() -> None:
+    over = (T0, T0 + timedelta(hours=1))
+    records = DeviceRecords(known={"old"}, dropouts_over={"old": over})
+    records.move("old", "new")
+    assert records.dropouts_over == {"new": over}
+    assert records.to_json()["devices"]["new"]["dropouts_over"] == {
+        "since": T0.isoformat(),
+        "last": (T0 + timedelta(hours=1)).isoformat(),
+    }
+
+
 async def test_a_stored_file_without_dropouts_over_loads(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:
