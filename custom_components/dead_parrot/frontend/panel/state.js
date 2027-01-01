@@ -12,6 +12,7 @@ const drafts = new Map();
 const kept = {
   // The last content of each tab, by its key.
   contents: new Map(),
+  needs: null,
   // Keys of what is open; what was done, by the key of its button, until the
   // tab is left: the row it dims and what takes it back.
   open: new Set(),
@@ -54,6 +55,7 @@ export function forget() {
   clearTimeout(timer);
   timer = null;
   kept.contents.clear();
+  kept.needs = null;
   kept.open.clear();
   kept.dimmed.clear();
   kept.busy.clear();
@@ -66,7 +68,14 @@ export function forget() {
 }
 
 export const contentOf = (tab) => kept.contents.get(tab) ?? null;
-export const keepContent = (tab, content) => kept.contents.set(tab, content);
+export function keepContent(tab, content) {
+  kept.contents.set(tab, content);
+  // The number on the first tab comes from whichever content came last.
+  if (Number.isFinite(content?.needs_you)) kept.needs = content.needs_you;
+}
+
+/** `needs_you` of the last content of any tab; null while none came. */
+export const needsYou = () => kept.needs;
 
 export const isOpen = (key) => kept.open.has(key);
 export function setOpen(key, open) {

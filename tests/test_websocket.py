@@ -69,10 +69,14 @@ class Clock:
     """The frozen clock, from the real now: the access token of the test
     client is not valid before the moment it was made."""
 
-    def __init__(self, hass: HomeAssistant, freezer) -> None:
+    def __init__(
+        self, hass: HomeAssistant, freezer, microsecond: int | None = None
+    ) -> None:
         self.hass = hass
         self.freezer = freezer
-        self.start = dt_util.utcnow().replace(microsecond=0)
+        self.start = dt_util.utcnow().replace(
+            microsecond=0 if microsecond is None else microsecond
+        )
         freezer.move_to(self.start)
 
     async def at(self, delta: timedelta) -> datetime:
@@ -112,8 +116,11 @@ class Page:
     async def received(self) -> list[tuple[str, dict[str, Any]]]:
         """Tab and content of what was sent so far. A timeout cannot tell:
         the clock is frozen, that of the event loop too. What was sent before
-        the pong comes before it."""
-        await self.hass.async_block_till_done()
+        the pong comes before it. The build of a tab is a background task
+        that waits for the executor (manifests and translations of an
+        integration not seen before), which block_till_done alone does not
+        wait for."""
+        await self.hass.async_block_till_done(wait_background_tasks=True)
         await self.client.send_json_auto_id({"type": "ping"})
         found, self._early = self._early, []
         while (msg := await self.client.receive_json())["type"] != "pong":
@@ -555,14 +562,16 @@ def _hub(hass: HomeAssistant, domain: str = "hue") -> tuple[MockConfigEntry, lis
     return hub, lamps
 
 
+@pytest.mark.parametrize("microsecond", [0, 500_000, 999_000])
 async def test_an_integration_in_setup_retry(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     freezer,
     hass_ws_client,
     caplog: pytest.LogCaptureFixture,
+    microsecond: int,
 ) -> None:
-    clock = Clock(hass, freezer)
+    clock = Clock(hass, freezer, microsecond)
     hub, lamps = _hub(hass)
     hass.config_entries.async_update_entry(
         config_entry, options={CONF_TARGETS: ["notify.phone"]}

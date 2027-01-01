@@ -101,6 +101,70 @@ export function linkTo(path, { cls, attrs } = {}, ...children) {
   return node;
 }
 
+/**
+ * The tab bar (ADR-0014 section 10): one link per tab, each with its symbol and
+ * its word; `count` is the small number on the first tab, none with 0.
+ * A plain click goes there without loading the page, Ctrl, Shift, the middle
+ * button and a long press are left to the browser. Only the active tab is
+ * reached with Tab; the arrow keys, Home and End open the next, first and last
+ * one and take the focus along.
+ */
+export function tabBar({ tabs, active, lang, count, narrow, label, onGo }) {
+  const words = labels(lang);
+  const links = tabs.map((tab) => {
+    const shown = tab === tabs[0] && count > 0;
+    const name = lang === 'de' ? tab.name.de : tab.name.en;
+    const node = el(
+      'a',
+      {
+        attrs: {
+          role: 'tab',
+          id: `tab-${tab.key}`,
+          'aria-controls': 'tab',
+          'aria-selected': String(tab === active),
+          'aria-label': shown ? `${name}, ${words.entries(count)}` : null,
+          tabindex: tab === active ? '0' : '-1',
+          href: tab.path,
+          'data-keep': `tab:${tab.key}`,
+        },
+      },
+      el('i', {}, symbol(tab.svg, narrow ? 24 : 20)),
+      name,
+      shown ? text('span', String(count), { cls: 'count', attrs: { 'aria-hidden': 'true' } }) : null,
+    );
+    node.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (tab !== active) onGo(tab);
+    });
+    return node;
+  });
+  const bar = el('nav', { cls: 'tabs', attrs: { role: 'tablist', 'aria-label': label } }, ...links);
+  bar.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const at = tabs.indexOf(active);
+    const last = tabs.length - 1;
+    const forward = at === last ? 0 : at + 1;
+    const back = at === 0 ? last : at - 1;
+    const next = new Map([
+      ['ArrowRight', forward],
+      ['ArrowDown', forward],
+      ['ArrowLeft', back],
+      ['ArrowUp', back],
+      ['Home', 0],
+      ['End', last],
+    ]).get(event.key);
+    if (next === undefined) return;
+    event.preventDefault();
+    if (next !== at) {
+      links[next].focus();
+      onGo(tabs[next]);
+    }
+  });
+  return bar;
+}
+
 /** A link inside Home Assistant with one label. */
 export const link = (label, path, cls = 'btn main') => linkTo(path, { cls }, label);
 
