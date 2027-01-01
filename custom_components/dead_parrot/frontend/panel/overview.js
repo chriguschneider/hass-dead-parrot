@@ -136,7 +136,7 @@ function withKept(block, entries, content) {
   return found;
 }
 
-function errorLine(error) {
+export function errorLine(error) {
   if (error === null) return null;
   return el(
     'p',
@@ -377,13 +377,15 @@ export function renderOverview(content, lang, { stale = null, hass = () => null,
     : null;
   const count = Number.isInteger(content?.muted) && content.muted > 0 ? words.mutedCount(content.muted) : null;
   const path = internal(settings);
+  // The area `muted` of the settings tab (its address is the tab's, and this).
+  const mutedPath = path ? `${path}/muted` : null;
   const muted =
     count === null
       ? null
       : el(
           'p',
           { cls: 'all', attrs: { style: 'text-align:center' } },
-          el('small', {}, path ? linkTo(path, { cls: 'more', attrs: { 'data-keep': 'muted' } }, count) : count),
+          el('small', {}, mutedPath ? linkTo(mutedPath, { cls: 'more', attrs: { 'data-keep': 'muted' } }, count) : count),
         );
   return el('div', { cls: 'cols' }, statusField(content, stale), needs, good, muted);
 }

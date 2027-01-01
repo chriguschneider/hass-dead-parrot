@@ -33,7 +33,7 @@ small{display:block;color:var(--secondary-text-color);font-size:13px}
 svg{display:block;flex:none;fill:currentColor}
 button,select,input{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
-[disabled]{opacity:.45;cursor:default}
+[disabled],.switch[aria-disabled=true],.choice [aria-disabled=true]{opacity:.45;cursor:default}
 /* pressing */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 16px;border:0;border-radius:99px;background:var(--soft);color:inherit;text-decoration:none;white-space:nowrap;cursor:pointer}
 .main{background:var(--accent);color:#fff;font-weight:600}

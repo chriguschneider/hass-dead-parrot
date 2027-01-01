@@ -195,8 +195,8 @@ describe('the boxes', () => {
   it('says one muted problem in the singular, and nothing without', async () => {
     const { page, send } = await open(house({ muted: 1 }));
     expect($(page, 'p.all').textContent).toBe('1 problem is muted');
-    // The settings tab is not there yet: no link.
-    expect($(page, 'p.all a')).toBeNull();
+    // The line is a link to the area `muted` of the settings tab.
+    expect($(page, 'p.all a').getAttribute('href')).toBe('/dead_parrot/setup/muted');
     send(house({ muted: 0 }));
     expect($(page, 'p.all')).toBeNull();
   });
@@ -205,7 +205,9 @@ describe('the boxes', () => {
     const drawn = renderOverview(house(), 'en', { settings: '/dead_parrot/setup' });
     const link = drawn.querySelector('p.all a.more');
     expect(link.textContent).toBe('2 problems are muted');
-    expect(link.getAttribute('href')).toBe('/dead_parrot/setup');
+    expect(link.getAttribute('href')).toBe('/dead_parrot/setup/muted');
+    // Without a settings tab it is a plain line.
+    expect(renderOverview(house(), 'en').querySelector('p.all a')).toBeNull();
   });
 });
 

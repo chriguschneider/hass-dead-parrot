@@ -280,7 +280,7 @@ describe('in the page', () => {
     },
   });
 
-  it('knows the address of the tab and shows the bar with two tabs', async () => {
+  it('knows the address of the tab and shows the bar with three tabs', async () => {
     expect(tabOfPath('/dead_parrot/house').key).toBe('house');
     const page = document.createElement(PANEL_TAG);
     page.hass = hass();
@@ -289,7 +289,7 @@ describe('in the page', () => {
     document.body.append(page);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const root = page.shadowRoot;
-    expect([...root.querySelectorAll('[role=tab]')].map((t) => t.textContent)).toEqual(['Today', 'House']);
+    expect([...root.querySelectorAll('[role=tab]')].map((t) => t.textContent)).toEqual(['Today', 'House', 'Setup']);
     expect(root.querySelector('[role=tab][aria-selected=true]').id).toBe('tab-house');
     expect(root.querySelectorAll('button.room').length).toBe(5);
   });
