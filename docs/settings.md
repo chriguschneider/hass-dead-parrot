@@ -25,12 +25,15 @@ the other way round.
   (such as a TV) and on one where it is switched off.
   The first option is the default and says what it is, for example
   *Default: daily*: the level of the device's group, after a setting for
-  the group or for all devices. Then `critical`,
+  the group or for all devices and after the [device library](library.md)
+  where it knows the model. Then `critical`,
   `daily`, `info` and `off`. Choosing a level is `dead_parrot.set_check`
   with `check: offline`, this device and that `level`, and keeps a waiting
   time set for this device; choosing the default takes back level and
-  waiting time of this device. The attribute `after` shows the waiting time
-  that applies now, in minutes.
+  waiting time of this device, so the library's values apply again. The
+  attribute `after` shows the waiting time that applies now, in minutes;
+  `source` is `library` when the library gives the level or the waiting time
+  the default brings back, else `default`.
 - **Offline after** (`number.<device>_offline_after`), on the same devices:
   the waiting time of `offline` that applies to this device, in minutes, 1 to
   20160 (14 days). Setting it is `dead_parrot.set_check` with
@@ -71,8 +74,13 @@ under *Devices*, with:
   watched.
 
 `<group>` is the key of the group. Both settings are for administrators
-only. A setting of a device wins over its group, and a group over all
-devices. Changing a group applies at once and does not reload Dead Parrot, so
+only. Each of level and waiting time comes from the first that sets it: the
+device, its group, all devices, the [device library](library.md), the table.
+So a setting of a device wins over its group, a group over all devices, and
+every setting of yours over the library. A level or waiting time set on the
+page of a group hides what the library knows about a model in it; a setting
+on the device is the way out. The library never moves a device into another
+group. Changing a group applies at once and does not reload Dead Parrot, so
 the quiet ten minutes after a start do not begin again.
 
 Each group is a config subentry of Dead Parrot. A group you delete comes back
@@ -150,7 +158,8 @@ at that time, the look is made up once after the startup grace.
 Every built-in check can be changed for one fault or value sensor, one device
 or all devices, with `dead_parrot.set_check`; `offline` also for one group
 (`group_id`). The most specific setting counts, field by field: sensor, then
-device, then group, then all, then the built-in default. A device that only
+device, then group, then all, then for `offline` the
+[device library](library.md), then the built-in default. A device that only
 changes its waiting time keeps the level set for all devices.
 
 | Field | For | Meaning |
@@ -172,12 +181,14 @@ changes its waiting time keeps the level set for all devices.
   level, waiting 5 minutes unless `after` is set. This does not reach a
   service: one whose fault sensors all lack a default does not appear at all. `offline` of a device not
   checked by default needs a level, and then waits as long as its group (12
-  hours) unless `after` is set.
+  hours) unless `after` is set. The same holds where the library switches
+  `offline` off for a model; where it gives a level, the check is on.
 - **Critical is quick.** Where `offline` gets the level `critical` without an
   `after` in the same setting (or a more exact one), at most 15 minutes
   apply: a device that would wait 12 hours waits 15 minutes, one that waits 5
   minutes still waits 5. An `after` set with it, or for the device under
-  `critical` for all devices, always wins.
+  `critical` for all devices, always wins. A `critical` from the library
+  without its own `after` is quick too.
 - `signal: off` leaves the signal out of the Health; the usual level is still
   learned and its incidents stay.
 - A change applies at once. A changed waiting time counts from the stored
@@ -195,6 +206,9 @@ changes its waiting time keeps the level set for all devices.
   name and entity id and the built-in default it replaces, and every mute
   with its device id, name, check and end (`until`, null without an end). A
   setting of a group has `group_id`, its key (`group`) and its `name`.
+  For `offline` of a device whose model the library knows, the default is
+  the library's level and waiting time over those of its group, with
+  `source: library`.
   Under `defaults` it lists the
   built-in defaults for all devices of `offline` (the row "everything else"),
   `dropouts`, `battery` and `signal`, and the waiting time of a fault sensor

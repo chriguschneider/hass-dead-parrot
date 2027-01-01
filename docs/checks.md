@@ -88,10 +88,18 @@ Each group that has a device has a page of its own below the Dead Parrot
 device, where its level and waiting time are changed for all its devices; see
 [settings.md](settings.md#groups).
 
+Where the [device library](library.md) knows a model, its level and waiting
+time of `offline` come before the table, each on its own; every setting of
+yours, also one on the page of a group, comes before the library. The library
+may say `off` for a kind of device that is away most of the day. It never
+moves a device into another group. The shipped library has no such value yet,
+so today every device follows the table.
+
 The waiting time that applies shows on the device page as *Offline after* and
 is changed there or with `dead_parrot.set_check`. A device set to `critical`
 without a waiting time of its own waits at most 15 minutes, the time of
-network equipment and locks (ADR-0010); see
+network equipment and locks (ADR-0010), also when the level comes from the
+library; see
 [settings.md](settings.md#on-the-device-page).
 
 While the waiting time runs, the check answers `ok` with `reason: waiting`
