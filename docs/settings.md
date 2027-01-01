@@ -164,7 +164,8 @@ at that time, the look is made up once after the startup grace.
 - **A change found is a question.** *Battery change: yes* enters it at the
   moment it was found, *Battery change: no* enters nothing. Both are
   unavailable while there is no question; a question closes by itself after
-  14 days. `dead_parrot.get_batteries` shows it as `question`.
+  14 days. `dead_parrot.get_batteries` shows it as `question`. With a message
+  target the question also comes to the phone ([messages.md](messages.md)).
 - **It stops asking once learned.** After 5 Yes in a row to `sure` questions,
   over the whole house, a `sure` change is entered without asking; the date
   then has `source: detected`. *Battery change: no* takes such an entry back

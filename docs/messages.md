@@ -34,7 +34,22 @@ app's action `notify.mobile_app_<phone>` gets everything below; any other
   devices with the same problem in one integration are one line. The same
   broken lamp is in one summary, not in every one. If Home Assistant was not
   running at that time, the summary comes after the start, until 4 hours
-  after `summary_time`; otherwise the next day.
+  after `summary_time`; otherwise the next day. A battery change Dead Parrot
+  entered by itself is one line of the next summary that is sent anyway:
+  *Garden sensor: battery change on 3 November entered without asking*. It
+  never causes a summary.
+- **A question about a battery change**
+  ([settings.md](settings.md#battery-type-and-changes)) comes at the summary
+  time as a notification of its own, never as a critical one: *Garden sensor*
+  / *Battery replaced on 3 November? It went from 12 to 100 %.* The companion
+  app shows the buttons **Yes** and **No**; any other target gets the text and
+  *Answer on the device page.* At most three questions a day, each on its
+  own; four or more on one day are a single notification without buttons that
+  says how many there are and names the first three devices. Every phone that
+  is a target may answer, and the first answer counts. An answer, on a phone
+  or on the device page, takes the notification off every phone, as does a
+  question that closes after 14 days. A question is sent once, also over a
+  restart.
 - **Never** for `info`, muted problems and devices explained by a cause, and
   nothing in the first ten minutes after Home Assistant started. A restart
   sends nothing twice. When you choose a target for the first time, the open
@@ -54,8 +69,8 @@ importance of each on the phone. On iOS an urgent message is a critical alert.
 ## When a target fails
 
 A target that fails does not stop the others: a critical message is tried
-again every minute for 30 minutes, a summary for an hour, then the log says
-so. A target that no longer exists shows up under Settings → Repairs.
+again every minute for 30 minutes, a summary or a question for an hour, then
+the log says so. A target that no longer exists shows up under Settings → Repairs.
 
 ## Language
 
