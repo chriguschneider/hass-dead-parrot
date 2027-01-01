@@ -1055,9 +1055,10 @@ Wer eigene Meldungen bauen will: das Ereignis
 ## Der Eintrag in der Seitenleiste
 
 Der Eintrag der Seite in der Seitenleiste sagt, ob etwas Sie braucht, ohne dass
-Sie die Seite öffnen. Die Zahl ist die der Einträge auf der Seite, die Sie
-jetzt oder bald brauchen und nicht stummgeschaltet sind. Vier Sensoren eines
-Modells mit derselben schwachen Batterie sind ein Eintrag und zählen 1.
+Sie die Seite öffnen. Die Zahl ist die der Geräte auf der Seite, die Sie
+jetzt oder bald brauchen und nicht stummgeschaltet sind, jedes einmal. Eine
+Integration, die nicht läuft, zählt 1, nicht ihre Geräte. Vier Sensoren eines
+Modells mit derselben schwachen Batterie sind ein Eintrag, zählen aber 4.
 
 | Zustand | Name | Symbol |
 |---|---|---|

@@ -176,6 +176,7 @@ class _Entry:
 class _Plan:
     entries: list[_Entry]
     listed: dict[str, Level]
+    # Devices with a muted problem, each once (#184).
     muted: int
     unknown: int
     missing: int
@@ -183,7 +184,7 @@ class _Plan:
     # The last dropout of a `dropouts` problem that is over, by device.
     dropped: dict[str, datetime] = field(default_factory=dict)
     # Devices whose problem now is hidden by a mute, not in an entry and not
-    # `unknown`; `muted` counts problems (#169).
+    # `unknown`; `muted` counts devices (#169).
     muted_devices: int = 0
 
     def block(self, name: str) -> list[_Entry]:
@@ -203,7 +204,15 @@ class _Plan:
 
     @property
     def needs_you(self) -> int:
-        return len(self.block(NOW)) + len(self.block(SOON))
+        """Devices in *Now* and *Soon*, each once, plus one per integration that
+        does not run; what the sentence on top says (ADR-0014, #184). What only
+        hangs on another device, a question and "not back yet" are in *Good to
+        know* and do not count."""
+        return sum(
+            1 if e.kind == _INTEGRATION else len(e.shown)
+            for e in self.entries
+            if e.block in (NOW, SOON)
+        )
 
 
 def _kind(check: str) -> str:
@@ -262,10 +271,12 @@ def _plan(house: House) -> _Plan:
     info = house.devices
     listed: dict[str, tuple[str, Level]] = {}
     affected: dict[str, str] = {}
-    muted = unknown = 0
+    unknown = 0
     muted_devices: set[str] = set()
+    muted_all: set[str] = set()
     for device_id, results in health.items():
-        muted += sum(r.muted for r in results.values())
+        if any(r.muted for r in results.values()):
+            muted_all.add(device_id)
         if device_level(results.values()) is Answer.UNKNOWN:
             unknown += 1
         elif any(r.muted for r in results.values()):
@@ -423,7 +434,7 @@ def _plan(house: House) -> _Plan:
     plan = _Plan(
         entries,
         {d: level for d, (_, level) in listed.items() if d not in hidden},
-        muted,
+        len(muted_all),
         unknown,
         len(missing),
         "",

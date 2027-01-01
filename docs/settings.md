@@ -404,9 +404,10 @@ data:
 ## The entry in the sidebar
 
 The entry of the page in the sidebar says whether something needs you, without
-opening it. The number is that of *Needs you* on the page: every entry for now
-or soon that is not muted. Four sensors of one model with the same low battery
-are one entry, so they count 1.
+opening it. The number is that of *Needs you* on the page: every device for now
+or soon, each once, that is not muted, and an integration that does not run
+counts 1, not its devices. Four sensors of one model with the same low battery
+are one entry, but they count 4.
 
 | State | Name | Symbol |
 |---|---|---|

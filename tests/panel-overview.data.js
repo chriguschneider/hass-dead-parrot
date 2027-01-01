@@ -123,7 +123,7 @@ export const MISSING = {
   link: null,
 };
 
-/** The test house: one now, three soon, three to know, two problems muted. */
+/** The test house: one now, three soon, three to know, two devices muted. */
 export function house(over = {}) {
   return {
     state: 'problems',
