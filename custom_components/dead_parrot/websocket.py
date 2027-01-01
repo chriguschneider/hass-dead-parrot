@@ -35,7 +35,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -66,7 +66,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import Integration, async_get_integrations
 from homeassistant.util import dt as dt_util
 
-from . import causes, groups, overview, questions, settings, texts
+from . import causes, groups, incidents, overview, questions, settings, texts
 from .checks import OFFLINE, dropouts
 from .checks.offline import WAITING
 from .const import (
@@ -809,6 +809,34 @@ def _muted(
     return result
 
 
+def _incidents_for_page(
+    coordinator: IntegrationCoordinator,
+) -> list[incidents.Incident]:
+    """The incidents with their open members by main device id (#193).
+
+    The store keys a member by the entity registry id of its signal sensor,
+    the page looks a device up by its main device id. Copies: the store keeps
+    the registry ids. Two open sensors of one device become one key, as the
+    page only asks which devices are open. A member that has ended keeps its
+    registry id, so it cannot hide another open sensor of the same device.
+    """
+    checks = coordinator.data or {}
+    main_of = coordinator.devices.main_of
+
+    def key(registry_id: str, member: incidents.Member) -> str:
+        if member.end is None and (check := checks.get(registry_id)) is not None:
+            return main_of(check.device_id)
+        return registry_id
+
+    return [
+        replace(
+            incident,
+            members={key(r, m): m for r, m in incident.members.items()},
+        )
+        for incident in coordinator.incidents.incidents
+    ]
+
+
 async def _async_house(
     hass: HomeAssistant,
     coordinator: IntegrationCoordinator,
@@ -864,7 +892,7 @@ async def _async_house(
     house = overview.House(
         health=health,
         devices=devices,
-        incidents=coordinator.incidents.incidents,
+        incidents=_incidents_for_page(coordinator),
         integrations=integrations,
         missing=missing,
         started=coordinator.started,
