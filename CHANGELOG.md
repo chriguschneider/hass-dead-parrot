@@ -21,10 +21,12 @@ release notes.
 - **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
 - **Dead Parrot in the sidebar.** Administrators get a page of its own. It says in one sentence how the house is, with the colour and mark of its state, and below it what needs you now and soon, and what is good to know. *View* opens the devices of an entry with a link to each device page; *Mute* mutes what the entry shows and can be undone at once; *This is normal now* asks first; a battery question is answered with *Yes* or *No*. When the connection to Home Assistant is lost, it keeps what it showed and says since when; when it cannot load, it says why and offers *Try again*. When Home Assistant builds the page anew, for example after a while in the background, it goes on where you were. Its entry in the sidebar says how many things need you, "Dead Parrot (2)", and a parrot that hangs, sits or flies shows the state; while that is not known, right after a start or when Dead Parrot is not running, it says "Dead Parrot (?)" with Home Assistant's bird. Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
 - **Change the messages from an automation.** `dead_parrot.set_messages` changes targets, time of the summary, breaking through a silent phone, saying when it is over and the language, only those you give; your other options stay. *Requires restart.*
+- **Groups of your own from an automation.** `dead_parrot.set_group` adds a group or changes its name or devices, `dead_parrot.remove_group` deletes one, by the same rules as the form. A device chosen for one group leaves the other. Dead Parrot does not restart for it. *Requires restart.*
 
 ### Under the hood
 
 - The coming page in the sidebar can subscribe to what a tab shows (internal command `dead_parrot/subscribe`, administrators only). Nothing visible changes yet. The tab `settings` has the messages, the groups and the mutes.
+- The page can list every watched device with its room and group, to choose the devices of a group of one's own (internal command `dead_parrot/devices`, administrators only).
 - `npm run check` checks every `.js` file below `frontend/`, the card and the page.
 
 ## [v0.1.0-beta.3] — 2027-01-01
