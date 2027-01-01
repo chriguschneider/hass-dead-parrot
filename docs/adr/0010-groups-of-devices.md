@@ -119,3 +119,10 @@ up the level of a device in the same order, so a waiting time alone is accepted
 wherever the group gives a level.
 
 Decided by: owner (#119, 2027-01-01).
+
+## Amendment 2027-01-01: groups on the page (ADR-0014)
+
+Level and waiting time of a group can also be changed on the page in the sidebar,
+and a group of one's own can be added, changed and deleted there, through
+`set_group` and `remove_group`. Form and actions share their code: the rules for
+names and for a device that changes its group exist once. Decided by: ADR-0014.

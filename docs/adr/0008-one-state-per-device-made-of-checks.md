@@ -606,3 +606,9 @@ result.
 
 Decided by: owner (#97 to #100): the three checks, that updates are `info` only,
 and that nothing reports twice.
+
+## Amendment 2027-01-01: settings on the page (ADR-0014)
+
+Section 8 says settings are changed from the card. They are changed on the device
+pages (ADR-0009), the group pages (ADR-0010) and the page in the sidebar, by
+administrators only. All of them write to the same store. Decided by: ADR-0014.

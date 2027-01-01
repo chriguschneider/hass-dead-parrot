@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dead Parrot page, draft for ADR-0014</title>
+<!--
+  The look of the page (ADR-0014). Open it in a browser.
+  The owner agreed to the draft; the rows marked NEW in the script were added
+  afterwards for his later wish (section 5) and are only proposed.
+  Every name in it is invented. The grey bar at the top is not part of the page:
+  it switches theme, situation and width.
+
+  Use the style block between "PAGE STYLE" and "END PAGE STYLE" as it is. The
+  script only fills the draft with sample data: in the real page every sentence
+  about a device comes from Python, and text is written with textContent.
+-->
+<style>
+/* Values of Home Assistant 2026.12 (color.globals.ts), only for this draft. */
+:root{--primary-background-color:#fafafa;--card-background-color:#fff;--secondary-background-color:#e5e5e5;
+--primary-text-color:#141414;--secondary-text-color:#5e5e5e;--divider-color:rgba(0,0,0,.12);--error-color:#db4437;
+--warning-color:#ffa600;--info-color:#039be5;--primary-color:#009ac7;--app-header-background-color:#fff;
+--app-header-text-color:#141414;--header-height:56px;color-scheme:light}
+:root.dark{--primary-background-color:#111;--card-background-color:#1c1c1c;--secondary-background-color:#282828;
+--primary-text-color:#e1e1e1;--secondary-text-color:#9b9b9b;--divider-color:rgba(225,225,225,.12);
+--app-header-background-color:#1c1c1c;--app-header-text-color:#e1e1e1;color-scheme:dark}
+body{margin:0;background:var(--primary-background-color);font:16px/1.5 Roboto,system-ui,sans-serif}
+#ctl{display:flex;flex-wrap:wrap;gap:8px;padding:8px;background:#777;font-size:13px}
+#dp{margin:auto}
+/* PAGE STYLE */
+.dp{--dp-brand:#44739e;--dp-ring:#84d1fd;color:var(--primary-text-color);background:var(--primary-background-color);min-height:100%;box-sizing:border-box}
+.dp *{box-sizing:border-box}
+.dp [hidden]{display:none!important}
+.dp button,.dp select,.dp input{font:inherit;color:inherit}
+.dp button{cursor:pointer}
+.dp :focus-visible{outline:3px solid var(--dp-ring);outline-offset:2px}
+.dp .bar{display:flex;align-items:center;gap:8px;height:var(--header-height);padding:0 12px;background:var(--app-header-background-color);color:var(--app-header-text-color);border-bottom:1px solid var(--divider-color);font-size:20px}
+.dp .bar button{width:44px;height:44px;border:0;background:none;border-radius:50%;padding:10px}
+.dp .bar svg{width:24px;height:24px;fill:currentColor;display:block}
+.dp main{max-width:760px;margin:auto;padding:12px}
+.dp main.wide{max-width:1200px}
+.dp nav{display:flex;gap:4px;background:var(--secondary-background-color);border-radius:10px;padding:4px;max-width:736px;margin:0 auto 12px;overflow-x:auto}
+.dp nav a{flex:1 0 auto;text-align:center;color:inherit;text-decoration:none;padding:8px 12px;border-radius:8px}
+.dp nav a[aria-current=page]{background:var(--dp-brand);color:#fff}
+.dp .hero{display:flex;align-items:center;gap:14px;background:var(--dp-brand);color:#fff;border-radius:12px;padding:16px;margin-bottom:12px}
+.dp .hero svg{width:68px;height:68px;flex:none}
+.dp .hero h1{font-size:1.4em;line-height:1.2;margin:0}
+.dp .hero p{margin:4px 0 0}
+.dp .box{border:1px solid var(--divider-color);background:var(--card-background-color);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.dp h2{font-size:1em;margin:0 0 4px}
+.dp small{display:block;color:var(--secondary-text-color);font-size:.875em}
+.dp .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:9px 0;border-top:1px solid var(--divider-color)}
+.dp .row>.t{flex:1;min-width:130px;overflow-wrap:anywhere}
+.dp .row.done>.t,.dp .row.done>.dot{opacity:.6}
+.dp .dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c)}
+.dp .critical{--c:var(--error-color)}.dp .daily{--c:var(--warning-color)}.dp .info{--c:var(--info-color)}
+.dp .pill{border:1px solid var(--divider-color);background:var(--card-background-color);border-radius:99px;min-height:40px;padding:6px 14px;font-size:.9em;white-space:nowrap}
+.dp .pill.main{background:var(--dp-brand);color:#fff;border-color:var(--dp-brand)}
+.dp .more{flex-basis:100%;background:var(--secondary-background-color);border-radius:8px;padding:10px 12px}
+.dp ul{margin:0;padding:0;list-style:none}
+.dp li{padding:4px 0}
+.dp a.dev{color:inherit}
+.dp .bars{display:flex;align-items:flex-end;gap:2px;height:84px;margin-top:6px}
+.dp .bars div{flex:1;min-width:0;text-align:center;font-size:.72em;color:var(--secondary-text-color)}
+.dp .bars u{display:block;background:var(--error-color);border-radius:3px 3px 0 0;min-height:1px}
+.dp .axis{display:flex;justify-content:space-between;font-size:.78em;color:var(--secondary-text-color)}
+.dp h3{font-size:.875em;font-weight:400;color:var(--secondary-text-color);margin:0 0 4px}
+.dp .floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));grid-auto-flow:row dense;gap:8px;margin-bottom:14px}
+.dp .room{display:flex;flex-direction:column;justify-content:flex-start;text-align:start;border:1px solid var(--divider-color);background:var(--card-background-color);border-radius:8px;padding:8px;min-height:64px}
+.dp .room.critical,.dp .room.daily{border:2px solid var(--c);padding:7px}
+.dp .room[aria-expanded=true]{outline:3px solid var(--dp-ring)}
+.dp .room .n{display:flex;justify-content:space-between;gap:6px;overflow-wrap:anywhere}
+.dp .sq{display:flex;flex-wrap:wrap;gap:3px;margin-top:6px}
+.dp .sq i{width:9px;height:9px;border-radius:2px;background:color-mix(in srgb,var(--secondary-text-color) 45%,transparent)}
+.dp .sq i[class]{background:var(--c)}
+.dp .sq i.unknown{background:none;border:1px solid var(--secondary-text-color)}
+.dp .here{grid-column:1/-1;margin:0}
+.dp .field{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:4px 0}
+.dp .field select,.dp .field input{min-height:40px;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);padding:4px 10px;max-width:100%}
+.dp .pick{max-height:280px;overflow:auto;border:1px solid var(--divider-color);border-radius:8px;background:var(--card-background-color);padding:4px 10px}
+.dp .pick label{display:flex;gap:10px;align-items:center;min-height:40px}
+/* END PAGE STYLE */
+</style>
+<div id="ctl">
+<select id="th"><option value="">light<option value="dark">dark</select>
+<select id="sit"><option value="a">one device needs you<option value="b">nothing urgent<option value="c">everything is fine<option value="d">just started<option value="e">no floors, no rooms</select>
+<select id="wd"><option value="">full width<option value="390px">phone</select> not part of the page
+</div>
+<div class="dp" id="dp"></div>
+<script>
+const P=new URLSearchParams(location.search),dp=document.getElementById('dp'),S={tab:P.get('tab')||'overview',sit:P.get('sit')||'a',open:new Set((P.get('open')||'').split(',')),muted:new Set()};
+const LOGO='<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M42 58H214" stroke="#84D1FD" stroke-width="16" stroke-linecap="round"/><path d="M112 54V96M138 54V90" stroke="#fff" stroke-width="12" stroke-linecap="round"/><path d="M108 228C74 228 56 202 56 174C56 128 80 94 124 84L172 86C176 100 175 118 174 134C170 192 144 228 108 228Z" fill="#fff"/><path d="M124 84L178 40C187 33 196 40 192 50L172 130Z" fill="#fff"/><path d="M154 136C152 154 138 162 124 158C104 152 96 132 104 114C112 96 134 94 152 88C156 104 156 118 154 136Z" fill="#84D1FD"/><path d="M74 200C42 204 24 180 38 146C46 154 54 157 68 156C78 168 80 188 74 200Z" fill="#FF9800"/><path d="M92 176L108 192M108 176L92 192" stroke="#44739E" stroke-width="9" stroke-linecap="round"/></svg>';
+const HERO={a:['1 device needs you now','You can look at 9 more today. 1 integration is not running.'],b:['Nothing urgent','9 devices to look at today. 1 integration is not running.'],c:['Everything is fine','212 devices checked.'],d:['Home Assistant has just started','Devices are judged from 08:12 on. 6 are not back yet.'],e:['Nothing urgent','9 devices to look at today. 1 integration is not running.']};
+const N=[0,2,0,0,0,0,4,0,0,0,0,0,1,0,0,0,0,0,0,0,7,0,0,5];
+const bars='<small>Dropouts per hour, last 24 hours: 19</small><div class="bars" role="img" aria-label="19 dropouts in the last 24 hours, most of them, 7, between 04:00 and 05:00">'+N.map(n=>'<div>'+(n||'')+'<u style="height:'+n*7+'px"></u></div>').join('')+'</div><div class="axis"><span>08:00</span><span>14:00</span><span>20:00</span><span>02:00</span><span>now</span></div><p style="margin:8px 0">It has not restarted since 4 November, so it was not without power.</p>';
+const dev=(n,t)=>'<li><a class="dev" href="#">'+n+'</a><small>'+t+'</small></li>',ul=x=>'<ul>'+x.join('')+'</ul>';
+// NEW: an integration that does not come up, dropouts that are over, devices missing since a restart. '-' has no Mute.
+const INT=['Example Vacuums','integration is not running · 3 devices · for 25 minutes','<p style="margin:0 0 8px">Home Assistant cannot start the integration and keeps trying.</p><small>Reason given by Home Assistant: “Timeout while signing in”</small>'+ul([dev('Library vacuum · Library',''),dev('Lounge vacuum · Lounge',''),dev('Workshop vacuum · Shed','')])+'<p style="margin:8px 0 0"><a class="dev" href="#">Open the integration in Home Assistant</a></p>','-'];
+const OVER=['Garden switch','Shed · kept dropping out until 06:40',bars+ul([dev('Garden switch','Kept dropping out until 06:40.')]),'-'];
+const MISS=['6 devices are not back since the restart','Home Assistant started at 08:02',ul([dev('Desk light · Studio','Offline since the restart.'),dev('Parasol light · Terrace','Offline since the restart.'),dev('and 4 more','')]),'-'];
+const L=[['Now','critical',[['Example switch','Utility room · keeps dropping out: 5 times in the last hour',bars+ul([dev('Example switch','Keeps dropping out: 5 times in the last hour.')])]]],
+['Look at today','daily',[INT,['4 × Example Mini Controller','same model · offline',ul([dev('Aquarium controller · Lounge','Offline for 3 days.'),dev('Awning controller · Terrace','Offline for 14 hours.'),dev('Plotter controller · Studio','Offline for 2 days.'),dev('Washer display · Laundry','Offline for 5 days.')])],['3 devices in Greenhouse','offline',ul([dev('Roof window sensor','Offline for 9 days.'),dev('Seedling thermometer','Offline for 9 days.'),dev('Water tank level','Offline for 8 days.')])],['Coffee machine','Dining room · offline for 20 hours',ul([dev('Coffee machine','Offline for 20 hours.')])],['Letterbox sensor','Porch · battery 7 %, needs CR2032',ul([dev('Letterbox sensor','Battery 7 %, needs CR2032, last changed on 3 November 2025.')])]]],
+['Good to know','info',[MISS,OVER,['5 × signal weak','nothing to do while everything works',ul([dev('Fan button · Greenhouse','Signal weak: -84 dBm.'),dev('Humidity sensor · Greenhouse','Signal weak: -82 dBm.'),dev('Parasol light · Terrace','Signal weak: -81 dBm.'),dev('Tool cabinet light · Shed','Signal weak: -77 dBm.'),dev('Charger display · Carport','Signal weak: -76 dBm.')])],['Window sensor · Library','Battery replaced on 30 December? It went from 12 to 100 %.','?']]]];
+function overview(){const[h,s]=HERO[S.sit];let o='<section class="hero">'+LOGO+'<div><h1>'+h+'</h1><p>'+s+'</p></div></section>';
+if(S.sit==='c')return o+'<p style="text-align:center"><small>2 problems are muted. <a class="dev" href="#">Show</a></small></p>';
+return o+L.filter((b,i)=>i||S.sit==='a'||S.sit==='d').map(([t,c,x])=>'<section class="box '+c+'"><h2>'+t+'</h2>'+x.filter(e=>e!==MISS||S.sit==='b').map(([n,d,m,q])=>{const op=S.open.has(n),mu=S.muted.has(n);return'<div class="row '+(mu?'done':'')+'"><span class="dot"></span><div class="t">'+n+'<small>'+d+'</small></div>'+(m==='?'?'<button class="pill main">Yes</button><button class="pill">No</button>':'<button class="pill '+(c==='critical'?'main':'')+'" data-open="'+n+'" aria-expanded="'+op+'">View</button>'+(q?'':'<button class="pill" data-mute="'+n+'">'+(mu?'Report again':'Mute')+'</button>'))+(op?'<div class="more">'+m+'</div>':'')+'</div>'}).join('')+'</section>').join('')+'<p style="text-align:center"><small>2 problems are muted. <a class="dev" href="#">Show</a></small></p>'}
+const G='<b>Greenhouse</b>'+ul([dev('Roof window sensor','Look at today: offline for 9 days.'),dev('Seedling thermometer','Look at today: offline for 9 days.'),dev('Water tank level','Look at today: offline for 8 days.'),dev('Humidity sensor','Good to know: signal weak: -82 dBm.'),dev('Fan button','Good to know: signal weak: -84 dBm.'),dev('Wall remote','Cannot be judged: it has only events, buttons or updates, and they do not tell whether it is there.')]),F='<b>Porch</b>'+ul([dev('Letterbox sensor','Look at today: battery 7 %, needs CR2032.')]);
+const H=[['Upstairs',[['Library',24],['Guest room',12],['Studio',18,0,1],['Terrace',6,0,1,1],['Hobby room',11]]],['Downstairs',[['Dining room',22,0,1],['Lounge',25,0,1],['Porch',10,0,1,0,0,F],['Laundry',14,0,1],['Utility room',31,1]]],['Outside',[['Greenhouse',20,0,3,2,1,G],['Shed',8,0,0,1],['Carport',5,0,0,1]]]];
+function room([n,t,c=0,d=0,i=0,u=0,x]){const w=[c&&c+' now',d&&d+' today',i&&i+' to know'].filter(Boolean).join(', ')||'fine',op=S.open.has(n);
+return'<button class="room '+(c?'critical':d?'daily':'')+'" data-open="'+n+'" aria-expanded="'+op+'"><span class="n"><span>'+n+'</span><span>'+t+'</span></span><small>'+w+'</small><span class="sq" aria-hidden="true">'+'<i class="critical"></i>'.repeat(c)+'<i class="daily"></i>'.repeat(d)+'<i class="info"></i>'.repeat(i)+'<i class="unknown"></i>'.repeat(u)+'<i></i>'.repeat(t-c-d-i-u)+'</span></button>'+(op?'<div class="box here">'+(x||'<b>'+n+'</b><small>'+(w==='fine'?'Everything is fine here.':w)+'</small>')+'</div>':'')}
+function house(){const none=S.sit==='e',key='<p><small>One square is one device. Grey: fine. Outlined: cannot be judged.</small></p>'
+/* NEW */+'<div class="box"><h2>Not checked</h2>'+[['6 devices are often switched off','Television, Game console, Speaker and 3 more'],['2 devices: you switched the check off','Christmas lights, Attic light'],['1 device left out in the options','Test board']].map(([t,d])=>'<div class="row"><div class="t">'+t+'<small>'+d+'</small></div></div>').join('')+'<div class="row"><small>143 more things that Home Assistant calls a device are none to watch: phones, network clients, services.</small></div></div>';
+if(none)return'<div class="box"><b>No rooms yet</b><small>Give your devices an area in Home Assistant, and each room shows here.</small></div><h3>Without a room</h3><div class="floor">'+room(['No room',212,0,9,5,3])+'</div>'+key;
+return H.map(([f,r])=>'<h3>'+f+'</h3><div class="floor">'+r.map(room).join('')+'</div>').join('')+'<h3>Without a room</h3><div class="floor">'+room(['No room',6])+'</div>'+key}
+const T=['5 minutes','15 minutes','30 minutes','1 hour','4 hours','12 hours','20 hours','1 day','2 days','7 days'],opt=(a,v)=>a.map(x=>'<option'+(x===v?' selected':'')+'>'+x).join('');
+const GR=[['Network','Report at once','15 minutes',14],['Locks','Report at once','15 minutes',3],['Wi-Fi','Once a day','12 hours',98],['Zigbee','Once a day','12 hours',51],['Matter','Once a day','12 hours',16],['Often off','Do not check','12 hours',6],['Other devices','Once a day','12 hours',20],['Holiday lamps','Once a day','2 days',4,1]];
+function settings(){return'<section class="box"><h2>Messages</h2><div class="row"><div class="t">Send to<small>1 phone</small></div><button class="pill" data-open="to" aria-expanded="'+S.open.has('to')+'">Change</button>'+(S.open.has('to')?'<div class="more"><label class="field"><input type="checkbox" checked>Example phone</label><label class="field"><input type="checkbox">Example tablet</label><button class="pill main">Save</button></div>':'')+'</div><div class="row"><div class="t"><label for="st">Daily summary</label><small>only when something is new</small></div><span class="field"><input id="st" type="time" value="08:00"></span></div><div class="row"><div class="t"><label for="ur">Break through a silent phone</label><small>only smoke, gas, overheating and what you marked urgent</small></div><span class="field"><input id="ur" type="checkbox" checked style="width:24px"></span></div></section>'
++'<section class="box"><h2>Groups</h2><small>For all devices in it. A single device can differ on its own page.</small>'+GR.map(([n,l,a,k,own])=>{const op=S.open.has(n);return'<div class="row"><div class="t">'+n+'<small>'+l+(l==='Do not check'?'':', after '+a)+' · '+k+' devices</small></div><button class="pill" data-open="'+n+'" aria-expanded="'+op+'">Change</button>'+(op?'<div class="more"><label class="field">When offline <select>'+opt(['Default: report at once','Report at once','Once a day','Only show','Do not check'],l)+'</select></label><label class="field">After <select>'+opt(T,a)+'</select></label>'+(own?'<div class="field"><button class="pill">Name and devices</button><button class="pill">Delete group</button></div>':'')+'</div>':'')+'</div>'}).join('')
++'<div class="row"><button class="pill main" data-open="new" aria-expanded="'+S.open.has('new')+'">+ Group of your own</button>'+(S.open.has('new')?'<div class="more"><label class="field">Name <input></label><label class="field">Search <input type="search"></label><div class="pick" role="group" aria-label="Devices">'+['Aquarium controller · Lounge · Wi-Fi','Coffee machine · Dining room · Other devices','Fan button · Greenhouse · Zigbee','Letterbox sensor · Porch · Zigbee','Parasol light · Terrace · Wi-Fi'].map(x=>'<label><input type="checkbox">'+x+'</label>').join('')+'</div><div class="field"><button class="pill main">Save</button><button class="pill">Cancel</button></div></div>':'')+'</div></section>'
++'<section class="box"><h2>Muted</h2><div class="row"><div class="t">Ice cream maker · Dining room<small>offline · until 21 March</small></div><button class="pill">Report again</button></div><div class="row"><div class="t">Old lamp · Shed<small>signal weak</small></div><button class="pill">Report again</button></div></section><p><small>More options are on the <a class="dev" href="#">integration page</a>.</small></p>'}
+function draw(){dp.innerHTML='<header class="bar"><button aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"/></svg></button>Dead Parrot</header><main class="'+(S.tab==='house'?'wide':'')+'"><nav aria-label="Dead Parrot">'+[['overview','Overview'],['house','House'],['settings','Settings']].map(([k,t])=>'<a href="#" data-tab="'+k+'"'+(k===S.tab?' aria-current="page"':'')+'>'+t+'</a>').join('')+'</nav>'+{overview,house,settings}[S.tab]()+'</main>'}
+dp.addEventListener('click',e=>{const a=e.target.closest('a,button');if(!a)return;if(a.tagName==='A')e.preventDefault();const d=a.dataset,t=(s,k)=>s.has(k)?s.delete(k):s.add(k);if(d.tab)S.tab=d.tab;else if(d.open)t(S.open,d.open);else if(d.mute)t(S.muted,d.mute);else return;draw()});
+th.onchange=()=>document.documentElement.className=th.value;sit.onchange=()=>{S.sit=sit.value;draw()};wd.onchange=()=>dp.style.maxWidth=wd.value;
+if(P.get('dark'))document.documentElement.className=th.value='dark';sit.value=S.sit;if(P.get('bare'))ctl.hidden=ctl.style.display='none';draw();
+</script>
+</html>

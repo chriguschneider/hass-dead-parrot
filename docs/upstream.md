@@ -343,6 +343,61 @@ Read 2026-12-31 in the source of Home Assistant 2026.12.4 (#99, #100).
 - **Compared in one house** (by the owner, 103 devices with a known type): 45
   right, 24 `MANUAL`, 34 missing, none wrong.
 
+## Panels
+
+Read in the source of Home Assistant 2026.10.0 and 2026.12.4 (core) and of the
+frontend releases they ship, 20260930.2 and 20261125.7. Tried against 2026.10.4 in
+a test: register, reload, disable, enable, remove.
+
+- `homeassistant/components/panel_custom/__init__.py`, `async_register_panel`: same
+  signature in both versions. Registering a path twice raises `ValueError`.
+- `homeassistant/components/frontend/__init__.py`: `async_panel_exists`,
+  `async_remove_panel`. Every change fires `panels_updated`. `get_panels` leaves
+  out panels with `require_admin` for other users. `frontend/update_panel` lets an
+  administrator change title, icon and visibility.
+- `homeassistant/components/lovelace/dashboard.py`: the path of a dashboard needs a
+  hyphen.
+- Frontend `src/layouts/partial-panel-resolver.ts`: when the open panel is gone from
+  the list, the user is sent to the default dashboard.
+- Frontend `src/panels/custom/ha-panel-custom.ts`: without an iframe the element is
+  created in Home Assistant's document and gets `hass`, `narrow`, `route` and
+  `panel`. A tab hidden for five minutes takes it out and builds it again.
+- Frontend `src/common/dom/load_resource.ts`: the element is created as soon as the module
+  has loaded, so it must be defined without a top-level `await`.
+- Frontend `src/panels/config/integrations/ha-config-entry-row.ts`: with
+  `config_panel_domain` the gear links to the panel instead of the options.
+- The service worker answers such files from its cache first and fetches them
+  afterwards, so a changed file needs a new address.
+- `hass-toggle-menu` (bubbling, composed) opens the sidebar.
+- `homeassistant/components/recorder/history`: `state_changes_during_period`, same
+  signature in both versions.
+- `homeassistant/components/unifi/sensor.py`: "Uptime" is a timestamp of the last
+  start, sensor class `uptime`, on by default, unknown while the device is offline.
+- Area and floor registries keep the order the user gave them.
+
+## Config entries that do not load
+
+Read in the source of Home Assistant 2026.10.4,
+`homeassistant/config_entries.py`, and tried in a test (2027-01-01).
+
+- `ConfigEntryNotReady` gives the state `setup_retry`. The next attempt comes after
+  5, 10, 20, 40, 80, 160, 320 and then every 600 seconds
+  (`SETUP_RETRY_MAX_WAIT`).
+- **Every attempt changes the state to `setup_in_progress`** until it ends, which
+  takes as long as the integration waits for an answer. Who looks at that moment
+  sees neither `setup_retry` nor `loaded`. Dead Parrot 0.1.0-beta.3 looks once a
+  minute and then starts its 15 minutes again: with attempts of one minute it
+  listed the integration at no time in 3 hours.
+- `ConfigEntryAuthFailed` gives `setup_error` and, where the integration has one,
+  starts a flow with the source `reauth`; `entry.async_get_active_flows(hass,
+  {SOURCE_REAUTH})` finds it.
+- `setup_error` is not tried again without a user. `failed_unload` and
+  `migration_error` cannot be reloaded (`recoverable` is false): only a restart of
+  Home Assistant tries again.
+- `entry.reason` is the text of the exception, mostly English, and can contain an
+  address or an account. With `error_reason_translation_key`, `_domain` and
+  `_placeholders` it can be translated (category `exceptions`).
+
 ## Long-term statistics
 
 - **Read:** 2026-12-30, source of Home Assistant 2026.10.4

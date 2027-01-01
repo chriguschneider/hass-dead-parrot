@@ -72,3 +72,10 @@ ADR-0007 replaces "No card in v0.1". Only additions, no name changes:
   improvement that are not learning. `learning` leaves out devices with an open
   problem, so `watched` is the sum of all groups.
 - `get_devices` returns `device_id` as well, and `better` as a status.
+
+## Amendment 2027-01-01: actions for the page (ADR-0014)
+
+`mute` and `unmute` take one or several `device_id`, `reset_check` takes
+`fields`. New, for administrators: `answer_battery_change`, `set_group`,
+`remove_group`, `set_messages`. `accept` is also called from the page. No name
+changes. Decided by: ADR-0014.

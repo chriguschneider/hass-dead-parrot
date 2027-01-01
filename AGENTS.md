@@ -188,13 +188,18 @@ custom_components/dead_parrot/
 ├── texts.py             # the words of the messages, German and English (pure)
 ├── notify.py            # sends to the chosen targets: the only outside action
 ├── store.py             # incidents, accepted levels, outages, new devices, settings, sent
+├── overview.py          # what the page says: blocks, entries, the sentence on top (pure)
+├── house.py             # floors, rooms, and why a device is not checked (pure)
+├── websocket.py         # the page subscribes to a tab; internal, administrators only
+├── panel.py             # registers the page in the sidebar
 ├── coordinator.py       # runs the check, typed ConfigEntry + runtime_data
 ├── sensor.py / event.py / button.py   # entities (Health on each device)
 ├── services.py / services.yaml        # actions
 ├── config_flow.py       # UI setup + options flow
 ├── diagnostics.py       # counts and numbers only, no names
 ├── frontend/
-│   └── dead-parrot-card.js  # the card: plain ES module, no build step
+│   ├── dead-parrot-card.js  # the card: plain ES module, no build step
+│   └── panel/           # the page in the sidebar: one plain ES module per tab
 ├── const.py             # DOMAIN, VERSION, constants
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
@@ -232,13 +237,13 @@ fill it in.
 - **Rules are measured.** A changed number in ADR-0003 or ADR-0004 needs a run
   against `tests/fixtures/` and the result in the PR.
 - **One cause, one incident** (ADR-0004).
-- **The card decides nothing.** Rules live in Python, the card only shows and
-  calls `dead_parrot.accept` (ADR-0007).
+- **Card and page decide nothing.** Rules live in Python. The card only shows and
+  calls `dead_parrot.accept` (ADR-0007), the page only shows and calls actions
+  of `dead_parrot` that Python names (ADR-0014).
 - **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
   `replacement.py`, `questions.py`, `library.py`, `settings.py`, `groups.py`,
-  `messages.py`, `texts.py` and `checks/` import nothing from
-  Home Assistant,** so
-  they are tested without a running instance.
+  `messages.py`, `texts.py`, `overview.py`, `house.py` and `checks/` import
+  nothing from Home Assistant,** so they are tested without a running instance.
 - **Every library entry names its source** (ADR-0012). `devices.json` grows
   one sourced entry per pull request; `tests/test_library.py` checks each one
   (`docs/library.md`).
@@ -348,3 +353,17 @@ is shipped.
   *frontend only (browser reload)* when only the card changed, or *requires
   restart* when Python changed (the integration, or how the card is
   registered). An entry that touches both says *requires restart*.
+
+### The page in the sidebar
+
+`frontend/panel/` holds plain ES modules, no build step (ADR-0014). The look is
+`docs/adr/0014-page-draft.html`.
+
+- **A reload keeps the panel.** It is removed only when the entry is disabled or
+  deleted; otherwise everyone who has it open is thrown to the dashboard.
+- **The address carries a hash of the files**, not `?v=`: modules that import each
+  other do not pass a query on.
+- **No `ha-*` elements.** They may not be loaded when the page is opened directly.
+- **No rule in JavaScript**, and names only with `textContent`.
+- **Only actions of `dead_parrot`.** A button that changes something in Home
+  Assistant needs an ADR of its own (ADR-0014 section 12).

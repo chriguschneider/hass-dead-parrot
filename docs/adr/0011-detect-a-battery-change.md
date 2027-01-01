@@ -107,3 +107,9 @@ A change from 100 to 100 % cannot be seen. There the button stays the only way.
 
 Decided by: owner (#93 to #96): the way of detecting, asking first and the end
 of the questions. The numbers are assumptions of this ADR.
+
+## Amendment 2027-01-01: an answer on the page (ADR-0014)
+
+Section 4 gets a third place: an open question is also on the page in the sidebar,
+with Yes and No, through the action `answer_battery_change` for administrators.
+The first answer counts, wherever it is given. Decided by: ADR-0014.

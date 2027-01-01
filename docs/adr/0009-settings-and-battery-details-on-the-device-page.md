@@ -165,3 +165,8 @@ Decided by: owner.
   sensor and the same model in this house: `source: library`.
 
 Decided by: ADR-0011, ADR-0012.
+
+## Amendment 2027-01-01: what was left for the card (ADR-0014)
+
+What this ADR leaves to the card for later comes to the page in the sidebar.
+Decided by: ADR-0014.
