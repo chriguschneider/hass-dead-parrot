@@ -242,6 +242,29 @@ def test_an_entered_quantity_goes_with_the_type_found() -> None:
     assert batteries.kind_of(Battery(quantity=3), None, None, models) is None
 
 
+def test_the_library_comes_last() -> None:
+    """Entered, the device's own sensor, the same model, then the library
+    (#102)."""
+    models = {MODEL: Kind("AAA", 2, SAME_MODEL)}
+    found = Kind("CR2450", 1, batteries.LIBRARY)
+    assert batteries.kind_of(Battery("CR2"), "CR2032", MODEL, models, None, found) == (
+        Kind("CR2")
+    )
+    assert batteries.kind_of(Battery(), "CR2032", MODEL, models, None, found) == Kind(
+        "CR2032", None, SENSOR
+    )
+    assert batteries.kind_of(Battery(), None, MODEL, models, None, found) == Kind(
+        "AAA", 2, SAME_MODEL
+    )
+    plug = ("Acme", "Plug")
+    assert batteries.kind_of(Battery(), None, plug, models, None, found) == found
+    assert batteries.kind_of(Battery(), None, None, {}, None, found) == found
+    # A quantity entered alone goes with the library's type.
+    assert batteries.kind_of(Battery(quantity=3), None, None, {}, None, found) == Kind(
+        "CR2450", 3, batteries.LIBRARY
+    )
+
+
 def test_the_options_are_the_usual_types_then_those_of_the_house() -> None:
     usual = [*batteries.USUAL, batteries.RECHARGEABLE]
     assert batteries.options([]) == usual

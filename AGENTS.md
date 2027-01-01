@@ -176,7 +176,9 @@ custom_components/dead_parrot/
 ├── questions.py         # ask about a battery change, answers, when to stop (pure)
 ├── library.py           # the device library: check, read, match (ADR-0012, pure)
 ├── library/
-│   └── devices.json     # one entry per model, each with its source (docs/library.md)
+│   ├── devices.json     # one entry per model, each with its source (docs/library.md)
+│   ├── battery_notes.json     # unchanged copy of Battery Notes' library (MIT)
+│   └── battery_notes.LICENSE  # its licence
 ├── devices.py           # which devices there are: registry entries grouped
 ├── watcher.py           # follows the entities behind `offline`, minute timer
 ├── sources.py           # find signal sensors, tell the radio, read statistics

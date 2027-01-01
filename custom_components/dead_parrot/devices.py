@@ -36,6 +36,7 @@ from .defaults import (
     offline_default,
     value_default,
 )
+from .library import Model
 
 # Integrations that register a device for every network client they see,
 # with the client's MAC: the client's own integration has the real one. Their
@@ -121,6 +122,9 @@ class Device:
     are its fault sensors (#48), `values` its sensors of the built-in value
     table (#54). `battery_type` is the entity id of the battery type the
     device names itself, `model` its manufacturer and model (#74).
+    `library_model` is what the library may look at: the manufacturer, model,
+    model id and hardware version of the main entry and its integration
+    (#102, ADR-0012).
 
     The rules of `dropouts` and `battery` are the built-in ones until the
     watcher applies the settings (#50): then `default`, `battery` and
@@ -145,6 +149,7 @@ class Device:
     battery_type: str | None = None
     battery_quantity: str | None = None
     model: tuple[str, str] | None = None
+    library_model: Model | None = None
     faults: tuple[FaultSensor, ...] = ()
     values: tuple[ValueSensor, ...] = ()
     dropouts_rule: DropoutsRule | None = DropoutsRule()
@@ -433,6 +438,17 @@ def _device(
         ),
         model=(
             (device.manufacturer, device.model)
+            if device.manufacturer and device.model
+            else None
+        ),
+        library_model=(
+            Model(
+                manufacturer=device.manufacturer,
+                model=device.model,
+                model_id=device.model_id,
+                hw_version=device.hw_version,
+                integrations=frozenset({main.integration}),
+            )
             if device.manufacturer and device.model
             else None
         ),

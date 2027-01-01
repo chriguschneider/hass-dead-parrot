@@ -5,8 +5,40 @@ may stay silent before `offline` is a problem. The library lives in
 `custom_components/dead_parrot/library/devices.json`, ships with every release
 and is read once at setup. Nothing is downloaded (ADR-0012).
 
-The library is not used yet; #102 and #103 take up its fields. The file starts
-empty and grows one sourced entry at a time.
+The battery type is taken from it (#102); `offline` follows with #103. The
+file starts empty and grows one sourced entry at a time.
+
+## The library of Battery Notes
+
+Next to it, `library/battery_notes.json` is an unchanged copy of
+`library/library.json` of
+[Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) (MIT,
+licence in `library/battery_notes.LICENSE`; the commit is in
+[upstream.md](upstream.md#library-of-battery-notes)). It is renewed by hand
+with a release; a mistake in it is fixed upstream, and an entry in
+`devices.json` wins until then.
+
+- Its devices are matched like the entries above; an empty `model_id` or
+  `hw_version` is none.
+- `MANUAL` (in any case) means "left open on purpose": no type. It still wins
+  over a less specific entry.
+- No `battery_quantity` means one battery.
+- A type that differs from one of the usual ones only in upper and lower case
+  is that one (`9v` is `9V`); every other type stays as written and is an
+  option of *Battery type*.
+- Its `ignored_domains` (`music_assistant`, `unifi`) apply: a device of one of
+  them gets no type from it. `devices.json` still answers.
+
+## Where the battery type comes from
+
+The first that has one: the type entered for the device, the device's own
+sensor, the type entered for the same model in the house, `devices.json`,
+Battery Notes. The last two show `source: library`. A type that was entered
+is never changed; `not_entered` brings the library's back.
+
+Both files are read once in the executor, and only what matches a model of
+the house stays in memory. A device of a model that was not there yet reads
+them again.
 
 ## An entry
 
@@ -32,7 +64,8 @@ No other key is allowed.
 
 `match` holds `manufacturer` and `model` of the device registry, and if needed:
 
-- `integration`: the domain of one of the device's integrations, e.g. `zha`;
+- `integration`: the domain of the integration whose registry entry names the
+  model, e.g. `zha`;
 - `model_id` and `hw_version`, as the device registry has them;
 - `model_match_method`: `startswith`, `endswith` or `contains`, for the model
   only. Without it the model must be the same.
