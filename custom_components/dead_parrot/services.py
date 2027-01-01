@@ -2,17 +2,19 @@
 `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
 `test_message` (#52), `set_own_check` and `remove_own_check` (#54),
 `set_battery` and `get_batteries` (#74), `answer_battery_change` (#145),
-`set_messages` (#155)."""
+`set_messages` (#155), `set_group` and `remove_group` (#156)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
+from types import MappingProxyType
 from typing import Any
+from uuid import uuid4
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -28,7 +30,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
-from . import batteries, groups, questions, settings
+from . import batteries, group_edit, groups, questions, settings
 from .checks import (
     BATTERY,
     DROPOUTS,
@@ -106,6 +108,9 @@ ATTR_REPLACED = "replaced"
 SERVICE_ANSWER_BATTERY_CHANGE = "answer_battery_change"
 SERVICE_SET_MESSAGES = "set_messages"
 ATTR_CHANGED = "changed"
+SERVICE_SET_GROUP = "set_group"
+SERVICE_REMOVE_GROUP = "remove_group"
+ATTR_DEVICES = groups.DEVICES
 ATTR_FIELDS = "fields"
 # The fields `reset_check` can take back on their own, as the select on the
 # page of a group does (#73).
@@ -264,6 +269,18 @@ SET_MESSAGES_SCHEMA = vol.Schema(
     }
 )
 
+# A group of one's own (ADR-0014 section 9); level and waiting time stay with
+# `set_check`. An empty list of devices empties the group.
+SET_GROUP_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_GROUP_ID): cv.string,
+        vol.Optional(ATTR_NAME): cv.string,
+        vol.Optional(ATTR_DEVICES): vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+REMOVE_GROUP_SCHEMA = vol.Schema({vol.Required(ATTR_GROUP_ID): cv.string})
+
 
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
@@ -342,6 +359,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async_register_admin_service(
         hass, DOMAIN, SERVICE_SET_MESSAGES, _async_set_messages, SET_MESSAGES_SCHEMA
     )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SET_GROUP,
+        _async_set_group,
+        SET_GROUP_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_REMOVE_GROUP, _async_remove_group, REMOVE_GROUP_SCHEMA
+    )
 
 
 def _entry(hass: HomeAssistant) -> ConfigEntry[IntegrationData]:
@@ -401,6 +429,89 @@ async def _async_set_messages(call: ServiceCall) -> None:
         else:
             options[CONF_LANGUAGE] = given[CONF_LANGUAGE]
     hass.config_entries.async_update_entry(entry, options=options)
+
+
+def _own_group(coordinator: IntegrationCoordinator, given: str) -> ConfigSubentry:
+    """The subentry of a group of one's own; raises `Invalid` for an
+    automatic group, by its id or key, and for none at all."""
+    entry = coordinator.config_entry
+    subentry = entry.subentries.get(given)
+    if subentry is None or subentry.subentry_type != groups.SUBENTRY_TYPE:
+        if given in coordinator.devices.group_ids:
+            raise Invalid("not_own_group", group_id=given)
+        raise Invalid("unknown_group", group_id=given)
+    if groups.row(subentry.data) is not groups.OWN:
+        raise Invalid("not_own_group", group_id=given)
+    return subentry
+
+
+async def _async_set_group(call: ServiceCall) -> ServiceResponse:
+    """Add a group of one's own, or change its name or devices, by the rules
+    of its form (`group_edit`). Nothing reloads the entry."""
+    hass = call.hass
+    coordinator = _coordinator(hass)
+    entry = coordinator.config_entry
+    watcher = coordinator.devices
+    data = call.data
+    group_id = data.get(ATTR_GROUP_ID)
+    try:
+        subentry = None if group_id is None else _own_group(coordinator, group_id)
+        if subentry is not None and not {ATTR_NAME, ATTR_DEVICES} & data.keys():
+            raise Invalid("no_group_field")
+        name = None
+        if ATTR_NAME in data or subentry is None:
+            name = str(data.get(ATTR_NAME, "")).strip()
+            error = group_edit.name_error(entry, name, group_id)
+            if error == group_edit.NO_NAME:
+                raise Invalid("no_group_name")
+            if error == group_edit.NAME_EXISTS:
+                raise Invalid("group_name_exists", name=name)
+        device_ids = None
+        if ATTR_DEVICES in data:
+            for device_id in data[ATTR_DEVICES]:
+                if watcher.main_of(device_id) not in watcher.raw:
+                    raise Invalid("unknown_device", device_id=device_id)
+            device_ids = group_edit.chosen_once(data[ATTR_DEVICES], watcher.main_of)
+    except Invalid as err:
+        raise _refused(err) from err
+    if device_ids is not None:
+        group_edit.take_devices(hass, entry, watcher.main_of, device_ids, group_id)
+    if subentry is None:
+        subentry = ConfigSubentry(
+            data=MappingProxyType({groups.DEVICES: device_ids or []}),
+            subentry_type=groups.SUBENTRY_TYPE,
+            title=str(name),
+            unique_id=uuid4().hex,
+        )
+        hass.config_entries.async_add_subentry(entry, subentry)
+        return {ATTR_GROUP_ID: subentry.subentry_id}
+    if name is not None:
+        group_edit.rename(hass, entry, subentry.subentry_id, name)
+    hass.config_entries.async_update_subentry(
+        entry,
+        subentry,
+        title=subentry.title if name is None else name,
+        data={
+            **subentry.data,
+            groups.DEVICES: (
+                list(groups.chosen(subentry.data)) if device_ids is None else device_ids
+            ),
+        },
+    )
+    return {ATTR_GROUP_ID: subentry.subentry_id}
+
+
+async def _async_remove_group(call: ServiceCall) -> None:
+    """Delete a group of one's own as Home Assistant does: its devices go back
+    to their automatic group, its settings are forgotten."""
+    coordinator = _coordinator(call.hass)
+    try:
+        subentry = _own_group(coordinator, call.data[ATTR_GROUP_ID])
+    except Invalid as err:
+        raise _refused(err) from err
+    call.hass.config_entries.async_remove_subentry(
+        coordinator.config_entry, subentry.subentry_id
+    )
 
 
 async def _async_accept(call: ServiceCall) -> None:

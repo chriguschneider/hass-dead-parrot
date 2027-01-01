@@ -21,6 +21,10 @@ answers once with the dropouts of one piece of network equipment in the last
 of that one entity are read from the recorder, in its own thread, and not
 kept (ADR-0002, amendment 2027-01-01).
 
+A third, `dead_parrot/devices`, answers once with every watched device, its
+name, room and group, sorted by name, to choose the devices of a group of
+one's own (#156).
+
 The reason Home Assistant gives for an integration that does not load can
 contain an address or an account: it goes to this command only, never to a
 log line, a sensor, a message or the diagnostics (ADR-0014 section 5).
@@ -86,6 +90,7 @@ _LOGGER = logging.getLogger(__name__)
 
 SUBSCRIBE = f"{DOMAIN}/subscribe"
 HISTORY = f"{DOMAIN}/history"
+DEVICES = f"{DOMAIN}/devices"
 # Far more than the 336 changes a day of the access point measured in #46
 # (docs/upstream.md, "Dropouts"): the query stays bounded.
 HISTORY_LIMIT = 5000
@@ -162,6 +167,7 @@ def async_setup(hass: HomeAssistant) -> None:
     """Register the command, once per run of Home Assistant."""
     websocket_api.async_register_command(hass, ws_subscribe)
     websocket_api.async_register_command(hass, ws_history)
+    websocket_api.async_register_command(hass, ws_devices)
 
 
 @websocket_api.require_admin
@@ -250,6 +256,39 @@ async def ws_history(
             "hint": hint,
         },
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): DEVICES})
+@callback
+def ws_devices(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Every watched device once, by its main id, with the subentry id of
+    its group: what can be chosen for a group of one's own."""
+    coordinator = _loaded_coordinator(hass)
+    if coordinator is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "Dead Parrot is not loaded"
+        )
+        return
+    watcher = coordinator.devices
+    devices = []
+    for device_id in watcher.raw:
+        if (found := device_name_of(hass, coordinator, device_id)) is None:
+            continue
+        devices.append(
+            {
+                "device_id": device_id,
+                "name": found.name,
+                "room": found.area,
+                "group_id": watcher.group_id(device_id),
+            }
+        )
+    devices.sort(key=lambda d: (d["name"].casefold(), d["device_id"]))
+    connection.send_result(msg["id"], {"devices": devices})
 
 
 async def _async_states(

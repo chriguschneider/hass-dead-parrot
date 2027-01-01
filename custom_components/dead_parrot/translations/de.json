@@ -404,6 +404,18 @@
     },
     "unknown_target": {
       "message": "{target} ist keine notify-Aktion oder -Entität und noch nicht gewählt."
+    },
+    "not_own_group": {
+      "message": "{group_id} ist eine automatische Gruppe: nur ihre Stufe und Wartezeit lassen sich ändern, mit set_check."
+    },
+    "no_group_name": {
+      "message": "Gib der Gruppe einen Namen."
+    },
+    "group_name_exists": {
+      "message": "Eine andere Gruppe heisst {name}."
+    },
+    "no_group_field": {
+      "message": "Gib Name oder Geräte zum Ändern an."
     }
   },
   "issues": {
@@ -674,6 +686,34 @@
         "language": {
           "name": "Sprache der Meldungen",
           "description": "auto (die Sprache von Home Assistant), de oder en."
+        }
+      }
+    },
+    "set_group": {
+      "name": "Gruppe einstellen",
+      "description": "Legt eine eigene Gruppe an oder ändert Name oder Geräte einer. Nur die angegebenen Felder ändern sich. Ein hier gewähltes Gerät verlässt die eigene Gruppe, in der es war. Antwortet mit der Id der Gruppe. Stufe und Wartezeit: set_check mit group_id. Für Administratoren.",
+      "fields": {
+        "group_id": {
+          "name": "Gruppe",
+          "description": "Die Id der eigenen Gruppe, die sich ändert. Leer lassen, um eine anzulegen."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Nötig für eine neue Gruppe; keine andere Gruppe darf ihn haben."
+        },
+        "devices": {
+          "name": "Geräte",
+          "description": "Alle Geräte der Gruppe. Eine leere Liste leert sie."
+        }
+      }
+    },
+    "remove_group": {
+      "name": "Gruppe entfernen",
+      "description": "Löscht eine eigene Gruppe: ihre Geräte kommen in ihre automatische Gruppe zurück, ihre Einstellungen werden gelöscht. Für Administratoren.",
+      "fields": {
+        "group_id": {
+          "name": "Gruppe",
+          "description": "Die Id der eigenen Gruppe."
         }
       }
     }

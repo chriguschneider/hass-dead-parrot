@@ -404,6 +404,18 @@
     },
     "unknown_target": {
       "message": "{target} is no notify action or entity, and it is not chosen yet."
+    },
+    "not_own_group": {
+      "message": "{group_id} is an automatic group: only its level and waiting time can be changed, with set_check."
+    },
+    "no_group_name": {
+      "message": "Give the group a name."
+    },
+    "group_name_exists": {
+      "message": "Another group is called {name}."
+    },
+    "no_group_field": {
+      "message": "Give name or devices to change."
     }
   },
   "issues": {
@@ -674,6 +686,34 @@
         "language": {
           "name": "Language of the messages",
           "description": "auto (the language of Home Assistant), de or en."
+        }
+      }
+    },
+    "set_group": {
+      "name": "Set group",
+      "description": "Adds a group of your own, or changes the name or devices of one. Only the fields given change. A device chosen here leaves the group of your own it was in. Answers with the id of the group. Level and waiting time: set_check with group_id. For administrators.",
+      "fields": {
+        "group_id": {
+          "name": "Group",
+          "description": "The id of the group of your own to change. Leave empty to add one."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Needed for a new group; no other group may have it."
+        },
+        "devices": {
+          "name": "Devices",
+          "description": "Every device of the group. An empty list empties it."
+        }
+      }
+    },
+    "remove_group": {
+      "name": "Remove group",
+      "description": "Deletes a group of your own: its devices go back to their automatic group, its settings are deleted. For administrators.",
+      "fields": {
+        "group_id": {
+          "name": "Group",
+          "description": "The id of the group of your own."
         }
       }
     }
