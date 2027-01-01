@@ -16,7 +16,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from . import groups
+from . import groups, websocket
 from .const import DOMAIN, VERSION
 from .coordinator import (
     IntegrationConfigEntry,
@@ -56,8 +56,10 @@ _STATIC_PATH_REGISTERED = f"{DOMAIN}_card_static_path"
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the actions, so they exist even while no entry is loaded."""
+    """Register the actions and the command of the page, so they exist even
+    while no entry is loaded."""
     async_setup_services(hass)
+    websocket.async_setup(hass)
     return True
 
 

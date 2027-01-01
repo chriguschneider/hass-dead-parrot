@@ -62,6 +62,14 @@ MERGE_MIN = 3
 KNOW_MIN = 2
 
 EMPTY_LINK = "/config/integrations/dashboard"
+NOT_LOADED = "not_loaded"
+NOT_LOADED_LINK = f"/config/integrations/integration/{DOMAIN}"
+
+# docs/upstream.md, "Config entries that do not load": states of a config
+# entry by their value. An entry already counted as not loaded that is in
+# `setup_in_progress` is in an attempt.
+_RETRYING = frozenset({"setup_retry", "setup_in_progress"})
+_STUCK = frozenset({"failed_unload", "migration_error"})
 
 # Kinds of entries.
 _DEVICE = "device"
@@ -393,6 +401,40 @@ def _plan(house: House) -> _Plan:
     else:
         plan.row = texts.FINE
     return plan
+
+
+def integration_state(entries: Iterable[tuple[str, bool]]) -> str:
+    """What Home Assistant does with an integration that is not loaded, from
+    the state of each of its entries and whether it has an open `reauth` flow
+    (docs/upstream.md, "Config entries that do not load"). Entries that
+    differ: the first that fits of sign-in, retry, stuck, failed (#144)."""
+    found = set()
+    for state, reauth in entries:
+        if reauth:
+            found.add(texts.SIGN_IN)
+        elif state in _RETRYING:
+            found.add(texts.RETRY)
+        elif state in _STUCK:
+            found.add(texts.STUCK)
+        else:
+            found.add(texts.FAILED)
+    return next(
+        (s for s in (texts.SIGN_IN, texts.RETRY, texts.STUCK) if s in found),
+        texts.FAILED,
+    )
+
+
+def not_loaded(lang: str) -> dict[str, Any]:
+    """The content of every tab while Dead Parrot is not loaded (#144)."""
+    title, subtitle = texts.not_loaded(lang)
+    return {
+        "state": NOT_LOADED,
+        "tone": UNKNOWN,
+        "title": title,
+        "subtitle": subtitle,
+        "needs_you": 0,
+        "link": NOT_LOADED_LINK,
+    }
 
 
 def attention(house: House) -> dict[str, Any]:
