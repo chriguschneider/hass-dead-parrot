@@ -65,6 +65,28 @@ export function drawable(action) {
   return undo.length > 0 || Boolean(spec.ask) || Boolean(spec.answer);
 }
 
+/**
+ * The error of an action in the language of the user. Home Assistant does not
+ * translate it when a response is asked for, so it is looked up here by the key
+ * and placeholders it names. Without a translation: the error as it came.
+ */
+export async function localizedError(hass, error) {
+  const domain = error?.translation_domain;
+  const key = error?.translation_key;
+  if (typeof domain !== 'string' || typeof key !== 'string') return error;
+  try {
+    const localize = (await hass.loadBackendTranslation?.('exceptions', domain)) ?? hass.localize;
+    const placeholders = error.translation_placeholders;
+    const pairs = placeholders && typeof placeholders === 'object' ? Object.entries(placeholders).flat() : [];
+    const said = localize?.(`component.${domain}.exceptions.${key}.message`, ...pairs);
+    // The key stays: the form puts the error next to the field it is about.
+    if (typeof said === 'string' && said !== '') return Object.assign(new Error(said), { translation_key: key });
+  } catch {
+    // No translation: the message as it comes.
+  }
+  return error;
+}
+
 /** Make the calls one after the other; a call to another domain is refused, and none is made. */
 export async function makeCalls(hass, calls, { response = false } = {}) {
   const found = callsOf(calls);
@@ -73,10 +95,14 @@ export async function makeCalls(hass, calls, { response = false } = {}) {
   for (const call of found) {
     const dot = call.action.indexOf('.');
     const [domain, service] = [call.action.slice(0, dot), call.action.slice(dot + 1)];
-    // An action that answers (`set_group`) is asked for its response; errors stay in the place.
-    last = response
-      ? await hass.callService(domain, service, call.data ?? {}, undefined, false, true)
-      : await hass.callService(domain, service, call.data ?? {});
+    try {
+      // An action that answers (`set_group`) is asked for its response; errors stay in the place.
+      last = response
+        ? await hass.callService(domain, service, call.data ?? {}, undefined, false, true)
+        : await hass.callService(domain, service, call.data ?? {});
+    } catch (error) {
+      throw await localizedError(hass, error);
+    }
   }
   return last;
 }

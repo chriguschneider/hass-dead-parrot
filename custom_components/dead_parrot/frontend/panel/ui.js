@@ -122,9 +122,9 @@ export function mark(tone, little = false) {
 }
 
 /** Go to an address inside Home Assistant, as its own links do. */
-export function navigate(path, { replace = false } = {}) {
-  if (replace) history.replaceState(history.state, '', path);
-  else history.pushState(null, '', path);
+export function navigate(path, { replace = false, state = null } = {}) {
+  if (replace) history.replaceState(state ?? history.state, '', path);
+  else history.pushState(state, '', path);
   window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace } }));
 }
 
