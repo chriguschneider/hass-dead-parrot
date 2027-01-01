@@ -15,7 +15,7 @@ fields are listed in [reference.md](reference.md#actions).
 
 ## On the device page
 
-Devices have up to three controls for settings and four for the battery under
+Devices have up to three controls for settings and six for the battery under
 *Configuration* on their device page, for administrators only. They show and change the same
 settings as the actions below: a change by action shows there at once, and
 the other way round.
@@ -171,7 +171,9 @@ at that time, the look is made up once after the startup grace.
   then has `source: detected`. *Battery change: no* takes such an entry back
   for 30 days, as does leaving it out of `replaced` in
   `dead_parrot.set_battery`; both start the count again at 0. An `unsure`
-  change is always asked.
+  change is always asked, and so are three or more devices of one model
+  whose battery rose within 24 hours: they are never entered by themselves,
+  and their answers do not count.
 - **Never twice.** A change entered by hand within 3 days of a found one is
   the same change: it is neither asked nor entered again. The date or
   *Battery replaced now* within 3 days of an open question answer it with Yes,

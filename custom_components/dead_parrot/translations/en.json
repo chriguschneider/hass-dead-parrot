@@ -72,7 +72,7 @@
         },
         "reconfigure": {
           "title": "{name}",
-          "description": "Level and waiting time of offline for the devices of this group; a device's own setting wins. A device chosen here leaves another group of your own.",
+          "description": "Level and waiting time of offline for the devices of this group; a device's own setting wins. A device is in one group of your own only.",
           "data": {
             "name": "Name",
             "devices": "Devices",
@@ -434,7 +434,7 @@
     },
     "set_check": {
       "name": "Set check",
-      "description": "Changes a check for one sensor, one device or all devices. Only the fields given are replaced. For administrators.",
+      "description": "Changes a check for one sensor, one device, one group or all devices. Only the fields given are replaced. For administrators.",
       "fields": {
         "check": {
           "name": "Check",
@@ -476,7 +476,7 @@
     },
     "reset_check": {
       "name": "Reset check",
-      "description": "Removes the setting of a check for one sensor, one device or all devices: what is below it applies again. For administrators.",
+      "description": "Removes the setting of a check for one sensor, one device, one group or all devices: what is below it applies again. For administrators.",
       "fields": {
         "check": {
           "name": "Check",
