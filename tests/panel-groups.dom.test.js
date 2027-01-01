@@ -607,3 +607,58 @@ describe('the error of an action, in the language of the page', () => {
     expect(error.querySelector('b')).toBeNull();
   });
 });
+
+describe('content that comes while a field of the form has the focus', () => {
+  // A press as the browser sends it: the focus leaves between mousedown and click.
+  const press = (node) => {
+    node.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, composed: true }));
+    node.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: node }));
+    node.click();
+  };
+
+  async function openForm() {
+    const opened = await open(ownContent());
+    addButton(opened.page).click();
+    await tick();
+    typeIn(nameInput(opened.page), 'Cellar');
+    nameInput(opened.page).focus();
+    opened.send(content([group({ name: 'Network gear' }), WIFI, HOLIDAY]));
+    await tick();
+    return opened;
+  }
+
+  it('does not lose the click on Save between mousedown and click', async () => {
+    const { page, made } = await openForm();
+    press(buttonNamed(page, 'Save'));
+    await tick();
+    expect(calls(made)).toEqual([{ action: 'dead_parrot.set_group', data: { name: 'Cellar', devices: [] } }]);
+  });
+
+  it('does not lose the click on a device checkbox or on Cancel', async () => {
+    const { page } = await openForm();
+    press(byId(page, 'd_plug'));
+    await tick();
+    expect($(page, '[data-form="new"] [role=status]').textContent).toBe('1 chosen');
+    press(buttonNamed(page, 'Cancel'));
+    await tick();
+    expect($(page, '[data-form="new"]')).toBeNull();
+  });
+
+  it('does not draw when the focus moves to another field of the form', async () => {
+    const { page } = await openForm();
+    const form = $(page, '[data-form="new"]');
+    const box = byId(page, 'd_plug');
+    box.focus();
+    nameInput(page).dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true, relatedTarget: box }));
+    await tick();
+    expect($(page, '[data-form="new"]')).toBe(form);
+    expect(words(row(page, 'g_network'))[0]).toBe('Network');
+  });
+
+  it('draws the held content once the user leaves the form', async () => {
+    const { page } = await openForm();
+    nameInput(page).blur();
+    await tick();
+    expect(words(row(page, 'g_network'))[0]).toBe('Network gear');
+  });
+});

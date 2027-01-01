@@ -44,7 +44,7 @@ export const OWN_DOMAIN = 'dead_parrot';
 const TAB = 'overview';
 
 // Only an address inside Home Assistant is a link.
-const internal = (path) => (typeof path === 'string' && /^\/(?![/\\])/.test(path) ? path : null);
+export const internal = (path) => (typeof path === 'string' && /^\/(?![/\\])/.test(path) ? path : null);
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
