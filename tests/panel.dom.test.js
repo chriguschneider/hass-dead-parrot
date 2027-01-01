@@ -5,6 +5,7 @@ import { PANEL_TAG, SUBSCRIBE, showsMenu } from '../custom_components/dead_parro
 import { TABS, tabFor, tabOfPath } from '../custom_components/dead_parrot/frontend/panel/tabs.js';
 import { language } from '../custom_components/dead_parrot/frontend/panel/texts.js';
 import { SYMBOLS, TONES } from '../custom_components/dead_parrot/frontend/panel/ui.js';
+import { forget } from '../custom_components/dead_parrot/frontend/panel/state.js';
 
 const FIRST = TABS[0];
 
@@ -62,6 +63,8 @@ const content = (over = {}) => ({
 afterEach(() => {
   document.body.replaceChildren();
   history.replaceState(null, '', '/');
+  // The last content outlives the element; each test starts without it.
+  forget();
 });
 
 describe('status field', () => {
