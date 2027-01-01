@@ -248,7 +248,9 @@ Störungszustand `off` ist, benannt wie die anderen (`fault:connectivity`,
   oder eine Wahl, nicht das Gerät), Telefone, Sensoren von Helfern, Sensoren
   ohne Gerät und die Verbindungen von Diensten.
 - **Nicht doppelt:** Solange das Gerät offline ist (Wartezeit oder Problem),
-  antwortet die Prüfung `unknown` mit `reason: offline`. Ein Sensor, den eine
+  antwortet die Prüfung `unknown` mit `reason: offline`. Das gilt auch, wenn
+  `offline` für das Gerät aus ist: ein stumm geschalteter Ausfall bleibt
+  stumm. Ein Sensor, den eine
   eigene Prüfung verwendet, hat keine solche Prüfung; wird die eigene Prüfung
   entfernt, ist sie wieder da.
 - Eine verlorene Verbindung erklärt das `offline` dessen, was am Gerät hängt,

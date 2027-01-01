@@ -1288,10 +1288,11 @@ class DeviceWatcher:
         starts: dict[str, datetime] = {}
         results = {}
         # One loss is one problem: `offline` speaks while it waits or has one
-        # (ADR-0008, amendment 2026-12-31, section 1).
+        # (ADR-0008, amendment 2026-12-31, section 1). With `offline` off the
+        # outage stays quiet rather than coming back as a lost connection
+        # (#132).
         offline_now = (
-            device.default is not None
-            and any(f.fault.connection for f in device.faults)
+            any(f.fault.connection for f in device.faults)
             and self._is_offline(device) is True
         )
         learning = False
