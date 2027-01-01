@@ -6,8 +6,13 @@ entities. Without a target nothing is decided, remembered or sent.
 
 What is sent comes from `messages.py`, the words from `texts.py`. A target
 that fails does not stop the others: a critical message is tried again every
-minute for 30 minutes, a summary for one hour, then a warning in the log,
-once. A chosen target that does not exist is a repair issue.
+minute for 30 minutes, a summary or a question for one hour, then a warning
+in the log, once. A chosen target that does not exist is a repair issue.
+
+A question about a battery change has Yes and No on the companion app; the
+answer comes back as the event `mobile_app_notification_action` (ADR-0002,
+amendment of 2026-12-31). Only the id of an open question is accepted; whoever
+pressed it, the first answer counts (owner, #96).
 """
 
 from __future__ import annotations
@@ -20,7 +25,7 @@ from typing import TYPE_CHECKING, Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT as UNIT
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -33,7 +38,7 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from . import messages, texts
+from . import messages, questions, texts
 from .checks import BATTERY
 from .const import (
     CONF_LANGUAGE,
@@ -45,7 +50,7 @@ from .const import (
     LANGUAGE_AUTO,
     SIGNAL_HEALTH,
 )
-from .messages import CLEAR, CRITICAL, OVER, SUMMARY, Message
+from .messages import CLEAR, CRITICAL, OVER, QUESTION, SUMMARY, Message
 from .store import MessagesStore
 
 if TYPE_CHECKING:
@@ -75,6 +80,12 @@ CHANNEL_URGENT = "alarm_stream"
 SUMMARY_TAG = "dead_parrot_summary"
 TEST_TAG = "dead_parrot_test"
 CLEAR_NOTIFICATION = "clear_notification"
+# A button of the companion app fires this event with its `action`; iOS does
+# not send the rest of `data` back, so the action alone names the question
+# (docs/upstream.md, "Buttons").
+EVENT_ACTION = "mobile_app_notification_action"
+ACTION_YES = "dead_parrot_yes_"
+ACTION_NO = "dead_parrot_no_"
 
 
 def options_of(entry: ConfigEntry) -> tuple[tuple[str, ...], messages.Options]:
@@ -130,9 +141,30 @@ def companion_data(
             data["push"] = {"sound": {"name": "default", "critical": 1, "volume": 1.0}}
     elif kind == OVER:
         data["channel"] = CHANNEL_CRITICAL
-    elif kind == SUMMARY:
+    elif kind in (SUMMARY, QUESTION):
+        # A question is never critical: it comes with the summary (#96).
         data["channel"] = CHANNEL_SUMMARY
     return data
+
+
+def question_actions(question_id: str, lang: str) -> list[dict[str, str]]:
+    """Yes and No of the companion app for one question."""
+    yes, no = texts.buttons(lang)
+    return [
+        {"action": f"{ACTION_YES}{question_id}", "title": yes},
+        {"action": f"{ACTION_NO}{question_id}", "title": no},
+    ]
+
+
+def parse_action(action: Any) -> tuple[str, bool] | None:
+    """The question id and the answer of a pressed button; None when it is
+    not one of Dead Parrot's."""
+    if not isinstance(action, str):
+        return None
+    for prefix, yes in ((ACTION_YES, True), (ACTION_NO, False)):
+        if action.startswith(prefix) and len(action) > len(prefix):
+            return action[len(prefix) :], yes
+    return None
 
 
 @dataclass
@@ -190,7 +222,25 @@ class Notifier:
         entry.async_on_unload(
             async_track_time_interval(self.hass, self._async_tick, TICK)
         )
+        entry.async_on_unload(
+            self.hass.bus.async_listen(EVENT_ACTION, self._async_answered)
+        )
         entry.async_on_unload(self._async_stop)
+
+    @callback
+    def _async_answered(self, event: Event) -> None:
+        """Yes or No pressed on a phone: the first answer counts, a later one
+        finds no open question and changes nothing (#96)."""
+        if (found := parse_action(event.data.get("action"))) is None:
+            return
+        key, yes = found
+        watcher = self._coordinator.devices
+        if not questions.answer(watcher.batteries, key, yes, dt_util.utcnow()):
+            return
+        watcher.async_batteries_changed()
+        # The buttons on the device page follow, and the evaluation this
+        # leads to takes the question off every phone.
+        self._coordinator.async_update_listeners()
 
     @callback
     def _async_stop(self) -> None:
@@ -218,6 +268,7 @@ class Notifier:
         for old, new in moves[self._moves_seen :]:
             messages.move(self.state, old, new)
         self._moves_seen = len(moves)
+        batteries = self._coordinator.devices.batteries
         decision = messages.decide(
             self.state,
             self._coordinator.health,
@@ -225,6 +276,8 @@ class Notifier:
             now,
             dt_util.get_default_time_zone(),
             self.options,
+            questions=questions.open_questions(batteries, now),
+            entered=questions.entered(batteries, now),
         )
         if messages.to_json(self.state) != before:
             self._store.async_delay_save(self.state)
@@ -254,7 +307,7 @@ class Notifier:
         own = self._coordinator.devices.settings.own
         problems = [*message.problems, *(e.problem for e in message.ended)]
         devices: dict[str, tuple[str, str]] = {}
-        for device_id in {p.device_id for p in problems}:
+        for device_id in _device_ids(message):
             if device_id in own:
                 # An own check without a device: named by its sensor (#54).
                 entity_id = next(
@@ -320,15 +373,15 @@ class Notifier:
                 "" if kind is None else kind.text,
                 None if last is None else dt_util.as_local(last).date(),
             )
-        return texts.Names(devices, entities, units, checks, found)
+        return texts.Names(
+            devices, entities, units, checks, found, dt_util.get_default_time_zone()
+        )
 
     @callback
     def _async_send_message(self, message: Message, now: datetime) -> None:
         lang = language_of(self._entry, self.hass)
         title, text = texts.render(message, lang, now, self._names(message))
-        device_ids = {p.device_id for p in message.problems} | {
-            e.problem.device_id for e in message.ended
-        }
+        device_ids = _device_ids(message) - set(d for d, _ in message.entered)
         device_id = next(iter(device_ids)) if len(device_ids) == 1 else None
         # An own check without a device has no device page to open (#54).
         dev_reg = dr.async_get(self.hass)
@@ -338,11 +391,17 @@ class Notifier:
         data = companion_data(
             message.kind, tag=tag, urgent=message.urgent, device_id=device_id
         )
+        if message.buttons:
+            data["actions"] = question_actions(message.questions[0].id, lang)
         for target in self.targets:
-            if message.kind == CLEAR and not self._is_companion(target):
+            companion = self._is_companion(target)
+            if message.kind == CLEAR and not companion:
                 # Only the companion app can take a message back.
                 continue
-            outgoing = _Outgoing(target, message.kind, title, text, data, now)
+            body = text
+            if message.buttons and not companion:
+                body = f"{text}\n{texts.answer_on_page(lang)}"
+            outgoing = _Outgoing(target, message.kind, title, body, data, now)
             self.hass.async_create_task(
                 self._async_try(outgoing), f"{DOMAIN} message", eager_start=True
             )
@@ -358,7 +417,9 @@ class Notifier:
                 self._retry.append(outgoing)
                 continue
             limit = (
-                RETRY_SUMMARY_FOR if outgoing.kind == SUMMARY else (RETRY_CRITICAL_FOR)
+                RETRY_SUMMARY_FOR
+                if outgoing.kind in (SUMMARY, QUESTION)
+                else RETRY_CRITICAL_FOR
             )
             if now - outgoing.first > limit:
                 _LOGGER.warning(
@@ -467,6 +528,16 @@ class Notifier:
     @callback
     def _remove_issues(self, keep: set[str]) -> None:
         remove_issues(self.hass, keep)
+
+
+def _device_ids(message: Message) -> set[str]:
+    """The devices a message names."""
+    return (
+        {p.device_id for p in message.problems}
+        | {e.problem.device_id for e in message.ended}
+        | {q.device for q in message.questions}
+        | {device_id for device_id, _ in message.entered}
+    )
 
 
 @callback

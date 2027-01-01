@@ -135,7 +135,8 @@ class Question:
 
     `sure` is what the rule said; `start` when it was asked. `counts` is False
     for a device of a model of which three or more rose within 24 hours: its
-    answer does not count towards learning.
+    answer does not count towards learning. `before` and `level` are the
+    percentages before and after the rise, for the text of the question (#96).
     """
 
     id: str
@@ -144,6 +145,8 @@ class Question:
     sure: bool
     start: datetime
     counts: bool = True
+    before: float | None = None
+    level: float | None = None
 
 
 def with_change(battery: Battery, moment: datetime) -> Battery:
@@ -290,6 +293,9 @@ def _question_record(question: Question) -> dict[str, Any]:
     }
     if not question.counts:
         record["counts"] = False
+    for key in ("before", "level"):
+        if (value := getattr(question, key)) is not None:
+            record[key] = value
     return record
 
 
@@ -351,6 +357,14 @@ def _question(key: str, record: Any) -> Question:
         raise TypeError("device or sure")
     if not isinstance(counts, bool):
         raise TypeError("counts")
+    levels = []
+    for name in ("before", "level"):
+        value = record.get(name)
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int | float)
+        ):
+            raise TypeError(name)
+        levels.append(value)
     return Question(
         id=key,
         device=device,
@@ -358,6 +372,8 @@ def _question(key: str, record: Any) -> Question:
         sure=sure,
         start=_moment(record.get("start")),
         counts=counts,
+        before=levels[0],
+        level=levels[1],
     )
 
 
