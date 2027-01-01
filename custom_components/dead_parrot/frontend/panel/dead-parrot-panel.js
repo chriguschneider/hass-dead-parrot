@@ -2,7 +2,7 @@
 // subscription. Plain ES module, no build step, no `ha-*` element, and no
 // top-level await: Home Assistant creates the element as soon as this module
 // has loaded. It decides nothing; what a tab says comes from Python.
-import { BASE, tabFor, tabOfPath } from './tabs.js';
+import { BASE, available, tabFor, tabOfPath } from './tabs.js';
 import { labels, languageOf } from './texts.js';
 import * as kept from './state.js';
 import { SYMBOLS, el, failed, failedLine, loadingShapes, logo, navigate, reasonOf, staleBox, staleNotice, symbol, text } from './ui.js';
@@ -169,6 +169,9 @@ class DeadParrotPanel extends HTMLElement {
     this._slowTimer = null;
     // Set once the kept position was given back to a new element.
     this._placed = false;
+    // Set when state.js changed: the body is drawn anew with the same content.
+    this._dirty = false;
+    this._unlisten = null;
     this._onScroll = () => kept.keepScroll(this._scroll.scrollTop);
     const root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
@@ -227,11 +230,18 @@ class DeadParrotPanel extends HTMLElement {
   connectedCallback() {
     this._connected = true;
     kept.attach();
+    this._unlisten?.();
+    this._unlisten = kept.listen(() => {
+      this._dirty = true;
+      this._update();
+    });
     this._update();
   }
 
   disconnectedCallback() {
     this._connected = false;
+    this._unlisten?.();
+    this._unlisten = null;
     this._unsubscribe();
     kept.detach();
   }
@@ -338,7 +348,11 @@ class DeadParrotPanel extends HTMLElement {
       slow: this._slow,
     };
     const drawn = this._drawn;
-    if (drawn && Object.keys(state).every((k) => drawn[k] === state[k])) {
+    const dirty = this._dirty;
+    this._dirty = false;
+    // What was done on a tab lasts until the tab is left.
+    if (drawn && drawn.tab !== state.tab) kept.leave();
+    if (!dirty && drawn && Object.keys(state).every((k) => drawn[k] === state[k])) {
       this._giveBack(content !== null);
       return;
     }
@@ -348,7 +362,7 @@ class DeadParrotPanel extends HTMLElement {
     if (!drawn || drawn.lang !== lang || drawn.menu !== menu) this._drawHead(lang, menu);
     // Dark mode, width and the menu button change only the head and the style.
     const outside = ['dark', 'narrow', 'menu'];
-    if (!drawn || Object.keys(state).some((k) => !outside.includes(k) && drawn[k] !== state[k])) {
+    if (dirty || !drawn || Object.keys(state).some((k) => !outside.includes(k) && drawn[k] !== state[k])) {
       this._main.replaceChildren(...this._body(tab, state));
     }
     this._giveBack(content !== null);
@@ -396,7 +410,8 @@ class DeadParrotPanel extends HTMLElement {
       return slow ? [loadingShapes(lang)] : [];
     }
     const stale = lostAt === null ? null : staleNotice(lang, lostAt);
-    const drawn = tab.render(content, lang, { stale });
+    const settings = available().find((found) => found.key === 'settings')?.path ?? null;
+    const drawn = tab.render(content, lang, { stale, settings, hass: () => this._hass });
     return [
       error === null ? null : failedLine(lang, error, again),
       // A tab without a status field has the words of old data above its content.
