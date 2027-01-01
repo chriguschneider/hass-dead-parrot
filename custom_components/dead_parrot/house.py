@@ -50,7 +50,7 @@ UNKNOWN = "unknown"
 
 # ADR-0014 section 7, "Names are sent only for devices that have something to
 # say": a house that cannot be judged yet would otherwise list every device.
-# Chosen by the author in #152, as the box "Not checked".
+# Set in #152, for the rooms and the box "Not checked".
 MAX_UNKNOWN = 10
 MAX_NAMES = 10
 
