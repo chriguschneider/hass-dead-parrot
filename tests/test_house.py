@@ -861,3 +861,34 @@ async def test_no_room_at_all(
     assert content["floors"] == []
     assert content["no_room"]["total"] == 1
     assert content["needs_you"] == 0
+
+
+# --- the expressions (#201) ---------------------------------------------------
+
+
+@pytest.mark.parametrize(("lang", "words"), [(EN, "Ex-parrot"), (DE, "Ex-Papagei")])
+def test_a_room_has_the_expressions_of_the_tab_today(lang: str, words: str) -> None:
+    health = {
+        "bridge": {OFFLINE: FIRE},
+        # A fault has none, whatever its level.
+        "smoke_alarm": {"fault:smoke": problem(Level.CRITICAL, "on")},
+        "lamp": {OFFLINE: GONE},
+        "sensor": {BATTERY: muted(LOW)},
+        "fine": {OFFLINE: OK},
+    }
+    content = build(health, dict.fromkeys(health, "kitchen"), lang)
+    found = {d["device_id"]: d["quip"] for d in room(content, "kitchen")["devices"]}
+    assert found == {
+        "bridge": words,
+        "smoke_alarm": None,
+        "lamp": None,
+        "sensor": None,
+    }
+
+
+def test_a_room_has_no_expression_with_plain() -> None:
+    health = {"bridge": {OFFLINE: FIRE}}
+    devices = {"bridge": Device("Bridge")}
+    layout = Layout(floors=FLOORS, areas=AREAS, rooms={"bridge": "kitchen"})
+    content = house_tab.house(House(health, devices, plain=True), layout, NOW, EN, NAMES)
+    assert room(content, "kitchen")["devices"][0]["quip"] is None

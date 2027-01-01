@@ -27,7 +27,7 @@ from .checks import OFFLINE, SIGNAL
 from .checks.signal import LEARNING_RULE
 from .levels import Answer, CheckResult, Level, house_entry, is_affected
 from .messages import Problem
-from .overview import House
+from .overview import House, _main
 
 # The states of a device on the tab, worst first.
 AFFECTED = "affected"
@@ -190,6 +190,20 @@ class _Words:
         """An own check without a device: listed under its own key (#54)."""
         return device_id in self.house.health.get(device_id, {})
 
+    def quip(self, device_id: str) -> str | None:
+        """The expression of the device's main problem, by the table and the
+        rules of the tab *Today*; None with `plain` and for a muted problem
+        (ADR-0014 section 10)."""
+        if self.house.plain:
+            return None
+        results = self.house.health[device_id]
+        if (found := _main(results)) is None:
+            return None
+        result = results[found[0]]
+        return texts.quip(
+            texts.quip_key(found[0], result.level, result.reason), self.lang
+        )
+
     def sentences(self, device_id: str, state: str) -> list[str]:
         results = self.house.health[device_id]
         if state == Answer.UNKNOWN.value:
@@ -262,6 +276,7 @@ class _Words:
                     "device_id": None if self.is_own(d) else d,
                     "name": self.name(d),
                     "state": states[d],
+                    "quip": self.quip(d),
                     "sentences": self.sentences(d, states[d]),
                 }
                 for d in named
