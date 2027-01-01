@@ -106,3 +106,16 @@ library; the values of the table in section 1 lose to it. *Critical is quick*
 the group of a device.
 
 Decided by: owner (#103).
+
+## Amendment 2027-01-01: the default of a group of one's own (#119)
+
+A group of one's own without a setting behaves like `other` in the table of
+section 1: `daily` after 12 hours, the same for all its devices. Its devices do
+not fall back to the defaults of their automatic groups; a TV in it is checked
+like a lamp. The order of section 3 is unchanged: this row is the "default of
+the group" for a group of one's own, and what is set for the device, the group,
+all devices or in the library still comes first. `dead_parrot.set_check` looks
+up the level of a device in the same order, so a waiting time alone is accepted
+wherever the group gives a level.
+
+Decided by: owner (#119, 2027-01-01).
