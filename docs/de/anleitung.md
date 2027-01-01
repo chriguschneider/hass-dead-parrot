@@ -863,6 +863,11 @@ wenn ich es bis morgen liegen lasse?*
 | `ok` (In Ordnung) | Keine Prüfung fand ein Problem, und mindestens eine konnte es beurteilen. |
 | unbekannt | Noch nichts messbar: lernt noch, kein Wert, nichts, was es sagen kann, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
 
+Die Seite in der Seitenleiste nennt die Stufen einer Prüfung anders: *Sofort
+melden* ist `critical` (*Kritisch* auf einer Geräteseite), *Einmal am Tag
+melden* ist `daily` (*Morgen*), *Nur anzeigen* ist `info` und *Nicht prüfen* ist
+`off`.
+
 Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
 `checks` listet sie auf (`signal`, `offline`, `dropouts`, `battery`,
 `fault:…`, `value:…`, `own:…`), je mit `answer` (`problem`, `ok`, `unknown`,
@@ -1051,6 +1056,58 @@ Wer eigene Meldungen bauen will: das Ereignis
    Verschieben eines Sensors: **Alle akzeptieren** drücken oder
    `dead_parrot.accept` aufrufen. Das Gerät lernt seinen Wert dann
    7 Tage lang neu (`accepted`).
+
+## Die Seite in der Seitenleiste
+
+Administratoren haben in der Seitenleiste eine Seite von Dead Parrot mit drei
+Reitern. Andere Benutzer sehen sie nicht, und sie ruft nur Aktionen von
+`dead_parrot` auf.
+
+![Der Reiter Heute der Seite, mit dem, was jetzt und bald Sie braucht](../images/page.png)
+
+- **Heute** sagt in einem Satz, wie es im Haus steht, dann was Sie jetzt und
+  bald braucht und was gut zu wissen ist. Eine Integration, die nicht läuft, ist
+  ein Eintrag mit den Geräten, die an ihr hängen; sie steht nach 15 Minuten da,
+  mit dem Grund, den Home Assistant nennt. Aussetzer von Netzwerkgeräten, die
+  vorbei sind, stehen weiter unter *Gut zu wissen*, auch mit ihren Balken.
+  Geräte, die seit einem Neustart von Home Assistant nicht
+  zurück sind, sind ein Eintrag mit der Zeit, zu der Home Assistant gestartet
+  ist; er verschwindet, wenn sie zurück sind.
+- **Haus** zeigt jedes Stockwerk und jeden Raum mit einem Quadrat pro Gerät. Am
+  Ende steht, welche Geräte nicht geprüft werden und warum: Sie haben die
+  Prüfung abgeschaltet, das Gerät ist in den Optionen ausgelassen, es ist oft
+  ausgeschaltet, oder es ist kein Gerät zum Überwachen, etwa ein Telefon.
+- **Einrichten** hat die Bereiche *Meldungen*, *Gruppen* und *Stumm*. Was Sie
+  dort schalten oder wählen, gilt sofort und sagt *Gespeichert* in seiner Zeile;
+  ein Formular hat *Speichern*. *Alle anderen Optionen* führt zur Seite der
+  Integration.
+
+Blenden Sie die Seite mit «Seitenleiste bearbeiten» in Home Assistant aus oder
+verschieben Sie sie. Die Zahl im Eintrag und das Symbol stehen im
+[nächsten Abschnitt](#der-eintrag-in-der-seitenleiste).
+
+### Eigene Gruppen auf der Seite
+
+*Einrichten → Gruppen* listet jede Gruppe mit Stufe, Wartezeit und Zahl der
+Geräte; *Ändern* öffnet Stufe und Wartezeit. Unter der Liste öffnet **Eigene
+Gruppe hinzufügen** an ihrer Stelle ein Formular: ein Name, ein Suchfeld und
+eine Liste von Geräten, jedes mit seinem Raum und der Gruppe, in der es jetzt
+ist. Die Suche schaut in Name und Raum und ignoriert Gross- und Kleinschreibung;
+was Sie gewählt haben, bleibt gewählt, während Sie suchen, und die Zahl der
+gewählten wird angezeigt. Ein Gerät, das in einer anderen eigenen Gruppe ist,
+sagt *zieht um von* dieser Gruppe. **Speichern** legt die Gruppe an, das
+Formular schliesst, und die Zeile der neuen Gruppe sagt *Gespeichert*.
+
+![Einrichten, Gruppen: eine eigene Gruppe mit der Frage vor dem Löschen](../images/page-groups.png)
+
+Eine eigene Gruppe hat unter *Ändern* zwei Knöpfe mehr: **Name und Geräte**,
+dasselbe Formular, und **Gruppe löschen**. Löschen lässt sich nicht rückgängig
+machen und fragt darum vorher, an der Stelle der Knöpfe: Ihre Geräte gehen
+zurück in ihre automatischen Gruppen, und was dafür eingestellt ist, ist weg.
+*Behalten* und Escape senden nichts. Ein Fehler, etwa ein Name, den eine andere
+Gruppe hat, steht unter dem Feld, um das es geht, und was Sie in die anderen
+Felder getippt haben, bleibt. Das Formular ruft `dead_parrot.set_group` auf, der
+Löschen-Knopf `dead_parrot.remove_group`.
 
 ## Der Eintrag in der Seitenleiste
 

@@ -23,6 +23,10 @@ for it. Its state answers *what happens if I ignore it until tomorrow?*
 | `ok` | No check found a problem, and at least one could tell. |
 | unknown | Nothing could be measured yet: still learning, no value, nothing that tells, or the integration never reports the device as gone (`bthome`). Unknown is never OK. |
 
+The page in the sidebar names the levels of a check differently: *Report at
+once* is `critical` (*Critical* on a device page), *Once a day* is `daily`
+(*Daily*), *Only show* is `info` and *Do not check* is `off`.
+
 The state is the highest level of the device's checks. The attribute `checks`
 lists them (`signal`, `offline`, `dropouts`, `battery`, `fault:…`, `value:…`,
 `own:…`), each with `answer` (`problem`, `ok`, `unknown`, or `unset` for a

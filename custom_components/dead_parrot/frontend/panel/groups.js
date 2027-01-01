@@ -519,6 +519,7 @@ export function groupsArea(ctx) {
           { cls: 'acts', attrs: { style: 'margin-top:8px' } },
           pressButton({
             label: words.addGroup,
+            cls: 'btn main',
             key: ADD,
             onPress: () => {
               kept.setOpen(formKey(null), true);
