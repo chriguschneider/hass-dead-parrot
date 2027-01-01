@@ -257,12 +257,39 @@ async def test_a_level_for_a_group_or_all_does_not_reach_a_service(
     await _call(hass, "set_check", check="offline", level="critical", **target)
 
     assert set(_health(hass, server).attributes["checks"]) == {"value:disk"}
+    assert _select(hass, server).state == "default_off"
+    assert _select(hass, server).attributes["options"][0] == "default_off"
     assert _select(hass, lamp).state == "default_critical"
     assert _health(hass, lamp).attributes["checks"]["offline"]["adjusted"] is True
     _set_all(hass, server, STATE_UNAVAILABLE)
     await _until(hass, freezer, timedelta(minutes=21))
     assert set(_health(hass, server).attributes["checks"]) == {"value:disk"}
     assert phone == []
+
+
+@pytest.mark.parametrize("target", [{"group_id": "other"}, {}])
+async def test_a_waiting_time_alone_needs_a_level_of_the_service_itself(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, target
+) -> None:
+    freezer.move_to(T0)
+    server, lamp, _ = await _server_and_lamp(hass, config_entry)
+    await _call(hass, "set_check", check="offline", level="critical", **target)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass, "set_check", check="offline", device_id=server.id, after=5)
+    assert err.value.translation_key == "needs_level"
+    assert len((await _call(hass, "get_settings"))["checks"]) == 1
+    # A normal device in the same group takes the level of its group.
+    await _call(hass, "set_check", check="offline", device_id=lamp.id, after=5)
+
+    await _call(
+        hass, "set_check", check="offline", device_id=server.id, level="info", after=5
+    )
+    assert _select(hass, server).state == "info"
+    assert _number(hass, server).state == "5"
+    await _call(hass, "set_check", check="offline", device_id=server.id, after=30)
+    assert _number(hass, server).state == "30"
+    assert _select(hass, server).state == "info"
 
 
 async def test_a_level_for_the_service_itself_switches_offline_on(
