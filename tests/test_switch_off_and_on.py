@@ -11,7 +11,7 @@ from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from .helpers import add_device
+from .helpers import add_device, device_entities
 from .test_device_page import LOCK, _call
 from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
     T0,
@@ -189,3 +189,124 @@ async def test_leaving_a_device_out_says_nothing(
     await _at(hass, freezer, timedelta(minutes=40))
     await _at(hass, freezer, timedelta(minutes=55))
     assert _said(phone) == said
+
+
+async def _restarted(hass: HomeAssistant, config_entry, freezer, lock) -> None:
+    """A restart 30 hours later: the states are new, still unavailable."""
+
+    def states() -> None:
+        freezer.move_to(T0 + timedelta(hours=30))
+        for entity_id in device_entities(hass, lock):
+            hass.states.async_remove(entity_id)
+        _set_all(hass, lock, STATE_UNAVAILABLE)
+
+    await _restart(hass, config_entry, freezer, timedelta(hours=30), states)
+    await _at(hass, freezer, timedelta(hours=30, minutes=12))
+
+
+@pytest.mark.parametrize("way", WAYS)
+async def test_off_and_on_long_after_a_restart_in_the_outage(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+    way: str,
+) -> None:
+    phone, lock = await _critical_lock(hass, config_entry, freezer)
+    since = _since(hass, lock)
+    said = _said(phone)
+    await _restarted(hass, config_entry, freezer, lock)
+    assert _since(hass, lock) == since
+
+    await _at(hass, freezer, timedelta(hours=31))
+    await _off(hass, lock, way)
+    await _at(hass, freezer, timedelta(hours=31, minutes=5))
+    await _on(hass, lock, way)
+    for minutes in (6, 20, 40):
+        await _at(hass, freezer, timedelta(hours=31, minutes=minutes))
+
+    assert _since(hass, lock) == since
+    assert _said(phone) == said
+
+
+async def _leave_out(hass: HomeAssistant, config_entry, *devices) -> None:
+    """Choose the devices left out in the options; Dead Parrot reloads."""
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={**config_entry.options, "excluded_devices": [d.id for d in devices]},
+    )
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("out_for", [timedelta(minutes=1), timedelta(hours=3)])
+async def test_left_out_and_taken_back_in_one_outage_is_no_new_outage(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+    out_for: timedelta,
+) -> None:
+    """Both within the startup grace of the reload, and long after it. Home
+    Assistant was restarted during the outage, so the states do not tell its
+    start anymore."""
+    phone, lock = await _critical_lock(hass, config_entry, freezer)
+    since = _since(hass, lock)
+    said = _said(phone)
+
+    await _restarted(hass, config_entry, freezer, lock)
+    start = timedelta(hours=31)
+    await _at(hass, freezer, start)
+    await _leave_out(hass, config_entry, lock)
+    await _at(hass, freezer, start + out_for)
+    await _leave_out(hass, config_entry)
+    back = start + out_for
+    for minutes in (1, 11, 12, 30, 60):
+        await _at(hass, freezer, back + timedelta(minutes=minutes))
+
+    assert _since(hass, lock) == since
+    assert _health(hass, lock).state == "critical"
+    assert _said(phone) == said
+
+    # A real end is still reported.
+    _set_all(hass, lock, "locked")
+    await _at(hass, freezer, back + timedelta(hours=2))
+    assert len(_said(phone)) == len(said) + 1
+
+
+async def test_back_while_left_out_starts_the_outage_anew(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+) -> None:
+    phone, lock = await _critical_lock(hass, config_entry, freezer)
+    said = _said(phone)
+    await _leave_out(hass, config_entry, lock)
+    await _at(hass, freezer, timedelta(minutes=45))
+    _set_all(hass, lock, "locked")
+    await _at(hass, freezer, timedelta(minutes=50))
+    _set_all(hass, lock, STATE_UNAVAILABLE)
+    await _at(hass, freezer, timedelta(minutes=55))
+    await _leave_out(hass, config_entry)
+    await _at(hass, freezer, timedelta(minutes=66))
+
+    assert _since(hass, lock) >= T0 + timedelta(minutes=50)
+    assert _said(phone) == said
+
+
+async def test_fine_when_taken_back_has_no_outage(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+) -> None:
+    _, lock = await _critical_lock(hass, config_entry, freezer)
+    await _leave_out(hass, config_entry, lock)
+    await _at(hass, freezer, timedelta(minutes=45))
+    _set_all(hass, lock, "locked")
+    await _at(hass, freezer, timedelta(minutes=50))
+    await _leave_out(hass, config_entry)
+    await _at(hass, freezer, timedelta(minutes=61))
+
+    assert _since(hass, lock) is None
+    assert _health(hass, lock).state == "ok"

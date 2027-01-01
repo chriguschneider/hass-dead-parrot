@@ -1047,10 +1047,11 @@ class DeviceWatcher:
             if entities.get_entry(registry_id) is not None
         } | self._names
         checked = {d.id for d in self.devices.values() if d.default is not None}
-        # A device whose `offline` is off keeps its outage while it lasts, so
-        # the check is not a new outage when it is on again (#200).
+        # A device whose `offline` is off or that is left out keeps its outage,
+        # so it is not a new one when it is checked again (#200, #216).
         for device_id in records.offline_since.keys() - self.devices.keys():
-            del records.offline_since[device_id]
+            if device_id not in records.known or device_id not in self.left_out:
+                del records.offline_since[device_id]
         network = {d.id for d in self.devices.values() if d.has_dropouts}
         for kept in (
             records.dropouts,
@@ -1595,25 +1596,46 @@ class DeviceWatcher:
 
     @callback
     def _track_unchecked(self, now: datetime) -> None:
-        """End the stored outage of a device whose `offline` is off when it is
-        back, or when it cannot be known that it stayed away (#200)."""
+        """What happens to a stored outage while nobody looks: `offline` is
+        off or the device is left out (#200, #216).
+
+        It ends when the device is back, or when it cannot be known that it
+        stayed away. A state is compared with the moment nobody looked
+        anymore, not with the start of the outage: a restart of Home
+        Assistant during the outage gives every state a new moment.
+        """
         records = self._records
+        before = dict(records.unwatched)
+        for device_id in records.unwatched.keys() - records.offline_since.keys():
+            del records.unwatched[device_id]
         for device_id in list(records.offline_since):
             device = self.devices.get(device_id)
-            if device is None or device.default is not None:
+            if device is None:
+                # Left out: judged when it is checked again.
+                records.unwatched.setdefault(device_id, now)
                 continue
-            count_from = self._count_from(device.config_entry_id)
-            if count_from is None or now < count_from:
+            watched = device.default is not None
+            if watched and device_id not in records.unwatched:
                 continue
-            since = records.offline_since[device_id]
-            changed_since = any(
+            from_then = records.unwatched.setdefault(device_id, now)
+            over = any(
                 (state := self.hass.states.get(e)) is not None
-                and state.last_changed > since
+                and state.last_changed > from_then
                 for e in device.followed
             )
-            if changed_since or self._is_offline(device) is not True:
+            if watched:
+                del records.unwatched[device_id]
+            else:
+                count_from = self._count_from(device.config_entry_id)
+                if count_from is None or now < count_from:
+                    continue
+                over = over or self._is_offline(device) is not True
+            if over:
                 del records.offline_since[device_id]
+                records.unwatched.pop(device_id, None)
                 self._store.async_delay_save(records)
+        if records.unwatched != before:
+            self._store.async_delay_save(records)
 
     @callback
     def _offline(self, device: Device, now: datetime) -> CheckResult:
