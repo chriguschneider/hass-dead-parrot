@@ -254,6 +254,30 @@ describe('what outlives the element', () => {
     expect($(again, '.loading')).toBeNull();
   });
 
+  it('a new element after a change in the sidebar shows what was open, dimmed and typed', async () => {
+    // Home Assistant removes the element and creates a new one with the new
+    // entry of the panel, at once (ADR-0014 section 13).
+    const connection = makeConnection();
+    const page = mount(makeHass({ connection }));
+    page.panel = { title: 'Dead Parrot (1)', icon: 'dead-parrot:notice' };
+    await tick();
+    connection.subs[0].callback(content({ title: 'Kept title' }));
+    kept.setOpen('device:garden', true);
+    kept.setDimmed('device:garden', true);
+    kept.setDraft('group-name', 'Garden');
+    page.remove();
+
+    const again = mount(makeHass({ connection }));
+    again.panel = { title: 'Dead Parrot', icon: 'dead-parrot:ok' };
+    expect($(again, 'h1').textContent).toBe('Kept title');
+    expect(kept.isOpen('device:garden')).toBe(true);
+    expect(kept.isDimmed('device:garden')).toBe(true);
+    expect(kept.draft('group-name')).toBe('Garden');
+    await tick(kept.FORGET_AFTER * 2);
+    expect(kept.isOpen('device:garden')).toBe(true);
+    expect(kept.isDimmed('device:garden')).toBe(true);
+  });
+
   it('starts empty after more than 10 seconds, but text not yet saved is still there', async () => {
     const connection = makeConnection();
     const page = mount(makeHass({ connection }));

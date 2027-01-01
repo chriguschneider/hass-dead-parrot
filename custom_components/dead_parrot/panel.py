@@ -34,8 +34,7 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigEntryChange,
 )
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
@@ -141,7 +140,6 @@ class _Sidebar:
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
         self._unsubs: list[CALLBACK_TYPE] = []
-        self._unsub_stop: CALLBACK_TYPE | None = None
         self._coordinator: IntegrationCoordinator | None = None
         self._unsub_coordinator: CALLBACK_TYPE | None = None
         self._unsub_down: CALLBACK_TYPE | None = None
@@ -150,6 +148,14 @@ class _Sidebar:
         self._changed_at: datetime | None = None
         self._building = False
         self._dirty = False
+        # Home Assistant unloads the entry when it stops: nothing is left to
+        # change then.
+        self._went_down_job = HassJob(
+            self._went_down, f"{DOMAIN} sidebar not loaded", cancel_on_shutdown=True
+        )
+        self._due_job = HassJob(
+            self._due, f"{DOMAIN} sidebar change", cancel_on_shutdown=True
+        )
 
     @callback
     def start(self) -> None:
@@ -161,21 +167,7 @@ class _Sidebar:
                 self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._entry_changed
             ),
         ]
-        # Home Assistant unloads the entry when it stops; nothing is left to
-        # change then.
-        unsub_stop = self.hass.bus.async_listen_once(
-            EVENT_HOMEASSISTANT_STOP, self._stopping
-        )
-        self._unsubs.append(unsub_stop)
-        self._unsub_stop = unsub_stop
         self._follow()
-
-    @callback
-    def _stopping(self, _event: Event) -> None:
-        # A listener that has fired once is gone already.
-        if self._unsub_stop in self._unsubs:
-            self._unsubs.remove(self._unsub_stop)
-        self.stop()
 
     @callback
     def stop(self) -> None:
@@ -219,7 +211,7 @@ class _Sidebar:
             self._refresh()
         elif self._unsub_down is None:
             self._unsub_down = async_call_later(
-                self.hass, websocket.NOT_LOADED_AFTER, self._went_down
+                self.hass, websocket.NOT_LOADED_AFTER, self._went_down_job
             )
 
     @callback
@@ -286,7 +278,7 @@ class _Sidebar:
         now = dt_util.utcnow()
         if self._changed_at is not None and now - self._changed_at < CHANGE_EVERY:
             self._unsub_due = async_call_later(
-                self.hass, self._changed_at + CHANGE_EVERY - now, self._due
+                self.hass, self._changed_at + CHANGE_EVERY - now, self._due_job
             )
             return
         self._changed_at = now
