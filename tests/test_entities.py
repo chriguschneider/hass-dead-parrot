@@ -55,8 +55,8 @@ async def _unmark_sources(hass: HomeAssistant):
             entry.mock_state(hass, ConfigEntryState.NOT_LOADED)
 
 
-def _sensor(hass: HomeAssistant, name: str) -> er.RegistryEntry:
-    entry = add_signal_sensor(hass, name)
+def _sensor(hass: HomeAssistant, name: str, **kwargs: Any) -> er.RegistryEntry:
+    entry = add_signal_sensor(hass, name, **kwargs)
     mark_loaded(hass, entry)
     hass.states.async_set(entry.entity_id, "-50")
     # 30 days at -50 dBm: usual level -50, spread 0, limit 10 dB.
@@ -269,6 +269,56 @@ async def test_accept_unknown_is_a_validation_error(
     with pytest.raises(ServiceValidationError) as err:
         await hass.services.async_call(DOMAIN, "accept", data, blocking=True)
     assert err.value.translation_key == key
+
+
+MERGED = (dr.CONNECTION_NETWORK_MAC, "02:00:00:00:aa:01")
+
+
+async def _merged_pair(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> tuple[er.RegistryEntry, er.RegistryEntry, Any]:
+    """Two signal sensors on two registry entries of one device (#194)."""
+    freezer.move_to(T0)
+    first = _sensor(hass, "wifi_drop_1", platform="shelly", connection=MERGED)
+    freezer.tick(1)
+    second = _sensor(hass, "wifi_drop_2", platform="esphome", connection=MERGED)
+    coordinator = await _setup(hass, config_entry, [first, second])
+    main = coordinator.devices.main_of
+    assert first.device_id != second.device_id
+    assert main(first.device_id) == main(second.device_id)
+    return first, second, coordinator
+
+
+@pytest.mark.parametrize("dropped", [0, 1])
+async def test_accept_by_the_main_device_finds_the_sensor_on_another_entry(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, dropped: int
+) -> None:
+    sensors = await _merged_pair(hass, config_entry, freezer)
+    coordinator = sensors[2]
+    main = coordinator.devices.main_of(sensors[0].device_id)
+    _drop(hass, [sensors[dropped]])
+    await _check_at(hass, freezer, 6)
+    assert coordinator.incidents.incidents
+
+    # Whichever registry entry carries the sensor with the open incident.
+    await hass.services.async_call(
+        DOMAIN, "accept", {"device_id": main}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert coordinator.incidents.incidents == []
+    assert coordinator.data[sensors[dropped].id].status == "learning"
+
+
+async def test_accept_by_the_main_device_without_an_open_incident(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    first, _, coordinator = await _merged_pair(hass, config_entry, freezer)
+    main = coordinator.devices.main_of(first.device_id)
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN, "accept", {"device_id": main}, blocking=True
+        )
+    assert err.value.translation_key == "no_open_incident"
 
 
 async def test_accept_needs_exactly_one_target(

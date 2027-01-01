@@ -484,6 +484,34 @@ def test_a_detected_change_corrected_by_hand_is_no_longer_detected() -> None:
     assert not questions.take_back(data, "garden", NOW)
 
 
+def test_a_press_near_the_old_moment_of_a_corrected_change_is_recorded() -> None:
+    data = Batteries(streak=5)
+    _detect(data, Change("garden", CHANGED, True))
+    earlier = CHANGED - timedelta(days=10)
+    data.set("garden", batteries.with_last(data.get("garden"), earlier))
+    assert data.get("garden").detected == ()
+
+    questions.by_hand(data, "garden", CHANGED + timedelta(days=1), NOW)
+    assert data.get("garden").replaced == (earlier, CHANGED + timedelta(days=1))
+
+
+def test_correcting_a_change_to_an_existing_date_leaves_no_duplicate() -> None:
+    earlier = CHANGED - timedelta(days=10)
+    battery = Battery(replaced=(earlier, CHANGED), detected=(CHANGED,))
+    corrected = batteries.with_last(battery, earlier)
+    assert corrected.replaced == (earlier,)
+    assert corrected.detected == ()
+
+
+def test_the_question_of_a_device_no_longer_checked_is_closed() -> None:
+    data = Batteries()
+    _detect(data, Change("garden", CHANGED, True), Change("cellar", CHANGED, True))
+    assert not data.close_questions(lambda device_id: True)
+    assert data.close_questions({"cellar"}.__contains__)
+    assert [q.device for q in data.questions.values()] == ["cellar"]
+    assert data.answers == {}
+
+
 def test_answers_and_entries_are_counted() -> None:
     data = Batteries()
     (asked,) = _detect(data, Change("garden", CHANGED, True)).asked
