@@ -11,6 +11,7 @@ release notes.
 
 ### Fixed
 
+- **No false "fine again" when a check is switched off and on.** Two locks offline for 30 hours were set to *Do not check* and back; Dead Parrot reported them as fine again and, 15 minutes later, as a new problem. Switching a check off now ends nothing and says nothing; when it is on again during the same outage, the outage keeps its start and a critical message already sent is not sent again. If the device came back meanwhile, the outage starts anew. *Requires restart.*
 - ***This is normal now* works for a device whose signal sensor sits on another entry of the device.** `dead_parrot.accept` with the device failed with "unknown device"; with several signal sensors it now accepts the one that has an open incident. *Requires restart.*
 - **A battery question goes away with its device.** The question about a device that was deleted or left out stayed under *Good to know* for 14 days, could not be answered and kept its phone notification. It is closed when the device is no longer checked. *Requires restart.*
 - **A press on *battery replaced now* is no longer dropped after you corrected the date of a detected change.** The old date still counted as a change within 3 days, and a change corrected to an existing date was listed twice. *Requires restart.*

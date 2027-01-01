@@ -281,6 +281,8 @@ class Notifier:
         for old, new in moves[self._moves_seen :]:
             messages.move(self.state, old, new)
         self._moves_seen = len(moves)
+        dev_reg = dr.async_get(self.hass)
+        messages.forget(self.state, lambda d: dev_reg.async_get(d) is not None)
         batteries = self._coordinator.devices.batteries
         decision = messages.decide(
             self.state,
