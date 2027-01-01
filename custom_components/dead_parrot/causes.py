@@ -149,6 +149,33 @@ def integrations(
     return sorted(earliest.items())
 
 
+@dataclass(frozen=True, slots=True)
+class NotRunning:
+    """An integration that is not loaded, from the first minute (ADR-0014
+    section 5): its earliest start, whether `integrations` lists it already,
+    and its config entries."""
+
+    domain: str
+    since: datetime
+    listed: bool
+    entries: tuple[str, ...]
+
+
+def not_running(
+    entries: Iterable[tuple[str, datetime, Iterable[str]]], now: datetime
+) -> list[NotRunning]:
+    """The integrations not loaded, by the rule of `integrations` but without
+    its 15 minutes; `entries` has domain, start and config entry ids."""
+    found: dict[str, tuple[datetime, set[str]]] = {}
+    for domain, since, entry_ids in entries:
+        earliest, ids = found.get(domain, (since, set()))
+        found[domain] = (min(since, earliest), ids | set(entry_ids))
+    return [
+        NotRunning(domain, since, now - since >= INTEGRATION_AFTER, tuple(sorted(ids)))
+        for domain, (since, ids) in sorted(found.items())
+    ]
+
+
 def explain(
     device_id: str,
     results: Mapping[str, CheckResult],

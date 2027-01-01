@@ -18,6 +18,7 @@ pressed it, the first answer counts (owner, #96).
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
@@ -50,7 +51,7 @@ from .const import (
     LANGUAGE_AUTO,
     SIGNAL_HEALTH,
 )
-from .messages import CLEAR, CRITICAL, OVER, QUESTION, SUMMARY, Message
+from .messages import CLEAR, CRITICAL, OVER, QUESTION, SUMMARY, Message, Problem
 from .store import MessagesStore
 
 if TYPE_CHECKING:
@@ -297,80 +298,11 @@ class Notifier:
         self._unsub_wake = async_track_point_in_utc_time(self.hass, _wake, moment)
 
     def _names(self, message: Message) -> texts.Names:
-        dev_reg = dr.async_get(self.hass)
-        ent_reg = er.async_get(self.hass)
-        area_reg = ar.async_get(self.hass)
-        own = self._coordinator.devices.settings.own
-        problems = [*message.problems, *(e.problem for e in message.ended)]
-        devices: dict[str, tuple[str, str]] = {}
-        for device_id in _device_ids(message):
-            if device_id in own:
-                # An own check without a device: named by its sensor (#54).
-                entity_id = next(
-                    iter(self._coordinator.devices.own_entities(device_id)), None
-                )
-                entity = None if entity_id is None else ent_reg.async_get(entity_id)
-                state = None if entity_id is None else self.hass.states.get(entity_id)
-                area = (
-                    None
-                    if entity is None or entity.area_id is None
-                    else area_reg.async_get_area(entity.area_id)
-                )
-                devices[device_id] = (
-                    texts.display_name(
-                        own[device_id].name if state is None else state.name,
-                        None if area is None else area.name,
-                    ),
-                    "",
-                )
-                continue
-            device = dev_reg.async_get(device_id)
-            if device is None:
-                continue
-            area = (
-                None
-                if device.area_id is None
-                else area_reg.async_get_area(device.area_id)
-            )
-            entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
-            # A child device has no manufacturer or model; reading them logs
-            # a deprecation (docs/upstream.md, "Child devices").
-            main = isinstance(device, dr.DeviceEntry)
-            devices[device_id] = (
-                texts.display_name(
-                    texts.device_name(
-                        device.name_by_user or device.name,
-                        device.manufacturer if main else None,
-                        device.model if main else None,
-                        device_id,
-                    ),
-                    None if area is None else area.name,
-                ),
-                "" if entry is None else entry.domain,
-            )
-        entities = {}
-        units = {}
-        for problem in problems:
-            if problem.entity is not None:
-                state = self.hass.states.get(problem.entity)
-                entities[problem.entity] = (
-                    problem.entity if state is None else state.name
-                )
-                unit = None if state is None else state.attributes.get(UNIT)
-                if isinstance(unit, str):
-                    units[problem.entity] = unit
-        checks = {p.check: own[p.check].name for p in problems if p.check in own}
-        watcher = self._coordinator.devices
-        found = {}
-        for device_id in {p.device_id for p in problems if p.check == BATTERY}:
-            kind = watcher.battery_kind(device_id)
-            last = watcher.batteries.get(device_id).last
-            found[device_id] = (
-                "" if kind is None else kind.text,
-                None if last is None else dt_util.as_local(last).date(),
-            )
-        return texts.Names(
-            devices, entities, units, checks, found, dt_util.get_default_time_zone()
+        return names_of(
+            self.hass,
+            self._coordinator,
+            _device_ids(message),
+            [*message.problems, *(e.problem for e in message.ended)],
         )
 
     @callback
@@ -524,6 +456,104 @@ class Notifier:
     @callback
     def _remove_issues(self, keep: set[str]) -> None:
         remove_issues(self.hass, keep)
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceName:
+    """A device as the messages and the page name it: its name without the
+    area, the area, its integration and its model."""
+
+    name: str
+    area: str | None
+    domain: str
+    model: str | None
+
+
+@callback
+def device_name_of(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator, device_id: str
+) -> DeviceName | None:
+    """The name of a device, or of an own check without one; None when the
+    device is not in the registry."""
+    ent_reg = er.async_get(hass)
+    area_reg = ar.async_get(hass)
+    own = coordinator.devices.settings.own
+    if device_id in own:
+        # An own check without a device: named by its sensor (#54).
+        entity_id = next(iter(coordinator.devices.own_entities(device_id)), None)
+        entity = None if entity_id is None else ent_reg.async_get(entity_id)
+        state = None if entity_id is None else hass.states.get(entity_id)
+        area = (
+            None
+            if entity is None or entity.area_id is None
+            else area_reg.async_get_area(entity.area_id)
+        )
+        return DeviceName(
+            own[device_id].name if state is None else state.name,
+            None if area is None else area.name,
+            "",
+            None,
+        )
+    device = dr.async_get(hass).async_get(device_id)
+    if device is None:
+        return None
+    area = None if device.area_id is None else area_reg.async_get_area(device.area_id)
+    entry = hass.config_entries.async_get_entry(device.config_entry_id)
+    # A child device has no manufacturer or model; reading them logs a
+    # deprecation (docs/upstream.md, "Child devices").
+    main = isinstance(device, dr.DeviceEntry)
+    manufacturer = device.manufacturer if main else None
+    model = device.model if main else None
+    return DeviceName(
+        texts.device_name(
+            device.name_by_user or device.name, manufacturer, model, device_id
+        ),
+        None if area is None else area.name,
+        "" if entry is None else entry.domain,
+        " ".join(part for part in (manufacturer, model) if part) or None,
+    )
+
+
+@callback
+def names_of(
+    hass: HomeAssistant,
+    coordinator: IntegrationCoordinator,
+    device_ids: Iterable[str],
+    problems: Iterable[Problem],
+) -> texts.Names:
+    """What the texts need to name these devices and problems: for the
+    messages and for the page."""
+    problems = list(problems)
+    own = coordinator.devices.settings.own
+    devices: dict[str, tuple[str, str]] = {}
+    for device_id in device_ids:
+        if (found := device_name_of(hass, coordinator, device_id)) is not None:
+            devices[device_id] = (
+                texts.display_name(found.name, found.area),
+                found.domain,
+            )
+    entities = {}
+    units = {}
+    for problem in problems:
+        if problem.entity is not None:
+            state = hass.states.get(problem.entity)
+            entities[problem.entity] = problem.entity if state is None else state.name
+            unit = None if state is None else state.attributes.get(UNIT)
+            if isinstance(unit, str):
+                units[problem.entity] = unit
+    checks = {p.check: own[p.check].name for p in problems if p.check in own}
+    watcher = coordinator.devices
+    batteries = {}
+    for device_id in {p.device_id for p in problems if p.check == BATTERY}:
+        kind = watcher.battery_kind(device_id)
+        last = watcher.batteries.get(device_id).last
+        batteries[device_id] = (
+            "" if kind is None else kind.text,
+            None if last is None else dt_util.as_local(last).date(),
+        )
+    return texts.Names(
+        devices, entities, units, checks, batteries, dt_util.get_default_time_zone()
+    )
 
 
 def _device_ids(message: Message) -> set[str]:

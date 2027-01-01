@@ -1,0 +1,472 @@
+"""The page subscribes to the content of a tab (ADR-0014 section 3, #144).
+
+One command, `dead_parrot/subscribe` with `tab` and `language`, for
+administrators only. It is internal: page and integration always come
+together. The whole content is sent at once, then again only when it differs
+from what was sent last, at most once a second; the last change is never
+lost. Each tab is built once per language, whoever looks at it, and not at all
+while nobody does.
+
+The content is built again when the coordinator tells its listeners or sends
+`SIGNAL_HEALTH`, when the state of a config entry, a device, an area or a
+floor changes, and once a minute for the durations. It outlives a reload of
+the entry and follows the new coordinator; while the entry is not loaded
+nothing is sent, and after 10 seconds, or at the start, `not_loaded`.
+
+The reason Home Assistant gives for an integration that does not load can
+contain an address or an account: it goes to this command only, never to a
+log line, a sensor, a message or the diagnostics (ADR-0014 section 5).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+from contextlib import suppress
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import TYPE_CHECKING, Any
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    SOURCE_REAUTH,
+    ConfigEntry,
+    ConfigEntryChange,
+)
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.translation import async_get_translations
+from homeassistant.loader import Integration, async_get_integrations
+from homeassistant.util import dt as dt_util
+
+from . import overview, questions, texts
+from .causes import NotRunning
+from .checks import OFFLINE
+from .checks.offline import WAITING
+from .const import DOMAIN, SIGNAL_HEALTH
+from .messages import Problem
+from .notify import device_name_of, names_of
+
+if TYPE_CHECKING:
+    from .coordinator import IntegrationCoordinator
+
+_LOGGER = logging.getLogger(__name__)
+
+SUBSCRIBE = f"{DOMAIN}/subscribe"
+# ADR-0014 section 3: at most once a second; section 13: not running for more
+# than ten seconds is not known.
+THROTTLE = timedelta(seconds=1)
+NOT_LOADED_AFTER = timedelta(seconds=10)
+TICK = timedelta(minutes=1)
+
+OVERVIEW = "overview"
+
+_HUB = f"{DOMAIN}_page"
+
+
+@dataclass(frozen=True, slots=True)
+class Page:
+    """What every tab is built from."""
+
+    house: overview.House
+    now: datetime
+    lang: str
+    names: texts.Names
+
+
+def _overview(page: Page) -> dict[str, Any]:
+    return overview.overview(page.house, page.now, page.lang, page.names)
+
+
+# From tab to the function that builds its content; a later tab is one more
+# row (ADR-0014 section 10).
+BUILDERS: dict[str, Callable[[Page], Mapping[str, Any]]] = {OVERVIEW: _overview}
+
+
+@callback
+def async_setup(hass: HomeAssistant) -> None:
+    """Register the command, once per run of Home Assistant."""
+    websocket_api.async_register_command(hass, ws_subscribe)
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): SUBSCRIBE,
+        vol.Required("tab"): str,
+        vol.Required("language"): str,
+    }
+)
+@callback
+def ws_subscribe(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the content of a tab now and whenever it changes."""
+    tab = msg["tab"]
+    if tab not in BUILDERS:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, f"Unknown tab: {tab}"
+        )
+        return
+    msg_id = msg["id"]
+
+    @callback
+    def _send(content: Mapping[str, Any]) -> None:
+        connection.send_message(websocket_api.event_message(msg_id, content))
+
+    connection.send_result(msg_id)
+    hub: _Hub | None = hass.data.get(_HUB)
+    if hub is None:
+        hub = hass.data[_HUB] = _Hub(hass)
+    connection.subscriptions[msg_id] = hub.subscribe(
+        tab, texts.language(msg["language"]), _send
+    )
+
+
+class _Feed:
+    """One tab in one language, with everyone who looks at it."""
+
+    def __init__(self, hub: _Hub, tab: str, lang: str) -> None:
+        self._hub = hub
+        self.tab = tab
+        self.lang = lang
+        self.sends: list[Callable[[Mapping[str, Any]], None]] = []
+        self.sent: Mapping[str, Any] | None = None
+        self._last: datetime | None = None
+        self._dirty = False
+        self._building = False
+        self._unsub_timer: CALLBACK_TYPE | None = None
+
+    @callback
+    def schedule(self) -> None:
+        """Build again now, or one second after the last build."""
+        self._dirty = True
+        if self._building or self._unsub_timer is not None:
+            return
+        now = dt_util.utcnow()
+        if self._last is None or now - self._last >= THROTTLE:
+            self._start()
+        else:
+            self._unsub_timer = async_call_later(
+                self._hub.hass, self._last + THROTTLE - now, self._timer
+            )
+
+    @callback
+    def _timer(self, _now: datetime) -> None:
+        self._unsub_timer = None
+        self._start()
+
+    @callback
+    def _start(self) -> None:
+        self._building = True
+        self._dirty = False
+        self._last = dt_util.utcnow()
+        self._hub.hass.async_create_background_task(
+            self._async_build(), f"{DOMAIN} page {self.tab}", eager_start=False
+        )
+
+    async def _async_build(self) -> None:
+        try:
+            content = await self._hub.async_build(self.tab, self.lang)
+        except Exception:
+            _LOGGER.exception("The tab %s could not be built", self.tab)
+            content = None
+        finally:
+            self._building = False
+        if not self.sends:
+            return
+        if content is not None and content != self.sent:
+            self.sent = content
+            for send in list(self.sends):
+                send(content)
+        if self._dirty:
+            self.schedule()
+
+    @callback
+    def cancel(self) -> None:
+        self.sends.clear()
+        if self._unsub_timer is not None:
+            self._unsub_timer()
+            self._unsub_timer = None
+
+
+class _Hub:
+    """The subscriptions of the page, and what they follow while there are
+    any."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self._feeds: dict[tuple[str, str], _Feed] = {}
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._coordinator: IntegrationCoordinator | None = None
+        self._unsub_coordinator: CALLBACK_TYPE | None = None
+        self._unsub_down: CALLBACK_TYPE | None = None
+        # Not loaded for more than 10 seconds, or since the first subscriber.
+        self._down = False
+
+    @callback
+    def subscribe(
+        self, tab: str, lang: str, send: Callable[[Mapping[str, Any]], None]
+    ) -> CALLBACK_TYPE:
+        if not self._feeds:
+            self._start()
+        key = (tab, lang)
+        feed = self._feeds.get(key)
+        if feed is None:
+            feed = self._feeds[key] = _Feed(self, tab, lang)
+            feed.sends.append(send)
+            feed.schedule()
+        else:
+            feed.sends.append(send)
+            if feed.sent is not None:
+                send(feed.sent)
+
+        @callback
+        def _unsubscribe() -> None:
+            if send in feed.sends:
+                feed.sends.remove(send)
+            if not feed.sends and self._feeds.get(key) is feed:
+                feed.cancel()
+                del self._feeds[key]
+                if not self._feeds:
+                    self._stop()
+
+        return _unsubscribe
+
+    @callback
+    def _start(self) -> None:
+        hass = self.hass
+        self._unsubs = [
+            async_dispatcher_connect(hass, SIGNAL_HEALTH, self._changed),
+            async_dispatcher_connect(
+                hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._entry_changed
+            ),
+            hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._changed),
+            hass.bus.async_listen(ar.EVENT_AREA_REGISTRY_UPDATED, self._changed),
+            hass.bus.async_listen(fr.EVENT_FLOOR_REGISTRY_UPDATED, self._changed),
+            async_track_time_interval(hass, self._changed, TICK),
+        ]
+        self._down = self._loaded() is None
+        self._follow()
+
+    @callback
+    def _stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs = []
+        self._set_coordinator(None)
+        self._cancel_down()
+        self._down = False
+
+    @callback
+    def _loaded(self) -> IntegrationCoordinator | None:
+        for entry in self.hass.config_entries.async_loaded_entries(DOMAIN):
+            return entry.runtime_data.coordinator
+        return None
+
+    @callback
+    def _set_coordinator(self, coordinator: IntegrationCoordinator | None) -> None:
+        if coordinator is self._coordinator:
+            return
+        if self._unsub_coordinator is not None:
+            self._unsub_coordinator()
+            self._unsub_coordinator = None
+        self._coordinator = coordinator
+        if coordinator is not None:
+            self._unsub_coordinator = coordinator.async_add_listener(self._changed)
+
+    @callback
+    def _cancel_down(self) -> None:
+        if self._unsub_down is not None:
+            self._unsub_down()
+            self._unsub_down = None
+
+    @callback
+    def _follow(self) -> None:
+        """Follow the coordinator of the loaded entry; a reload has a new one."""
+        coordinator = self._loaded()
+        self._set_coordinator(coordinator)
+        if coordinator is not None:
+            self._cancel_down()
+            self._down = False
+        elif not self._down and self._unsub_down is None:
+            self._unsub_down = async_call_later(
+                self.hass, NOT_LOADED_AFTER, self._went_down
+            )
+        self._changed()
+
+    @callback
+    def _went_down(self, _now: datetime) -> None:
+        self._unsub_down = None
+        self._down = True
+        self._changed()
+
+    @callback
+    def _entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        if entry.domain == DOMAIN:
+            self._follow()
+        else:
+            self._changed()
+
+    @callback
+    def _changed(self, *_: Any) -> None:
+        for feed in list(self._feeds.values()):
+            feed.schedule()
+
+    async def async_build(self, tab: str, lang: str) -> Mapping[str, Any] | None:
+        """The content of a tab; None while nothing is to be sent."""
+        coordinator = self._coordinator
+        if coordinator is None:
+            return overview.not_loaded(lang) if self._down else None
+        now = dt_util.utcnow()
+        house, names = await _async_house(self.hass, coordinator, lang, now)
+        content = dict(BUILDERS[tab](Page(house, now, lang, names)))
+        # The tab *Today* shows the number also while another tab is open.
+        content["needs_you"] = overview.attention(house)["needs_you"]
+        return content
+
+
+async def _async_house(
+    hass: HomeAssistant,
+    coordinator: IntegrationCoordinator,
+    lang: str,
+    now: datetime,
+) -> tuple[overview.House, texts.Names]:
+    """What the tabs are built from, and the names in it."""
+    watcher = coordinator.devices
+    health = coordinator.health
+    grace_end = coordinator.grace_end
+    grace = now < grace_end
+    if grace:
+        missing = sorted(watcher.pending & health.keys())
+    else:
+        # Waiting since the end of the grace: offline since the restart. One
+        # that was offline before it has an older start.
+        missing = sorted(
+            device_id
+            for device_id, results in health.items()
+            if (found := results.get(OFFLINE)) is not None
+            and found.reason == WAITING
+            and found.since == grace_end
+        )
+    integrations = await _async_integrations(hass, coordinator, lang)
+    open_questions = questions.open_questions(watcher.batteries, now)
+    device_ids = (
+        health.keys()
+        | {d for i in integrations for d in i.devices}
+        | set(missing)
+        | {q.device for q in open_questions}
+    )
+    devices = {}
+    for device_id in device_ids:
+        if (found_name := device_name_of(hass, coordinator, device_id)) is not None:
+            devices[device_id] = overview.Device(
+                found_name.name, found_name.area, found_name.model
+            )
+    problems = [
+        Problem(
+            device_id=device_id,
+            check=check,
+            level=result.level,
+            reason=result.reason,
+            since=result.since,
+            value=result.value,
+            urgent=result.urgent,
+            entity=result.entity,
+        )
+        for device_id, results in health.items()
+        for check, result in results.items()
+        if result.level is not None
+    ]
+    house = overview.House(
+        health=health,
+        devices=devices,
+        incidents=coordinator.incidents.incidents,
+        integrations=integrations,
+        missing=missing,
+        started=coordinator.started,
+        questions=open_questions,
+        grace=grace,
+        grace_end=None if coordinator.started is None else grace_end,
+    )
+    return house, names_of(hass, coordinator, device_ids, problems)
+
+
+async def _async_integrations(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator, lang: str
+) -> list[overview.Integration]:
+    """Every integration with a checked device whose entry is not loaded,
+    from the first minute (ADR-0014 section 5)."""
+    down = coordinator.devices.not_running()
+    if not down:
+        return []
+    found: list[tuple[NotRunning, list[ConfigEntry]]] = []
+    domains = set()
+    for item in down:
+        entries = [
+            entry
+            for entry_id in item.entries
+            if (entry := hass.config_entries.async_get_entry(entry_id)) is not None
+        ]
+        found.append((item, entries))
+        domains.add(item.domain)
+        domains.update(_translation_domain(e) for e in entries)
+    loaded = await async_get_integrations(hass, domains)
+    translations = await async_get_translations(hass, lang, "exceptions", domains)
+    result = []
+    for item, entries in found:
+        integration = loaded.get(item.domain)
+        result.append(
+            overview.Integration(
+                domain=item.domain,
+                name=(
+                    integration.name
+                    if isinstance(integration, Integration)
+                    else item.domain
+                ),
+                since=item.since,
+                listed=item.listed,
+                state=overview.integration_state(
+                    (entry.state.value, _signing_in(hass, entry)) for entry in entries
+                ),
+                reasons=tuple(
+                    reason
+                    for entry in entries
+                    if (reason := _reason(entry, translations)) is not None
+                ),
+                devices=tuple(coordinator.devices.devices_of(item.entries)),
+            )
+        )
+    return result
+
+
+def _signing_in(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Home Assistant itself asks for a new sign-in: a `reauth` flow is open."""
+    flows = entry.async_get_active_flows(hass, {SOURCE_REAUTH})
+    return next(iter(flows), None) is not None
+
+
+def _translation_domain(entry: ConfigEntry) -> str:
+    return entry.error_reason_translation_domain or entry.domain
+
+
+def _reason(entry: ConfigEntry, translations: Mapping[str, str]) -> str | None:
+    """The reason Home Assistant gives, translated where it can be."""
+    if (key := entry.error_reason_translation_key) is not None:
+        found = translations.get(
+            f"component.{_translation_domain(entry)}.exceptions.{key}.message"
+        )
+        if found:
+            placeholders = entry.error_reason_translation_placeholders or {}
+            with suppress(KeyError, IndexError, ValueError):
+                found = found.format(**placeholders)
+            return found
+    return entry.reason or None

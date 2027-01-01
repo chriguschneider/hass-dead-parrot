@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
@@ -251,17 +251,55 @@ class DeviceWatcher:
         integrations of which three or more such entries are all not loaded
         (#142). Each once, with its earliest since.
         """
-        listed = {
-            d.config_entry_id
-            for d in self.devices.values()
-            if d.default is not None and not self._alone(d)
-        }
-        found = list(self._whole.items())
+        return causes.integrations(
+            ((domain, since) for domain, since, _ in self._down()),
+            dt_util.utcnow(),
+        )
+
+    def not_running(self) -> list[causes.NotRunning]:
+        """The integrations of `integrations` from the first minute on, with
+        their config entries (ADR-0014 section 5)."""
+        return causes.not_running(self._down(), dt_util.utcnow())
+
+    def _down(self) -> list[tuple[str, datetime, tuple[str, ...]]]:
+        """Domain, since and config entries of what counts as an integration
+        that is not loaded."""
+        checked = [d for d in self.devices.values() if d.default is not None]
+        listed = {d.config_entry_id for d in checked if not self._alone(d)}
+        found = [
+            (
+                domain,
+                since,
+                tuple(
+                    d.config_entry_id
+                    for d in checked
+                    if self._alone(d)
+                    and d.config_entry_id in self._not_loaded
+                    and self._domain(d.config_entry_id) == domain
+                ),
+            )
+            for domain, since in self._whole.items()
+        ]
         for entry_id, since in self._not_loaded.items():
             entry = self.hass.config_entries.async_get_entry(entry_id)
             if entry is not None and entry_id in listed:
-                found.append((entry.domain, since))
-        return causes.integrations(found, dt_util.utcnow())
+                found.append((entry.domain, since, (entry_id,)))
+        return found
+
+    def devices_of(self, entry_ids: Iterable[str]) -> list[str]:
+        """Main ids of the checked devices of these config entries."""
+        wanted = set(entry_ids)
+        return sorted(
+            d.id
+            for d in self.devices.values()
+            if d.checked and d.config_entry_id in wanted
+        )
+
+    @property
+    def pending(self) -> frozenset[str]:
+        """Offline devices whose outage has not started: during the startup
+        grace, or while their integration is not loaded."""
+        return frozenset(self._pending)
 
     async def async_load(self) -> None:
         """Read the stored records and settings; never fails the setup."""

@@ -311,6 +311,14 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         """The end of the startup grace; far in the future until HA started."""
         return self._count_from
 
+    @property
+    def started(self) -> datetime | None:
+        """When Home Assistant started in this run, if Dead Parrot saw it:
+        None when it was running already, or has not started yet."""
+        if self._count_from in (_NOT_YET, _LONG_AGO):
+            return None
+        return self._count_from - STARTUP_GRACE
+
     @callback
     def _async_started(self, hass: HomeAssistant) -> None:
         self._count_from = async_note_start(hass)

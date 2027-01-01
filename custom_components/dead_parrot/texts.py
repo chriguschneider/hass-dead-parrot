@@ -959,6 +959,16 @@ def started_at(moment: datetime, lang: str, now: datetime, names: Names) -> str:
     return f"Home Assistant started at {at}"
 
 
+def not_loaded(lang: str) -> tuple[str, str]:
+    """Title and subtitle while Dead Parrot itself is not running (#144)."""
+    if lang == DE:
+        return (
+            "Dead Parrot läuft gerade nicht",
+            "Mehr steht unter Einstellungen, Geräte & Dienste.",
+        )
+    return "Dead Parrot is not running", "See Settings, Devices & services."
+
+
 def not_back(lang: str) -> str:
     """A device whose cause is over and that is not back yet."""
     return "Noch nicht wieder da" if lang == DE else "Not back yet"
