@@ -44,8 +44,8 @@ already has. It never reconnects, restarts or changes anything.
 > **Status: beta**, for people who like to test. Please report what you find
 > in the [issues](https://github.com/chriguschneider/hass-dead-parrot/issues).
 
-Administrators get a page in the sidebar that says what needs you, shows the
-whole house and sets up groups and messages; see [Settings](docs/settings.md#the-page-in-the-sidebar).
+Administrators get a sidebar page: what needs you, the whole house, groups and
+messages; see [Settings](docs/settings.md#the-page-in-the-sidebar).
 
 ![The Dead Parrot page in the sidebar](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page.png)
 
@@ -73,8 +73,8 @@ Dead Parrot needs Home Assistant **2026.10** or later.
 2. Restart Home Assistant.
 3. Settings → Devices & services → **Add integration** → *Dead Parrot*.
 
-There is one entry, and adding it needs no input. Everything else is set up on
-the integration page, without YAML.
+There is one entry, and adding it needs no input. Set up the rest on the sidebar
+or integration page, without YAML.
 
 ## First steps
 
