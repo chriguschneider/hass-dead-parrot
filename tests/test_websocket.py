@@ -547,6 +547,15 @@ async def test_an_integration_in_setup_retry(
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
     assert "192.0.2.7" not in json.dumps(diagnostics, default=str)
 
+    # Loaded again: gone at once, not only with the next minute.
+    await page.contents()
+    hub.mock_state(hass, ConfigEntryState.LOADED)
+    for lamp in lamps:
+        _set_all(hass, lamp, "on")
+    await clock.at(timedelta(minutes=20, seconds=5))
+    content = (await page.contents())[-1]
+    assert "integration:hue" not in json.dumps(content)
+
 
 class _FlakyFlow(ConfigFlow, domain="flaky"):
     """An integration whose sign-in has expired."""

@@ -45,8 +45,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import Integration, async_get_integrations
 from homeassistant.util import dt as dt_util
 
-from . import overview, questions, texts
-from .causes import NotRunning
+from . import causes, overview, questions, texts
 from .checks import OFFLINE
 from .checks.offline import WAITING
 from .const import DOMAIN, SIGNAL_HEALTH
@@ -408,17 +407,24 @@ async def _async_integrations(
     down = coordinator.devices.not_running()
     if not down:
         return []
-    found: list[tuple[NotRunning, list[ConfigEntry]]] = []
+    found: list[tuple[causes.NotRunning, list[ConfigEntry]]] = []
     domains = set()
     for item in down:
+        # The watcher looks once a minute; an entry may be loaded already.
         entries = [
             entry
             for entry_id in item.entries
             if (entry := hass.config_entries.async_get_entry(entry_id)) is not None
+            and entry.disabled_by is None
+            and causes.not_loaded(entry.state.value, item.since)
         ]
+        if not entries:
+            continue
         found.append((item, entries))
         domains.add(item.domain)
         domains.update(_translation_domain(e) for e in entries)
+    if not found:
+        return []
     loaded = await async_get_integrations(hass, domains)
     translations = await async_get_translations(hass, lang, "exceptions", domains)
     result = []
