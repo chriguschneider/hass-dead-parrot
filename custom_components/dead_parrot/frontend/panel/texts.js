@@ -123,8 +123,9 @@ const LABELS = Object.freeze({
     levelDefault: (level) => `Standard: ${level.charAt(0).toLowerCase()}${level.slice(1)}`,
     devicesCount: (count) => (count === 1 ? '1 Gerät' : `${count} Geräte`),
     groupLine: (level, after, devices) => (after === null ? `${level} · ${devices}` : `${level}, nach ${after} · ${devices}`),
+    // Dative: it only follows "nach" (the line of a group and the choices after "Nach").
     duration: (minutes) => {
-      if (minutes % 1440 === 0) return minutes === 1440 ? '1 Tag' : `${minutes / 1440} Tage`;
+      if (minutes % 1440 === 0) return minutes === 1440 ? '1 Tag' : `${minutes / 1440} Tagen`;
       if (minutes % 60 === 0) return minutes === 60 ? '1 Stunde' : `${minutes / 60} Stunden`;
       return minutes === 1 ? '1 Minute' : `${minutes} Minuten`;
     },

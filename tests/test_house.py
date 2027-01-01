@@ -154,6 +154,29 @@ def test_floors_and_rooms_in_the_order_of_the_registries() -> None:
     ]
 
 
+def test_floors_highest_level_first_then_those_without_a_level() -> None:
+    floors = (
+        Floor("none_a", "Loft"),
+        Floor("cellar", "Cellar", -1),
+        Floor("ground", "Ground floor", 0),
+        Floor("none_b", "Shed"),
+        Floor("top", "Top floor", 2),
+    )
+    areas = tuple(Area(f"room_{f.id}", f"Room {f.id}", f.id) for f in floors)
+    areas = (*areas, Area("garden", "Garden"))
+    health = {f"d{i}": {OFFLINE: OK} for i in range(len(areas))}
+    rooms = {f"d{i}": area.id for i, area in enumerate(areas)}
+    content = build(health, rooms, floors=floors, areas=areas)
+    assert [f["floor_id"] for f in content["floors"]] == [
+        "top",
+        "ground",
+        "cellar",
+        "none_a",
+        "none_b",
+        None,
+    ]
+
+
 def test_rooms_and_floors_without_a_watched_device_are_left_out() -> None:
     content = build({"a": {OFFLINE: OK}}, {"a": "garden"})
     assert content["floors"] == [

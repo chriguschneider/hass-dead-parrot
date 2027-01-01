@@ -136,6 +136,23 @@ describe('the list', () => {
     );
   });
 
+  it('puts every duration after "nach" in the dative, from 1 to several', async () => {
+    const { duration, groupLine } = labels('de');
+    const line = (minutes) => groupLine('Sofort melden', duration(minutes), '1 Gerät');
+    expect(line(1)).toContain('nach 1 Minute ·');
+    expect(line(2)).toContain('nach 2 Minuten ·');
+    expect(line(60)).toContain('nach 1 Stunde ·');
+    expect(line(120)).toContain('nach 2 Stunden ·');
+    expect(line(1440)).toContain('nach 1 Tag ·');
+    expect(line(2880)).toContain('nach 2 Tagen ·');
+    expect(line(10080)).toContain('nach 7 Tagen ·');
+    const { page } = await open(content(), 'de');
+    opens(page, 'g_network');
+    expect([...afterSelect(page, 'g_network').options].map((o) => o.textContent).slice(-3)).toEqual([
+      '1 Tag', '2 Tagen', '7 Tagen',
+    ]);
+  });
+
   it('opens two labelled fields of 44 px under the row, the level first', async () => {
     const { page } = await open();
     opens(page, 'g_network');
