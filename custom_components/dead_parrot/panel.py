@@ -1,5 +1,5 @@
 """The page in the sidebar: registers it, its name and symbol (ADR-0014
-sections 2 and 13, #146).
+sections 2 and 13, #146, #148).
 
 The files of `frontend/panel/` are served below a path with a hash of their
 content: the service worker answers from its cache first, and modules that
@@ -9,30 +9,56 @@ The panel is registered only if it is not there, and removed only when the
 entry is disabled or deleted. When the open panel disappears, Home Assistant
 sends everyone who has it open to the dashboard, and saving a message option
 reloads the entry.
+
+Name and symbol say whether something needs the user. They are worked out
+whenever the coordinator tells its listeners or sends `SIGNAL_HEALTH`, also
+while nobody has the page open, and changed only when they differ, at most
+once in ten seconds: each change makes every browser fetch the panels, and
+builds an open page anew. The last change is never lost. The panel is
+registered as not known, so a start never shows *in order*; not loaded for
+more than ten seconds is not known again.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
+from datetime import datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+)
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from . import overview, websocket
+from .const import DOMAIN, OWN_SYMBOLS, SIGNAL_HEALTH
+
+if TYPE_CHECKING:
+    from .coordinator import IntegrationCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 PANEL_PATH = DOMAIN
 ELEMENT = "dead-parrot-panel"
 MODULE = f"{ELEMENT}.js"
-TITLE = "Dead Parrot"
-# ADR-0014 section 13: until our symbols are proven on a test instance.
-ICON = "mdi:bird"
+ICONS_MODULE = "sidebar-icons.js"
 PANEL_DIR = Path(__file__).parent / "frontend" / "panel"
 URL_BASE = f"/{DOMAIN}/panel"
+# ADR-0014 section 13.
+CHANGE_EVERY = timedelta(seconds=10)
 
 _SERVED = f"{DOMAIN}_panel_url"
+_SIDEBAR = f"{DOMAIN}_sidebar"
 
 
 def files_hash(directory: Path) -> str:
@@ -50,35 +76,46 @@ def files_hash(directory: Path) -> str:
 
 
 async def _async_serve(hass: HomeAssistant) -> str:
-    """Serve the files once per run of Home Assistant; the address of the
-    module. A static path cannot be unregistered, and registering it twice
+    """Serve the files once per run of Home Assistant; the address they are
+    below. A static path cannot be unregistered, and registering it twice
     raises."""
-    if (url := hass.data.get(_SERVED)) is not None:
-        return url
+    if (base := hass.data.get(_SERVED)) is not None:
+        return base
     found = await hass.async_add_executor_job(files_hash, PANEL_DIR)
     base = f"{URL_BASE}/{found}"
     await hass.http.async_register_static_paths(
         [StaticPathConfig(base, str(PANEL_DIR), cache_headers=True)]
     )
-    url = hass.data[_SERVED] = f"{base}/{MODULE}"
-    return url
+    hass.data[_SERVED] = base
+    return base
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Put the page in the sidebar, unless it is there from before a reload."""
-    module_url = await _async_serve(hass)
+    """Put the page in the sidebar, unless it is there from before a reload,
+    and follow the state for its name and symbol."""
+    base = await _async_serve(hass)
     if not frontend.async_panel_exists(hass, PANEL_PATH):
+        title, icon = overview.sidebar(overview.UNKNOWN, 0, OWN_SYMBOLS)
         await panel_custom.async_register_panel(
             hass,
             frontend_url_path=PANEL_PATH,
             webcomponent_name=ELEMENT,
-            sidebar_title=TITLE,
-            sidebar_icon=ICON,
-            module_url=module_url,
+            sidebar_title=title,
+            sidebar_icon=icon,
+            module_url=f"{base}/{MODULE}",
             embed_iframe=False,
             require_admin=True,
             handle_safe_area=True,
         )
+    if OWN_SYMBOLS:
+        # On every dashboard, for every user: it has only drawings.
+        icons_url = f"{base}/{ICONS_MODULE}"
+        frontend.add_extra_js_url(hass, icons_url)
+        entry.async_on_unload(lambda: frontend.remove_extra_js_url(hass, icons_url))
+    sidebar: _Sidebar | None = hass.data.get(_SIDEBAR)
+    if sidebar is None:
+        sidebar = hass.data[_SIDEBAR] = _Sidebar(hass)
+    sidebar.start()
 
     @callback
     def _unload() -> None:
@@ -93,4 +130,177 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 @callback
 def async_remove(hass: HomeAssistant) -> None:
     """Take the page out of the sidebar, if it is there."""
+    if (sidebar := hass.data.get(_SIDEBAR)) is not None:
+        sidebar.stop()
     frontend.async_remove_panel(hass, PANEL_PATH, warn_if_unknown=False)
+
+
+class _Sidebar:
+    """Name and symbol of the entry, while the panel is there."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self._unsubs: list[CALLBACK_TYPE] = []
+        self._unsub_stop: CALLBACK_TYPE | None = None
+        self._coordinator: IntegrationCoordinator | None = None
+        self._unsub_coordinator: CALLBACK_TYPE | None = None
+        self._unsub_down: CALLBACK_TYPE | None = None
+        self._unsub_due: CALLBACK_TYPE | None = None
+        self._wanted: tuple[str, str] | None = None
+        self._changed_at: datetime | None = None
+        self._building = False
+        self._dirty = False
+
+    @callback
+    def start(self) -> None:
+        if self._unsubs:
+            return
+        self._unsubs = [
+            async_dispatcher_connect(self.hass, SIGNAL_HEALTH, self._refresh),
+            async_dispatcher_connect(
+                self.hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._entry_changed
+            ),
+        ]
+        # Home Assistant unloads the entry when it stops; nothing is left to
+        # change then.
+        unsub_stop = self.hass.bus.async_listen_once(
+            EVENT_HOMEASSISTANT_STOP, self._stopping
+        )
+        self._unsubs.append(unsub_stop)
+        self._unsub_stop = unsub_stop
+        self._follow()
+
+    @callback
+    def _stopping(self, _event: Event) -> None:
+        # A listener that has fired once is gone already.
+        if self._unsub_stop in self._unsubs:
+            self._unsubs.remove(self._unsub_stop)
+        self.stop()
+
+    @callback
+    def stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs = []
+        self._set_coordinator(None)
+        for unsub in (self._unsub_down, self._unsub_due):
+            if unsub is not None:
+                unsub()
+        self._unsub_down = self._unsub_due = None
+        self._wanted = None
+        self._dirty = False
+
+    @callback
+    def _set_coordinator(self, coordinator: IntegrationCoordinator | None) -> None:
+        if coordinator is self._coordinator:
+            return
+        if self._unsub_coordinator is not None:
+            self._unsub_coordinator()
+            self._unsub_coordinator = None
+        self._coordinator = coordinator
+        if coordinator is not None:
+            self._unsub_coordinator = coordinator.async_add_listener(self._refresh)
+
+    @callback
+    def _entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        if entry.domain == DOMAIN:
+            self._follow()
+
+    @callback
+    def _follow(self) -> None:
+        """Follow the coordinator of the loaded entry; a reload has a new one,
+        and changes nothing unless it takes longer than the page waits."""
+        coordinator = websocket.loaded_coordinator(self.hass)
+        self._set_coordinator(coordinator)
+        if coordinator is not None:
+            if self._unsub_down is not None:
+                self._unsub_down()
+                self._unsub_down = None
+            self._refresh()
+        elif self._unsub_down is None:
+            self._unsub_down = async_call_later(
+                self.hass, websocket.NOT_LOADED_AFTER, self._went_down
+            )
+
+    @callback
+    def _went_down(self, _now: datetime) -> None:
+        self._unsub_down = None
+        if self._coordinator is None:
+            self._show(overview.sidebar(overview.UNKNOWN, 0, OWN_SYMBOLS))
+
+    @callback
+    def _refresh(self, *_: Any) -> None:
+        """Work the state out again; one build at a time, the last one is
+        never lost."""
+        if self._coordinator is None:
+            return
+        self._dirty = True
+        if self._building:
+            return
+        self._building = True
+        self._dirty = False
+        self.hass.async_create_background_task(
+            self._async_build(self._coordinator),
+            f"{DOMAIN} sidebar",
+            eager_start=False,
+        )
+
+    async def _async_build(self, coordinator: IntegrationCoordinator) -> None:
+        try:
+            found = await websocket.async_attention(self.hass, coordinator)
+        except Exception:
+            _LOGGER.exception("The state for the sidebar could not be worked out")
+            found = None
+        finally:
+            self._building = False
+        if found is not None and coordinator is self._coordinator:
+            self._show(
+                overview.sidebar(found["tone"], found["needs_you"], OWN_SYMBOLS)
+            )
+        if self._dirty:
+            self._refresh()
+
+    @callback
+    def _show(self, wanted: tuple[str, str]) -> None:
+        self._wanted = wanted
+        self._apply()
+
+    @callback
+    def _due(self, _now: datetime) -> None:
+        self._unsub_due = None
+        self._apply()
+
+    @callback
+    def _apply(self) -> None:
+        """Change the entry if it differs, at most once in ten seconds."""
+        if self._wanted is None or self._unsub_due is not None:
+            return
+        # Never when the panel is not there: that would bring back one that
+        # was removed.
+        panel = self.hass.data.get(frontend.DATA_PANELS, {}).get(PANEL_PATH)
+        if panel is None:
+            return
+        title, icon = self._wanted
+        if (panel.sidebar_title, panel.sidebar_icon) == (title, icon):
+            return
+        now = dt_util.utcnow()
+        if self._changed_at is not None and now - self._changed_at < CHANGE_EVERY:
+            self._unsub_due = async_call_later(
+                self.hass, self._changed_at + CHANGE_EVERY - now, self._due
+            )
+            return
+        self._changed_at = now
+        # The configuration of the panel that is registered, not built again.
+        frontend.async_register_built_in_panel(
+            self.hass,
+            panel.component_name,
+            sidebar_title=title,
+            sidebar_icon=icon,
+            sidebar_default_visible=panel.sidebar_default_visible,
+            frontend_url_path=panel.frontend_url_path,
+            config=panel.config,
+            require_admin=True,
+            update=True,
+            config_panel_domain=panel.config_panel_domain,
+            show_in_sidebar=panel.show_in_sidebar,
+        )

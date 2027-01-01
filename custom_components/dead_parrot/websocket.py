@@ -178,7 +178,7 @@ async def ws_history(
 ) -> None:
     """The dropouts of the last 24 hours of one piece of network equipment,
     with or without a problem, and the hint (ADR-0014 section 6)."""
-    coordinator = _loaded_coordinator(hass)
+    coordinator = loaded_coordinator(hass)
     device = None
     if coordinator is not None:
         watcher = coordinator.devices
@@ -272,7 +272,7 @@ def _started(
 
 
 @callback
-def _loaded_coordinator(hass: HomeAssistant) -> IntegrationCoordinator | None:
+def loaded_coordinator(hass: HomeAssistant) -> IntegrationCoordinator | None:
     for entry in hass.config_entries.async_loaded_entries(DOMAIN):
         return entry.runtime_data.coordinator
     return None
@@ -415,7 +415,7 @@ class _Hub:
 
     @callback
     def _loaded(self) -> IntegrationCoordinator | None:
-        return _loaded_coordinator(self.hass)
+        return loaded_coordinator(self.hass)
 
     @callback
     def _set_coordinator(self, coordinator: IntegrationCoordinator | None) -> None:
@@ -484,6 +484,15 @@ async def async_content(
     # The tab *Today* shows the number also while another tab is open.
     content["needs_you"] = overview.attention(house)["needs_you"]
     return content
+
+
+async def async_attention(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator
+) -> dict[str, Any]:
+    """Tone and number of *Needs you* as they are now, from the same house
+    as the tabs: what the sidebar shows (ADR-0014 section 13)."""
+    house, _ = await _async_house(hass, coordinator, texts.EN, dt_util.utcnow())
+    return overview.attention(house)
 
 
 @callback

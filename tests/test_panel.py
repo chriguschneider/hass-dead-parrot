@@ -35,7 +35,8 @@ async def test_registered_as_the_adr_says(
     found = _panel(hass)
     assert found is not None
     assert found.component_name == "custom"
-    assert found.sidebar_title == "Dead Parrot"
+    # Nothing to watch yet is not known.
+    assert found.sidebar_title == "Dead Parrot (?)"
     assert found.sidebar_icon == "mdi:bird"
     assert found.require_admin is True
     assert found.config_panel_domain is None

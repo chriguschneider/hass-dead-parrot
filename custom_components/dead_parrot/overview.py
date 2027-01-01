@@ -3,7 +3,8 @@
 Pure Python on purpose: nothing here imports Home Assistant. From the checks
 of every device and what else the coordinator knows, `overview` builds one
 plain structure that can be sent as JSON; `attention` gives only the tone and
-the number of *Needs you*, from the same grouping, for the sidebar.
+the number of *Needs you*, from the same grouping, and `sidebar` the name and
+symbol of the entry in the sidebar made from them.
 
 - A device is listed once, in the block of its highest problem that is not
   muted and not explained by a cause: the rule of `levels.house_entry`.
@@ -62,6 +63,16 @@ NO = "no"
 # and room; two in *Good to know*.
 MERGE_MIN = 3
 KNOW_MIN = 2
+
+# The entry in the sidebar (ADR-0014 section 13): the set `dead-parrot` of
+# `frontend/panel/sidebar-icons.js`, and Home Assistant's bird while not known.
+SIDEBAR_TITLE = "Dead Parrot"
+SIDEBAR_BIRD = "mdi:bird"
+SIDEBAR_ICONS = {
+    PROBLEM: "dead-parrot:problem",
+    NOTICE: "dead-parrot:notice",
+    OK: "dead-parrot:ok",
+}
 
 EMPTY_LINK = "/config/integrations/dashboard"
 NOT_LOADED = "not_loaded"
@@ -474,6 +485,21 @@ def attention(house: House) -> dict[str, Any]:
     sidebar shows all the time (ADR-0014 section 13)."""
     plan = _plan(house)
     return {"tone": plan.tone, "needs_you": plan.needs_you}
+
+
+def sidebar(tone: str, needs_you: int, own_symbols: bool) -> tuple[str, str]:
+    """Name and symbol of the entry in the sidebar, from `attention`
+    (ADR-0014 section 13). Not known is never shown as in order: the question
+    mark, or the number when there is something to look at, and the bird of
+    Home Assistant."""
+    if tone == OK:
+        title = SIDEBAR_TITLE
+    elif needs_you or tone != UNKNOWN:
+        title = f"{SIDEBAR_TITLE} ({needs_you})"
+    else:
+        title = f"{SIDEBAR_TITLE} (?)"
+    icon = SIDEBAR_ICONS.get(tone) if own_symbols else None
+    return title, icon or SIDEBAR_BIRD
 
 
 # --- words ------------------------------------------------------------------

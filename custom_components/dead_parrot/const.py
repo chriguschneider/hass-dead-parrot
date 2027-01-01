@@ -31,6 +31,12 @@ def signal_device_health(device_id: str) -> str:
     """The signal for the Health sensor of one device."""
     return f"{SIGNAL_HEALTH}_{device_id}"
 
+
+# ADR-0014 section 13: our own symbols in the sidebar, proven by Lares on a
+# test instance with Home Assistant 2026.12.4. False gives `mdi:bird` for every
+# state and does not load `frontend/panel/sidebar-icons.js`.
+OWN_SYMBOLS = True
+
 RADIO_WIFI = "wifi"
 RADIO_BLUETOOTH = "bluetooth"
 RADIO_ZWAVE = "zwave"
