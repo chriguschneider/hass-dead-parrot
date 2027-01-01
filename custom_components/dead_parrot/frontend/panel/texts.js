@@ -89,6 +89,23 @@ const LABELS = Object.freeze({
     reportAgain: 'Wieder melden',
     until: (time) => `bis ${time}`,
     noEnd: 'ohne Ende',
+    groupsNote: 'Gilt für alle Geräte darin. Ein einzelnes Gerät kann auf seiner Seite abweichen.',
+    noGroups: 'Noch keine Gruppen.',
+    change: 'Ändern',
+    whenOffline: 'Wenn offline',
+    after: 'Nach',
+    levelCritical: 'Sofort melden',
+    levelDaily: 'Einmal am Tag melden',
+    levelInfo: 'Nur anzeigen',
+    levelOff: 'Nicht prüfen',
+    levelDefault: (level) => `Standard: ${level.charAt(0).toLowerCase()}${level.slice(1)}`,
+    devicesCount: (count) => (count === 1 ? '1 Gerät' : `${count} Geräte`),
+    groupLine: (level, after, devices) => (after === null ? `${level} · ${devices}` : `${level}, nach ${after} · ${devices}`),
+    duration: (minutes) => {
+      if (minutes % 1440 === 0) return minutes === 1440 ? '1 Tag' : `${minutes / 1440} Tage`;
+      if (minutes % 60 === 0) return minutes === 60 ? '1 Stunde' : `${minutes / 60} Stunden`;
+      return minutes === 1 ? '1 Minute' : `${minutes} Minuten`;
+    },
   }),
   en: Object.freeze({
     menu: 'Menu',
@@ -176,6 +193,23 @@ const LABELS = Object.freeze({
     reportAgain: 'Report again',
     until: (time) => `until ${time}`,
     noEnd: 'no end',
+    groupsNote: 'For all devices in it. A single device can differ on its own page.',
+    noGroups: 'No groups yet.',
+    change: 'Change',
+    whenOffline: 'When offline',
+    after: 'After',
+    levelCritical: 'Report at once',
+    levelDaily: 'Once a day',
+    levelInfo: 'Only show',
+    levelOff: 'Do not check',
+    levelDefault: (level) => `Default: ${level.charAt(0).toLowerCase()}${level.slice(1)}`,
+    devicesCount: (count) => (count === 1 ? '1 device' : `${count} devices`),
+    groupLine: (level, after, devices) => (after === null ? `${level} · ${devices}` : `${level}, after ${after} · ${devices}`),
+    duration: (minutes) => {
+      if (minutes % 1440 === 0) return minutes === 1440 ? '1 day' : `${minutes / 1440} days`;
+      if (minutes % 60 === 0) return minutes === 60 ? '1 hour' : `${minutes / 60} hours`;
+      return minutes === 1 ? '1 minute' : `${minutes} minutes`;
+    },
   }),
 });
 

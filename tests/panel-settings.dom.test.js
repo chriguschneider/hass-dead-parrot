@@ -108,16 +108,17 @@ afterEach(() => {
 });
 
 describe('the first view', () => {
-  it('has the areas and this page in two boxes, with no row for the groups yet', async () => {
+  it('has the areas and this page in two boxes', async () => {
     const { page } = await open();
     const [areas, own] = $$(page, 'section.box');
     expect(areas.querySelector('h2').textContent).toBe('Areas');
     const rows = [...areas.querySelectorAll('button.row')];
     expect(rows.map((row) => [...row.querySelector('.t').childNodes].map((n) => n.textContent))).toEqual([
       ['Messages', '1 phone, summary at 08:00'],
+      ['Groups', '8 groups'],
       ['Muted', '2 problems'],
     ]);
-    expect(rows.map((row) => row.querySelector('.round svg path').getAttribute('d').slice(0, 4))).toEqual(['M21,', 'M12,']);
+    expect(rows.map((row) => row.querySelector('.round svg path').getAttribute('d').slice(0, 4))).toEqual(['M21,', 'M12,', 'M12,']);
     expect(own.querySelector('h2').textContent).toBe('This page');
     expect([...own.querySelectorAll('.row .t')].map((t) => t.textContent)).toEqual([
       'Only administrators see itand its entry and number in the sidebar',
@@ -132,7 +133,7 @@ describe('the first view', () => {
   it('says it in German', async () => {
     const { page } = await open('/setup', content(), { language: 'de' });
     expect($$(page, 'section.box h2').map((h) => h.textContent)).toEqual(['Bereiche', 'Diese Seite']);
-    expect($$(page, 'button.row .t').map((t) => t.firstChild.textContent)).toEqual(['Meldungen', 'Stumm']);
+    expect($$(page, 'button.row .t').map((t) => t.firstChild.textContent)).toEqual(['Meldungen', 'Gruppen', 'Stumm']);
   });
 
   it('opens an area by a press on its row, and the whole row is the button', async () => {
@@ -155,7 +156,7 @@ describe('the address', () => {
 
   it('knows only the areas that work', () => {
     expect(tabOfPath('/dead_parrot/setup/messages').key).toBe('settings');
-    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['messages', 'muted']);
+    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['messages', 'groups', 'muted']);
   });
 
   it('goes back with the arrow and with the Back button, the focus on the row', async () => {
