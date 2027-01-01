@@ -8,12 +8,22 @@ const LABELS = Object.freeze({
     adminOnly: 'Diese Seite ist nur für Administratoren.',
     openDevices: 'Geräte & Dienste öffnen',
     openIntegration: 'Dead Parrot in Home Assistant öffnen',
+    loading: 'Wird geladen',
+    noConnection: (time) => `Keine Verbindung seit ${time}`,
+    fromThen: 'Was du siehst, ist von dann.',
+    cannotLoad: 'Diese Seite lässt sich nicht laden',
+    tryAgain: 'Nochmals versuchen',
   }),
   en: Object.freeze({
     menu: 'Menu',
     adminOnly: 'This page is for administrators only.',
     openDevices: 'Open Devices & services',
     openIntegration: 'Open Dead Parrot in Home Assistant',
+    loading: 'Loading',
+    noConnection: (time) => `No connection since ${time}`,
+    fromThen: 'What you see is from then.',
+    cannotLoad: 'This page cannot be loaded',
+    tryAgain: 'Try again',
   }),
 });
 
