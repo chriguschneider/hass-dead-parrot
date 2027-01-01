@@ -446,3 +446,13 @@ async def test_changing_groups_sends_nothing_again(
     assert len(phone) == sent
     assert reloads == []
     assert coordinator.grace_end == grace_end
+
+
+async def test_no_group_while_dead_parrot_is_not_loaded(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await hass.config_entries.subentries.async_init(
+        (config_entry.entry_id, "group"), context={"source": "user"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "not_loaded"
