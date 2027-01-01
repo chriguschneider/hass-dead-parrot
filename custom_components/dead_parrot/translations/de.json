@@ -72,7 +72,7 @@
         },
         "reconfigure": {
           "title": "{name}",
-          "description": "Stufe und Wartezeit von offline für die Geräte dieser Gruppe; die Einstellung eines Geräts geht vor. Ein hier gewähltes Gerät verlässt eine andere eigene Gruppe.",
+          "description": "Stufe und Wartezeit von offline für die Geräte dieser Gruppe; die Einstellung eines Geräts geht vor. Ein Gerät ist nur in einer eigenen Gruppe.",
           "data": {
             "name": "Name",
             "devices": "Geräte",
@@ -434,7 +434,7 @@
     },
     "set_check": {
       "name": "Prüfung einstellen",
-      "description": "Ändert eine Prüfung für einen Sensor, ein Gerät oder alle Geräte. Nur die angegebenen Felder werden ersetzt. Nur für Administratoren.",
+      "description": "Ändert eine Prüfung für einen Sensor, ein Gerät, eine Gruppe oder alle Geräte. Nur die angegebenen Felder werden ersetzt. Nur für Administratoren.",
       "fields": {
         "check": {
           "name": "Prüfung",
@@ -476,7 +476,7 @@
     },
     "reset_check": {
       "name": "Prüfung zurücksetzen",
-      "description": "Entfernt die Einstellung einer Prüfung für einen Sensor, ein Gerät oder alle Geräte: was darunter liegt, gilt wieder. Nur für Administratoren.",
+      "description": "Entfernt die Einstellung einer Prüfung für einen Sensor, ein Gerät, eine Gruppe oder alle Geräte: was darunter liegt, gilt wieder. Nur für Administratoren.",
       "fields": {
         "check": {
           "name": "Prüfung",

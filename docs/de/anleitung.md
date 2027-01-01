@@ -372,7 +372,7 @@ bestätigen.
 ### Auf der Geräteseite
 
 Geräte haben auf ihrer Geräteseite unter *Konfiguration* bis zu drei
-Bedienelemente für Einstellungen und vier für die Batterie, nur für
+Bedienelemente für Einstellungen und sechs für die Batterie, nur für
 Administratoren. Sie zeigen und
 ändern dieselben Einstellungen wie die Aktionen unten: Eine Änderung per
 Aktion zeigt sich dort sofort, und umgekehrt.
@@ -489,7 +489,8 @@ Notes brauchen.
 - **Batterietyp** (`select.<device>_battery_type`): einer der üblichen Typen
   (`AAA`, `AA`, `C`, `D`, `9V`, `CR2032`, `CR2450`, `CR2477`, `CR123A`, `CR2`,
   `CR1632`, `CR2430`, `LR44`, `18650`), `Rechargeable` (Akku), jeder andere
-  Typ, der im Haus gespeichert ist oder von einem Gerät genannt wird, und
+  Typ, der im Haus gespeichert ist oder von einem Gerät oder der Bibliothek
+  für ein Gerät im Haus genannt wird, und
   `not_entered` (*Nicht eingetragen*), das Typ und Anzahl zurücknimmt. Einen
   Typ, der nicht in der Liste steht, tragen Sie mit `dead_parrot.set_battery`
   ein; danach ist er eine Option. Solange nichts eingetragen ist, zeigt er,
@@ -547,7 +548,9 @@ wird die Suche nach der Schonfrist beim Start einmal nachgeholt.
   hat dann `source: detected`. *Batteriewechsel: nein* nimmt einen solchen
   Eintrag 30 Tage lang zurück, ebenso, wenn er in `replaced` von
   `dead_parrot.set_battery` fehlt; beides setzt die Zählung auf 0. Ein
-  `unsure`-Wechsel wird immer gefragt.
+  `unsure`-Wechsel wird immer gefragt, ebenso drei oder mehr Geräte eines
+  Modells, deren Batterie innerhalb von 24 Stunden anstieg: Sie werden nie
+  von selbst eingetragen, und ihre Antworten zählen nicht.
 - **Nie doppelt.** Ein von Hand eingetragener Wechsel innerhalb von 3 Tagen
   um einen gefundenen ist derselbe: Er wird weder gefragt noch nochmals
   eingetragen. Das Datum oder *Batterie jetzt gewechselt* innerhalb von 3
@@ -796,7 +799,9 @@ Einheit `lqi` in `dead_parrot.get_devices`. Eine Regel dafür gibt es noch
 nicht. Die Prüfung `signal` sagt darum immer `unknown` mit dem Grund
 `learning_rule`, was auch immer der Wert ist: kein Vorfall, kein Ereignis,
 keine Meldung, kein «besser als üblich», und der Zustand des Geräts bleibt
-davon unberührt. Zigbee2MQTT liefert den Sensor deaktiviert aus. ZHA und
+davon unberührt. Solange seine Regel gelernt wird, zählt das Gerät in
+`watched` und `learning` von `sensor.dead_parrot_incidents` und damit auf der
+Karte unter «lernt noch». Zigbee2MQTT liefert den Sensor deaktiviert aus. ZHA und
 deCONZ werden noch nicht gelesen.
 
 Viele Integrationen liefern ihren Signalsensor **deaktiviert** aus. Um ein
@@ -874,13 +879,13 @@ und es löst kein Ereignis aus.
 | Entität | Was sie ist |
 |---|---|
 | `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm oder erklärt sind, zählt unter keiner Stufe, auch nicht unter `ok` oder `unknown`. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. `updates` sagt, wie viele Updates offen sind: `count`, und `by_integration` mit `integration` und `count`, die höchste zuerst; gezählt werden aktivierte `update`-Entitäten, die `on` sind (eine übersprungene Version ist `off`), nicht die eines ausgelassenen Geräts. Es ist nur eine Information: Es ändert weder den Zustand noch einen Health-Sensor, sendet nichts und wird nicht in der Datenbank gespeichert ([Offene Updates](#offene-updates)). |
-| `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
+| `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Ein Zigbee-Gerät zählt in `learning` (und damit in `watched`), solange seine Regel gelernt wird ([Signal](#signal)). Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 | `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`: die Stufe seiner Gruppe, nach einer Einstellung für die Gruppe oder für alle Geräte und nach der Gerätebibliothek), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist; `source` ist `library`, wenn die Bibliothek die Stufe oder die Wartezeit gibt, die der Standard zurückbringt, sonst `default`. Eine Stufe behält die für dieses Gerät gesetzte Wartezeit; der Standard nimmt Stufe und Wartezeit zurück. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `number.<device>_offline_after` | Auf denselben Geräten, unter *Konfiguration*: die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis 20160. Sie setzt `after` dieses Geräts. Nicht verfügbar, solange die Prüfung aus ist. Nur Administratoren. |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
-| `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor`, `same_model` oder `library`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
+| `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ, der im Haus gespeichert ist oder von einem Gerät oder der Bibliothek für ein Gerät im Haus genannt wird, und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor`, `same_model` oder `library`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
 | `number.<device>_battery_quantity` | Auf denselben Geräten: wie viele Batterien, 1 bis 100; unbekannt, solange nichts eine Anzahl nennt. Eine nicht eingetragene Anzahl kommt mit dem Typ und hat dieselbe `source`. Nur Administratoren. |
 | `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel; innerhalb von 3 Tagen um eine offene Frage beantwortet es sie mit Ja. Das Attribut `source` ist `detected`, wenn Dead Parrot den Wechsel selbst eingetragen hat, sonst null. Nur Administratoren. |
 | `button.<device>_battery_replaced_now` | Auf denselben Geräten: ein Batteriewechsel jetzt. Jeder Wechsel bleibt. Innerhalb von 3 Tagen um eine offene Frage beantwortet er sie mit Ja. Nur Administratoren. |

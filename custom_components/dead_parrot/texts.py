@@ -628,9 +628,11 @@ def _question(
         return names.device(question.device), text
     count = message.total
     devices = [names.device(q.device) for q in message.questions]
-    if count > len(devices):
-        devices.append(_more(count - len(devices), lang, devices=True))
     listed = ", ".join(devices)
+    if count > len(devices):
+        # German puts no comma before "und"; English keeps its serial comma.
+        more = _more(count - len(devices), lang, devices=True)
+        listed += f" {more}" if de else f", {more}"
     if de:
         return (
             f"{count} Fragen zu Batterien",

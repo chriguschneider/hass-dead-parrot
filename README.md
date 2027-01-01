@@ -107,7 +107,7 @@ All attributes are in the [reference](docs/reference.md#health).
 | `battery` | devices with a battery | below 30 % (`info`) or 10 % (`daily`); the device page keeps its battery type and changes, [in place of Battery Notes](docs/settings.md#battery-type-and-changes) |
 | `fault:<key>` | smoke, gas, problem and other fault sensors | the sensor reports a fault for long enough |
 | `value:<key>` | disk, memory, processor, backup and a few more | a value is past its limit |
-| `signal` | Wi-Fi and Bluetooth devices with a signal sensor | it is clearly weaker than usual, or gone |
+| `signal` | Wi-Fi, Bluetooth and Z-Wave devices with a signal sensor; Zigbee is learned but never reported yet | it is clearly weaker than usual, or gone |
 | `own:<id>` | any sensor you choose | your own condition holds |
 
 Every limit, waiting time and exception is in [checks.md](docs/checks.md);

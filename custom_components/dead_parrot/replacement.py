@@ -1,7 +1,7 @@
 """Was the battery of a device changed in the last 3 days? (#93, ADR-0011)
 
 Pure Python on purpose: nothing here imports Home Assistant, so the rule is
-tested without a running instance. Nothing calls it yet.
+tested without a running instance. `replacements.py` calls it once a day.
 
 The rule, once a day, from the hourly means of one battery sensor:
 

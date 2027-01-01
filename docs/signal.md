@@ -61,7 +61,9 @@ A **Zigbee** device of Zigbee2MQTT has its link quality learned (`lqi`, 0 to
 `dead_parrot.get_devices`. There is no rule for it yet, so its `signal`
 check always answers `unknown` with the reason `learning_rule`, whatever the
 value: no incident, no event, no message, no "better than usual", and the
-device's Health is not changed by it. The rule comes once it is measured on
+device's Health is not changed by it. For as long as its rule is being
+learned, the device counts in `watched` and `learning` of
+`sensor.dead_parrot_incidents`, and so under "learning" on the card. The rule comes once it is measured on
 real history (ADR-0003, amendment 2026-12-31). Zigbee2MQTT ships the sensor
 disabled. ZHA and deCONZ are not read yet.
 

@@ -258,8 +258,8 @@ class Batteries:
                 record["detected"] = [m.isoformat() for m in detected]
             devices[device_id] = record
         data: dict[str, Any] = {"devices": devices}
-        # Only what there is, so a house without questions keeps the file of
-        # 0.1.0-beta.2.
+        # Only what there is, so the file stays small; `last_run` is written
+        # after the first daily run in any house.
         if self.questions:
             data["questions"] = {
                 key: _question_record(question)

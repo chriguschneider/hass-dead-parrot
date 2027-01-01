@@ -232,7 +232,8 @@ def test_the_text_of_one_question(lang: str, expected: str) -> None:
         (
             "de",
             "4 Fragen zu Batterien",
-            "Batterie gewechselt? Sensor 0, Sensor 1, Sensor 2, und 1 weiteres "
+            # No comma before "und" in German (#134).
+            "Batterie gewechselt? Sensor 0, Sensor 1, Sensor 2 und 1 weiteres "
             "Gerät. Antwort auf den Geräteseiten.",
         ),
     ],
@@ -241,6 +242,19 @@ def test_the_text_of_four_questions(lang: str, title: str, text: str) -> None:
     shown = tuple(_question(f"q{i}", f"device{i}") for i in range(3))
     message = Message(QUESTION, "t", questions=shown, total=4)
     assert texts.render(message, lang, T, _names()) == (title, text)
+
+
+@pytest.mark.parametrize(
+    ("lang", "text"),
+    [
+        ("en", "Sensor 0, Sensor 1, Sensor 2, and 2 more devices."),
+        ("de", "Sensor 0, Sensor 1, Sensor 2 und 2 weitere Geräte."),
+    ],
+)
+def test_the_text_of_five_questions(lang: str, text: str) -> None:
+    shown = tuple(_question(f"q{i}", f"device{i}") for i in range(3))
+    message = Message(QUESTION, "t", questions=shown, total=5)
+    assert text in texts.render(message, lang, T, _names())[1]
 
 
 @pytest.mark.parametrize(
