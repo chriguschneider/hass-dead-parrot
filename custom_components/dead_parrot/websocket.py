@@ -9,7 +9,9 @@ while nobody does.
 
 The content is built again when the coordinator tells its listeners or sends
 `SIGNAL_HEALTH`, when the state of a config entry, a device, an area or a
-floor changes, and once a minute for the durations. It outlives a reload of
+floor changes, and once a minute for the durations and new notify targets.
+The tab `settings` changes its options by actions only, `set_messages` among
+them; a change of the options reloads the entry. It outlives a reload of
 the entry and follows the new coordinator; while the entry is not loaded
 nothing is sent, and after 10 seconds, or at the start, `not_loaded`.
 
@@ -56,15 +58,26 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import Integration, async_get_integrations
 from homeassistant.util import dt as dt_util
 
-from . import causes, overview, questions, texts
+from . import causes, groups, overview, questions, settings, texts
 from .checks import OFFLINE, dropouts
 from .checks.offline import WAITING
-from .const import DOMAIN, SIGNAL_HEALTH
+from .const import (
+    CONF_LANGUAGE,
+    CONF_SAY_WHEN_OVER,
+    CONF_SUMMARY_TIME,
+    CONF_TARGETS,
+    CONF_URGENT_BREAKS_THROUGH,
+    DOMAIN,
+    LANGUAGE_AUTO,
+    SIGNAL_HEALTH,
+)
+from .defaults import GROUP_KEYS
 from .house import Area, Floor, Layout
 from .house import house as house_content
 from .levels import CheckResult
 from .messages import Problem
-from .notify import device_name_of, names_of
+from .notify import device_name_of, names_of, options_of, targets_offered
+from .settings import GROUP, Key
 
 if TYPE_CHECKING:
     from .coordinator import IntegrationCoordinator
@@ -85,6 +98,7 @@ TICK = timedelta(minutes=1)
 
 OVERVIEW = "overview"
 HOUSE = "house"
+SETTINGS = "settings"
 
 _HUB = f"{DOMAIN}_page"
 
@@ -111,11 +125,35 @@ def _house(page: Page) -> dict[str, Any]:
     return house_content(page.house, layout, page.now, page.lang, page.names)
 
 
+def _settings(page: Page) -> dict[str, Any]:
+    """The tab *Setup*: the messages, the groups and the mutes, and a line on
+    what is set in each (ADR-0014 section 8)."""
+    hass, coordinator, lang = page.hass, page.coordinator, page.lang
+    messages = _messages(hass, coordinator.config_entry)
+    found_groups = _groups(hass, coordinator, lang)
+    muted = _muted(hass, coordinator, page.now, lang)
+    summary = messages[CONF_SUMMARY_TIME][:5]
+    chosen = sum(1 for target in messages[CONF_TARGETS] if target["chosen"])
+    return {
+        "messages": messages,
+        "groups": found_groups,
+        "muted": muted,
+        "areas": {
+            "messages": texts.messages_line(chosen, summary, lang),
+            "groups": texts.groups_line(
+                len(found_groups), sum(1 for g in found_groups if g["own"]), lang
+            ),
+            "muted": texts.muted_line(len(muted), lang),
+        },
+    }
+
+
 # From tab to the function that builds its content; a later tab is one more
 # row (ADR-0014 section 10).
 BUILDERS: dict[str, Callable[[Page], Mapping[str, Any]]] = {
     OVERVIEW: _overview,
     HOUSE: _house,
+    SETTINGS: _settings,
 }
 
 
@@ -549,6 +587,133 @@ def _layout(
         unchecked=unchecked,
         others=others,
     )
+
+
+@callback
+def _messages(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
+    """The options of the messages as the gear shows them, with every target
+    it offers."""
+    chosen, options = options_of(entry)
+    targets = []
+    for target in targets_offered(hass, chosen):
+        # A notify entity by its name; an action has none but its own.
+        state = hass.states.get(target)
+        targets.append(
+            {
+                "target": target,
+                "name": target if state is None else state.name,
+                "chosen": target in chosen,
+            }
+        )
+    return {
+        CONF_TARGETS: targets,
+        CONF_SUMMARY_TIME: options.summary_time.isoformat(),
+        CONF_URGENT_BREAKS_THROUGH: options.urgent,
+        CONF_SAY_WHEN_OVER: options.over,
+        CONF_LANGUAGE: entry.options.get(CONF_LANGUAGE, LANGUAGE_AUTO),
+    }
+
+
+def _minutes(after: timedelta) -> int:
+    return int(after.total_seconds() // 60)
+
+
+@callback
+def _groups(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator, lang: str
+) -> list[dict[str, Any]]:
+    """Every group: the automatic ones in the order of the table, then those
+    of one's own by name; the level and waiting time that apply, whether each
+    is set, and the default (ADR-0010 sections 3 and 4)."""
+    entry = coordinator.config_entry
+    watcher = coordinator.devices
+    found = watcher.settings
+    dev_reg = dr.async_get(hass)
+    counts: dict[str | None, int] = {}
+    for device_id in watcher.raw:
+        group_id = watcher.group_id(device_id)
+        counts[group_id] = counts.get(group_id, 0) + 1
+    result = []
+    for group_id, subentry in entry.subentries.items():
+        if (
+            subentry.subentry_type != groups.SUBENTRY_TYPE
+            or (row := groups.row(subentry.data)) is None
+        ):
+            continue
+        own = row is groups.OWN
+        device = dev_reg.async_get_device_by_identifier(
+            (DOMAIN, group_id), entry.entry_id
+        )
+        if device is not None and device.name_by_user:
+            name = device.name_by_user
+        elif own:
+            name = subentry.title
+        else:
+            name = texts.group_title(row.key, subentry.title, lang)
+        setting = found.checks.get(Key(OFFLINE, GROUP, group_id))
+        applies = groups.offline_of(row, found, group_id)
+        default = groups.offline_of(row, found, None)
+        result.append(
+            {
+                "group_id": group_id,
+                "key": None if own else row.key,
+                "name": name,
+                "own": own,
+                "devices": counts.get(group_id, 0),
+                "level": applies.level,
+                "after": _minutes(applies.after),
+                "level_set": setting is not None and setting.level is not None,
+                "after_set": setting is not None and setting.after is not None,
+                "default": {"level": default.level, "after": _minutes(default.after)},
+            }
+        )
+    order = {key: n for n, key in enumerate(GROUP_KEYS)}
+    result.sort(
+        key=lambda g: (
+            g["own"],
+            order.get(g["key"], len(order)),
+            g["name"].casefold(),
+            g["group_id"],
+        )
+    )
+    return result
+
+
+@callback
+def _muted(
+    hass: HomeAssistant,
+    coordinator: IntegrationCoordinator,
+    now: datetime,
+    lang: str,
+) -> list[dict[str, Any]]:
+    """Every mute that is not over: of a check, of a whole device, of an own
+    check without a device (by its check alone)."""
+    found = coordinator.devices.settings
+    names = texts.Names(checks={key: check.name for key, check in found.own.items()})
+    result = []
+    for (device_id, check), until in found.mutes.items():
+        if until <= now:
+            continue
+        device = device_name_of(hass, coordinator, device_id)
+        alone = device_id in found.own
+        result.append(
+            {
+                "device_id": None if alone else device_id,
+                "check": device_id if alone else check,
+                "name": None if device is None else device.name,
+                "room": None if device is None else device.area,
+                "about": texts.mute_about(device_id if alone else check, lang, names),
+                "until": settings.until_to_json(until),
+            }
+        )
+    result.sort(
+        key=lambda m: (
+            (m["name"] or "").casefold(),
+            m["device_id"] or "",
+            m["check"] or "",
+        )
+    )
+    return result
 
 
 async def _async_house(

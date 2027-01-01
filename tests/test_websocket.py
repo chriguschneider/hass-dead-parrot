@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -13,6 +14,7 @@ from homeassistant.config_entries import (
     ConfigEntryDisabler,
     ConfigEntryState,
     ConfigFlow,
+    ConfigSubentry,
 )
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
 from homeassistant.core import CoreState, HomeAssistant
@@ -36,21 +38,27 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from custom_components.dead_parrot import causes, overview, texts, websocket
+from custom_components.dead_parrot import causes, groups, overview, texts, websocket
 from custom_components.dead_parrot.checks import dropouts
-from custom_components.dead_parrot.const import CONF_SUMMARY_TIME, CONF_TARGETS
+from custom_components.dead_parrot.const import (
+    CONF_SUMMARY_TIME,
+    CONF_TARGETS,
+    DOMAIN,
+)
 from custom_components.dead_parrot.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 
 from .helpers import add_device, device_entities
 from .test_battery_page import _ids, _with_battery
+from .test_device_page import LOCK
 from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
     _loaded,
     _set_all,
     _setup,
     _unmark_sources,
 )
+from .test_own_checks import _alone, _own
 
 SUBSCRIBE = "dead_parrot/subscribe"
 LIGHT = ("light", None)
@@ -978,3 +986,357 @@ async def test_history_and_the_entry_after_the_end(
     answer = (await _history(page, ap.id))["result"]
     assert answer["total"] == 5
     assert len(answer["hours"]) == dropouts.HOURS
+
+
+# --- the tab settings (ADR-0014 section 8, #155) -------------------------------
+
+SETTINGS = "settings"
+GARDEN_PHONE = "notify.mobile_app_garden_phone"
+
+
+@pytest.mark.parametrize(
+    ("lang", "args", "expected"),
+    [
+        (texts.DE, (1, "08:00"), "1 Telefon, Sammelmeldung um 08:00"),
+        (texts.EN, (1, "08:00"), "1 phone, summary at 08:00"),
+        (texts.DE, (2, "07:30"), "2 Telefone, Sammelmeldung um 07:30"),
+        (texts.EN, (2, "07:30"), "2 phones, summary at 07:30"),
+        (texts.DE, (0, "08:00"), "kein Telefon gewählt, es kommt keine Meldung"),
+        (texts.EN, (0, "08:00"), "no phone chosen, no message is sent"),
+    ],
+)
+def test_messages_line(lang: str, args: tuple[int, str], expected: str) -> None:
+    assert texts.messages_line(*args, lang) == expected
+
+
+@pytest.mark.parametrize(
+    ("lang", "args", "expected"),
+    [
+        (texts.DE, (8, 1), "8 Gruppen, 1 eigene"),
+        (texts.EN, (8, 1), "8 groups, 1 of your own"),
+        (texts.DE, (1, 0), "1 Gruppe"),
+        (texts.EN, (1, 0), "1 group"),
+        (texts.DE, (3, 2), "3 Gruppen, 2 eigene"),
+        (texts.EN, (3, 2), "3 groups, 2 of your own"),
+        (texts.DE, (0, 0), "keine Gruppe"),
+        (texts.EN, (0, 0), "no group"),
+    ],
+)
+def test_groups_line(lang: str, args: tuple[int, int], expected: str) -> None:
+    assert texts.groups_line(*args, lang) == expected
+
+
+@pytest.mark.parametrize(
+    ("lang", "count", "expected"),
+    [
+        (texts.DE, 1, "1 Problem"),
+        (texts.EN, 1, "1 problem"),
+        (texts.DE, 2, "2 Probleme"),
+        (texts.EN, 2, "2 problems"),
+        (texts.DE, 0, "nichts"),
+        (texts.EN, 0, "nothing"),
+    ],
+)
+def test_muted_line(lang: str, count: int, expected: str) -> None:
+    assert texts.muted_line(count, lang) == expected
+
+
+def test_every_automatic_group_has_a_german_name() -> None:
+    assert texts.GROUP_TITLES_DE.keys() == groups.TITLES.keys()
+    assert not any("ß" in name for name in texts.GROUP_TITLES_DE.values())
+
+
+def _group(content: dict[str, Any], key: str) -> dict[str, Any]:
+    return next(g for g in content["groups"] if g["key"] == key)
+
+
+async def test_the_setup_tab(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    clock = Clock(hass, freezer)
+    async_mock_service(hass, "notify", "mobile_app_garden_phone")
+    async_mock_service(hass, "notify", "test_mail")
+    garden = _with_battery(hass, "50")
+    dev_reg = dr.async_get(hass)
+    area = ar.async_get(hass).async_create("Shed")
+    dev_reg.async_update_device(
+        garden.id, name_by_user="Garden sensor", area_id=area.id
+    )
+    lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
+    dev_reg.async_update_device(lamp.id, name_by_user="Hall lamp")
+    _loaded(hass, add_device(hass, "shelly", (LOCK,)))
+    humidity = _alone(
+        hass, "cellar_humidity", "60", attributes={"friendly_name": "Cellar humidity"}
+    )
+    hass.config_entries.async_update_entry(
+        config_entry, options={CONF_TARGETS: [GARDEN_PHONE]}
+    )
+    await _setup(hass, config_entry)
+    key = await _own(
+        hass,
+        name="Cellar too damp",
+        entity_id=humidity,
+        condition="above",
+        value=70,
+        level="daily",
+    )
+    until = clock.start + timedelta(days=3)
+    for data in (
+        {"device_id": garden.id, "check": "battery", "until": until.isoformat()},
+        {"device_id": lamp.id},
+        {"check": key},
+    ):
+        await hass.services.async_call(DOMAIN, "mute", data, blocking=True)
+
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe(SETTINGS, "de")
+    (content,) = await page.contents(SETTINGS)
+    assert content["messages"] == {
+        "targets": [
+            {"target": GARDEN_PHONE, "name": GARDEN_PHONE, "chosen": True},
+            {"target": "notify.test_mail", "name": "notify.test_mail", "chosen": False},
+        ],
+        "summary_time": "08:00:00",
+        "urgent_breaks_through": True,
+        "say_when_over": True,
+        "language": "auto",
+    }
+    # In the language of the user, in the order of the table.
+    assert [(g["key"], g["name"], g["own"]) for g in content["groups"]] == [
+        ("locks", "Schlösser", False),
+        ("zigbee", "Zigbee", False),
+        ("other", "Andere Geräte", False),
+    ]
+    watcher = config_entry.runtime_data.coordinator.devices
+    for group in content["groups"]:
+        # The same number as `sensor.dead_parrot_<group>_devices`.
+        devices = hass.states.get(f"sensor.dead_parrot_{group['key']}_devices")
+        assert group["devices"] == int(devices.state)
+        assert group["group_id"] == watcher.group_ids[group["key"]]
+        assert (group["level_set"], group["after_set"]) == (False, False)
+        assert (group["level"], group["after"]) == (
+            group["default"]["level"],
+            group["default"]["after"],
+        )
+    assert _group(content, "other")["devices"] == 1
+
+    assert content["muted"] == [
+        {
+            "device_id": None,
+            "check": key,
+            "name": "Cellar humidity",
+            "room": None,
+            "about": "Cellar too damp",
+            "until": None,
+        },
+        {
+            "device_id": garden.id,
+            "check": "battery",
+            "name": "Garden sensor",
+            "room": "Shed",
+            "about": "Batterie schwach",
+            "until": until.isoformat(),
+        },
+        {
+            "device_id": lamp.id,
+            "check": None,
+            "name": "Hall lamp",
+            "room": None,
+            "about": "Alle Prüfungen",
+            "until": None,
+        },
+    ]
+    assert content["areas"] == {
+        "messages": "1 Telefon, Sammelmeldung um 08:00",
+        "groups": "3 Gruppen",
+        "muted": "3 Probleme",
+    }
+    assert content["needs_you"] == 0
+
+
+async def test_a_mute_that_is_over_is_gone(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    clock = Clock(hass, freezer)
+    lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
+    await _setup(hass, config_entry)
+    until = clock.start + timedelta(minutes=5)
+    await hass.services.async_call(
+        DOMAIN,
+        "mute",
+        {"device_id": lamp.id, "until": until.isoformat()},
+        blocking=True,
+    )
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe(SETTINGS)
+    (content,) = await page.contents(SETTINGS)
+    assert [m["until"] for m in content["muted"]] == [until.isoformat()]
+    assert content["areas"]["muted"] == "1 problem"
+
+    await clock.at(timedelta(minutes=6))
+    content = (await page.contents(SETTINGS))[-1]
+    assert content["muted"] == []
+    assert content["areas"]["muted"] == "nothing"
+
+
+async def test_a_group_renamed_or_of_ones_own(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    clock = Clock(hass, freezer)
+    lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
+    lock = _loaded(hass, add_device(hass, "shelly", (LOCK,)))
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe(SETTINGS, "de")
+    (content,) = await page.contents(SETTINGS)
+    locks = _group(content, "locks")["group_id"]
+
+    # A name the user gave the device of the group wins.
+    dev_reg = dr.async_get(hass)
+    device = dev_reg.async_get_device_by_identifier(
+        (DOMAIN, locks), config_entry.entry_id
+    )
+    dev_reg.async_update_device(device.id, name_by_user="Doors")
+    await clock.at(timedelta(seconds=5))
+    content = (await page.contents(SETTINGS))[-1]
+    assert _group(content, "locks")["name"] == "Doors"
+
+    hass.config_entries.async_add_subentry(
+        config_entry,
+        ConfigSubentry(
+            data=MappingProxyType({"devices": [lamp.id]}),
+            subentry_type="group",
+            title="Garden",
+            unique_id="garden",
+        ),
+    )
+    await clock.at(timedelta(seconds=10))
+    content = (await page.contents(SETTINGS))[-1]
+    own = content["groups"][-1]
+    assert (own["key"], own["name"], own["own"], own["devices"]) == (
+        None,
+        "Garden",
+        True,
+        1,
+    )
+    assert _group(content, "locks")["devices"] == 1
+    assert _group(content, "other")["devices"] == 0
+    assert content["areas"]["groups"] == "3 Gruppen, 1 eigene"
+    assert lock.id in config_entry.runtime_data.coordinator.devices.raw
+
+
+async def test_a_level_of_a_group_both_ways(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    clock = Clock(hass, freezer)
+    _loaded(hass, add_device(hass, "shelly", (LOCK,)))
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe(SETTINGS)
+    (content,) = await page.contents(SETTINGS)
+    locks = _group(content, "locks")
+    default = locks["default"]
+
+    # On the page of the group: arrives at the subscriber.
+    await clock.at(timedelta(seconds=5))
+    await hass.services.async_call(
+        "select",
+        "select_option",
+        {"entity_id": "select.dead_parrot_locks_when_offline", "option": "info"},
+        blocking=True,
+    )
+    content = (await page.contents(SETTINGS))[-1]
+    locks = _group(content, "locks")
+    assert (locks["level"], locks["level_set"]) == ("info", True)
+    assert (locks["after"], locks["after_set"]) == (default["after"], False)
+    assert locks["default"] == default
+
+    # With the actions of the page: arrives on the page of the group.
+    await clock.at(timedelta(seconds=10))
+    await hass.services.async_call(
+        DOMAIN,
+        "set_check",
+        {"check": "offline", "group_id": locks["group_id"], "after": 45},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    content = (await page.contents(SETTINGS))[-1]
+    locks = _group(content, "locks")
+    assert (locks["after"], locks["after_set"]) == (45, True)
+    assert hass.states.get("number.dead_parrot_locks_offline_after").state == "45"
+
+    await clock.at(timedelta(seconds=15))
+    await hass.services.async_call(
+        DOMAIN,
+        "reset_check",
+        {"check": "offline", "group_id": locks["group_id"], "fields": ["level"]},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    select = hass.states.get("select.dead_parrot_locks_when_offline")
+    assert select.state == f"default_{default['level']}"
+    content = (await page.contents(SETTINGS))[-1]
+    assert _group(content, "locks")["level_set"] is False
+
+
+async def test_set_messages_arrives_without_not_loaded(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    clock = Clock(hass, freezer)
+    async_mock_service(hass, "notify", "mobile_app_garden_phone")
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe(SETTINGS)
+    (content,) = await page.contents(SETTINGS)
+    assert content["areas"]["messages"] == "no phone chosen, no message is sent"
+
+    await clock.at(timedelta(seconds=5))
+    await hass.services.async_call(
+        DOMAIN,
+        "set_messages",
+        {"targets": [GARDEN_PHONE], "summary_time": "07:30", "language": "de"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    await clock.at(timedelta(seconds=20))
+    found = await page.contents(SETTINGS)
+    assert found
+    assert all(c.get("state") != "not_loaded" for c in found)
+    messages = found[-1]["messages"]
+    assert messages["targets"] == [
+        {"target": GARDEN_PHONE, "name": GARDEN_PHONE, "chosen": True}
+    ]
+    assert (messages["summary_time"], messages["language"]) == ("07:30:00", "de")
+    assert found[-1]["areas"]["messages"] == "1 phone, summary at 07:30"
+
+
+async def test_a_notify_entity_by_its_name(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_ws_client
+) -> None:
+    Clock(hass, freezer)
+    hass.states.async_set(
+        "notify.kitchen_display", "unknown", {"friendly_name": "Kitchen display"}
+    )
+    await _setup(hass, config_entry)
+    page = await _page(hass, hass_ws_client)
+    await page.subscribe(SETTINGS)
+    (content,) = await page.contents(SETTINGS)
+    assert content["messages"]["targets"] == [
+        {"target": "notify.kitchen_display", "name": "Kitchen display", "chosen": False}
+    ]
+
+
+async def test_the_setup_tab_refused_for_a_user_who_is_no_administrator(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client,
+    hass_read_only_access_token: str,
+) -> None:
+    await _setup(hass, config_entry)
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id(
+        {"type": SUBSCRIBE, "tab": SETTINGS, "language": "en"}
+    )
+    result = await client.receive_json()
+    assert not result["success"]
+    assert result["error"]["code"] == "unauthorized"
