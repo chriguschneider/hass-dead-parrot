@@ -27,6 +27,12 @@ const kept = {
   // The bars of an entry whose details are open, by its id: what was asked,
   // for which sentence, and the answer or the error.
   bars: new Map(),
+  // The area of the tab `settings` drawn last (null: the first view; undefined:
+  // none yet), the one row that says Saved, and what was sent and saved and
+  // that no content has confirmed yet, by field.
+  area: undefined,
+  savedRow: null,
+  sent: new Map(),
   // How far the page was scrolled, and the `data-keep` of the control with the focus.
   scroll: 0,
   focus: null,
@@ -65,6 +71,9 @@ export function forget() {
   kept.errors.clear();
   kept.asking = null;
   kept.bars.clear();
+  kept.area = undefined;
+  kept.savedRow = null;
+  kept.sent.clear();
   kept.scroll = 0;
   kept.focus = null;
   kept.lostAt = null;
@@ -73,6 +82,8 @@ export function forget() {
 export const contentOf = (tab) => kept.contents.get(tab) ?? null;
 export function keepContent(tab, content) {
   kept.contents.set(tab, content);
+  // What the server says now is what is shown, not what was sent.
+  if (tab === 'settings') kept.sent.clear();
   // The number on the first tab comes from whichever content came last.
   if (Number.isFinite(content?.needs_you)) kept.needs = content.needs_you;
 }
@@ -94,6 +105,7 @@ export const setOpenRoom = (key) => {
 export const isDimmed = (key) => kept.dimmed.has(key);
 export const dimmedOf = (key) => kept.dimmed.get(key) ?? null;
 export const allDimmed = () => [...kept.dimmed.values()];
+export const dimmedEntries = () => [...kept.dimmed.entries()];
 export function setDimmed(key, dimmed) {
   if (dimmed) kept.dimmed.set(key, dimmed);
   else kept.dimmed.delete(key);
@@ -127,7 +139,25 @@ export function leave() {
   kept.dimmed.clear();
   kept.errors.clear();
   kept.asking = null;
+  kept.area = undefined;
+  kept.savedRow = null;
 }
+
+/** The area of the tab `settings` that was drawn last; undefined before the first. */
+export const areaDrawn = () => kept.area;
+export const setAreaDrawn = (area) => {
+  kept.area = area;
+};
+
+/** The key of the one row that says Saved, or null. */
+export const savedRow = () => kept.savedRow;
+export const setSavedRow = (key) => {
+  kept.savedRow = typeof key === 'string' && key ? key : null;
+};
+
+/** What was sent and saved and no content has confirmed yet, by field. */
+export const sentOf = (field) => (kept.sent.has(field) ? kept.sent.get(field) : undefined);
+export const setSent = (field, value) => kept.sent.set(field, value);
 
 // Every element draws anew when something here changes that it cannot see:
 // an answer can come after Home Assistant built the page anew.

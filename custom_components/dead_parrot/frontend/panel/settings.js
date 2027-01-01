@@ -1,0 +1,448 @@
+// The tab `settings` (ADR-0014 section 8): its areas, of which Messages and
+// Muted work. What each says comes from Python (`areas`, `messages`, `muted`);
+// this only draws it, keeps what the user is doing in state.js and calls the
+// actions `set_messages` and `unmute`.
+import * as kept from './state.js';
+import { labels } from './texts.js';
+import { SYMBOLS, el, linkTo, mark, navigate, pressButton, reasonOf, savedMark, symbol, text } from './ui.js';
+import { errorLine, makeCalls } from './overview.js';
+
+// The areas that work, in the order of the first view: key, symbol and the label
+// of its name. Groups follow with their own issue.
+export const AREAS = Object.freeze([
+  Object.freeze({ key: 'messages', icon: 'messages', name: 'areaMessages' }),
+  Object.freeze({ key: 'muted', icon: 'muted', name: 'areaMuted' }),
+]);
+
+/** The second parts of the address of the tab: one per area. */
+export const PARTS = Object.freeze(AREAS.map((area) => area.key));
+
+const INTEGRATION = '/config/integrations/integration/dead_parrot';
+export const SET_MESSAGES = 'dead_parrot.set_messages';
+export const UNMUTE = 'dead_parrot.unmute';
+
+const LANGUAGES = Object.freeze(['auto', 'de', 'en']);
+const LANGUAGE_NAMES = Object.freeze({ auto: null, de: 'Deutsch', en: 'English' });
+
+// The fields of `set_messages` by the key of their row.
+const FIELDS = Object.freeze({
+  targets: 'targets',
+  time: 'summary_time',
+  urgent: 'urgent_breaks_through',
+  over: 'say_when_over',
+  language: 'language',
+});
+
+const list = (value) => (Array.isArray(value) ? value : []);
+const object = (value) => (value && typeof value === 'object' ? value : {});
+
+const fieldKey = (field) => `field:${field}`;
+const TARGETS_DRAFT = 'settings:targets';
+
+// --- what is shown: the server's value, or what was saved and not yet confirmed ---
+
+function shown(ctx, field) {
+  const sent = kept.sentOf(field);
+  return sent === undefined ? object(ctx.content.messages)[FIELDS[field]] : sent;
+}
+
+const shownTime = (ctx) => {
+  const draft = kept.draft(fieldKey('time'));
+  return draft ?? String(shown(ctx, 'time') ?? '').slice(0, 5);
+};
+
+/** The targets ticked: the list not yet saved, else what is saved. */
+function ticked(ctx) {
+  const draft = kept.draft(TARGETS_DRAFT);
+  if (draft !== null) {
+    try {
+      const found = JSON.parse(draft);
+      if (Array.isArray(found)) return found.map(String);
+    } catch {
+      // Not ours: the saved list is shown.
+    }
+  }
+  const sent = kept.sentOf('targets');
+  if (sent !== undefined) return sent;
+  return list(object(ctx.content.messages).targets)
+    .filter((target) => target?.chosen)
+    .map((target) => String(target.target));
+}
+
+// --- saving -----------------------------------------------------------------
+
+/**
+ * Call `set_messages` with the one field and show the result in its row: the
+ * control is busy meanwhile, Saved stands in the row after, and a refusal
+ * leaves the old value with the error in the row.
+ */
+async function saveField(ctx, field, value, { done = () => {}, failed = () => {} } = {}) {
+  const key = fieldKey(field);
+  if (kept.isBusy(key)) return;
+  kept.setBusy(key, true);
+  kept.setError(key, null);
+  kept.setSavedRow(null);
+  kept.changed();
+  try {
+    await makeCalls(ctx.hass(), [{ action: SET_MESSAGES, data: { [FIELDS[field]]: value } }]);
+    kept.setSent(field, value);
+    kept.setSavedRow(key);
+    done();
+  } catch (error) {
+    kept.setError(key, reasonOf(error));
+    failed();
+  } finally {
+    kept.setBusy(key, false);
+    kept.changed();
+  }
+}
+
+// --- the rows -----------------------------------------------------------------
+
+/** A row with a label and a line below it; the mark Saved or the error is in the same cell. */
+function cell(ctx, field, idName, label, more) {
+  const key = fieldKey(field);
+  return el(
+    'div',
+    { cls: 't' },
+    text('span', label, { attrs: { id: idName } }),
+    text('small', more),
+    kept.savedRow() === key ? savedMark(ctx.words.saved) : null,
+  );
+}
+
+function switchRow(ctx, field, label, more) {
+  const key = fieldKey(field);
+  const idName = `l-${field}`;
+  const on = shown(ctx, field) === true;
+  const busy = kept.isBusy(key);
+  const node = el('button', {
+    cls: 'switch',
+    attrs: {
+      type: 'button',
+      role: 'switch',
+      'aria-checked': String(on),
+      'aria-labelledby': idName,
+      'aria-disabled': busy ? 'true' : null,
+      'data-keep': key,
+    },
+  });
+  node.addEventListener('click', () => {
+    if (node.getAttribute('aria-disabled') === 'true') return;
+    saveField(ctx, field, !on);
+  });
+  return el('div', { cls: 'row', attrs: { 'data-field': field } }, cell(ctx, field, idName, label, more), node, errorLine(kept.errorOf(key)));
+}
+
+function timeRow(ctx) {
+  const key = fieldKey('time');
+  const busy = kept.isBusy(key);
+  const input = el('input', {
+    cls: 'time',
+    attrs: { type: 'time', id: 'in-time', 'data-keep': key, 'aria-disabled': busy ? 'true' : null, readonly: busy ? 'true' : null },
+  });
+  input.value = shownTime(ctx);
+  // Text not yet saved stays in the module: a new element gets it back.
+  input.addEventListener('input', () => kept.setDraft(key, input.value));
+  input.addEventListener('change', () => {
+    const value = input.value;
+    if (!value) {
+      kept.setDraft(key, null);
+      kept.changed();
+      return;
+    }
+    const forget = () => kept.setDraft(key, null);
+    saveField(ctx, 'time', value, { done: forget, failed: forget });
+  });
+  const label = el(
+    'div',
+    { cls: 't' },
+    text('label', ctx.words.summaryTime, { attrs: { for: 'in-time' } }),
+    text('small', ctx.words.summaryTimeMore),
+    kept.savedRow() === key ? savedMark(ctx.words.saved) : null,
+  );
+  return el('div', { cls: 'row', attrs: { 'data-field': 'time' } }, label, input, errorLine(kept.errorOf(key)));
+}
+
+function languageRow(ctx) {
+  const key = fieldKey('language');
+  const busy = kept.isBusy(key);
+  const current = LANGUAGES.includes(shown(ctx, 'language')) ? shown(ctx, 'language') : 'auto';
+  const pick = (value) => {
+    if (busy || value === current) return;
+    kept.keepFocus(`lang:${value}`);
+    saveField(ctx, 'language', value);
+  };
+  const buttons = LANGUAGES.map((value) => {
+    const node = el(
+      'button',
+      {
+        attrs: {
+          type: 'button',
+          role: 'radio',
+          'aria-checked': String(value === current),
+          'aria-disabled': busy ? 'true' : null,
+          tabindex: value === current ? '0' : '-1',
+          'data-keep': `lang:${value}`,
+        },
+      },
+      LANGUAGE_NAMES[value] ?? ctx.words.languageAuto,
+    );
+    node.addEventListener('click', () => pick(value));
+    return node;
+  });
+  const group = el('div', { cls: 'choice', attrs: { role: 'radiogroup', 'aria-labelledby': 'l-language' } }, ...buttons);
+  group.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const at = LANGUAGES.indexOf(current);
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    pick(LANGUAGES[(at + step + LANGUAGES.length) % LANGUAGES.length]);
+  });
+  return el(
+    'div',
+    { cls: 'row', attrs: { 'data-field': 'language' } },
+    cell(ctx, 'language', 'l-language', ctx.words.language, ctx.words.languageMore),
+    group,
+    errorLine(kept.errorOf(key)),
+  );
+}
+
+// --- the areas ----------------------------------------------------------------
+
+function targetsBox(ctx) {
+  const { words } = ctx;
+  const key = fieldKey('targets');
+  const busy = kept.isBusy(key);
+  const offered = list(object(ctx.content.messages).targets).filter((target) => target && typeof target.target === 'string');
+  const chosen = new Set(ticked(ctx));
+  const saved = new Set(
+    kept.sentOf('targets') ?? offered.filter((target) => target.chosen).map((target) => target.target),
+  );
+  const same = () => chosen.size === saved.size && [...chosen].every((target) => saved.has(target));
+  const save = pressButton({
+    label: words.save,
+    cls: 'btn main',
+    key: 'save:targets',
+    busy,
+    busyLabel: words.saving,
+    attrs: { 'aria-disabled': busy || same() ? 'true' : null },
+    onPress: () => {
+      const wanted = offered.map((target) => target.target).filter((target) => chosen.has(target));
+      saveField(ctx, 'targets', wanted, { done: () => kept.setDraft(TARGETS_DRAFT, null) });
+    },
+  });
+  const boxes = offered.map((target) => {
+    const input = el('input', {
+      attrs: { type: 'checkbox', 'data-keep': `target:${target.target}`, disabled: busy ? 'true' : null },
+    });
+    input.checked = chosen.has(target.target);
+    input.addEventListener('change', () => {
+      if (input.checked) chosen.add(target.target);
+      else chosen.delete(target.target);
+      // Not saved until Save: kept in the module, and the button follows at once.
+      kept.setDraft(TARGETS_DRAFT, same() ? null : JSON.stringify([...chosen]));
+      if (same()) save.setAttribute('aria-disabled', 'true');
+      else save.removeAttribute('aria-disabled');
+    });
+    return el('label', { cls: 'check' }, input, text('span', target.name ?? target.target));
+  });
+  return el(
+    'section',
+    { cls: 'box', attrs: { 'data-box': 'targets' } },
+    text('h2', words.sendTo),
+    offered.length ? el('div', { cls: 'pick', attrs: { role: 'group', 'aria-label': words.sendTo } }, ...boxes) : text('p', words.noTargets),
+    offered.length
+      ? el(
+          'div',
+          { cls: 'acts', attrs: { style: 'align-items:center;margin-top:8px' } },
+          kept.savedRow() === key ? savedMark(words.saved) : null,
+          save,
+        )
+      : null,
+    errorLine(kept.errorOf(key)),
+  );
+}
+
+function messagesArea(ctx) {
+  const { words } = ctx;
+  return el(
+    'div',
+    { cls: 'cols' },
+    targetsBox(ctx),
+    el(
+      'section',
+      { cls: 'box', attrs: { 'data-box': 'how' } },
+      text('h2', words.whenHow),
+      timeRow(ctx),
+      switchRow(ctx, 'urgent', words.urgent, words.urgentMore),
+      switchRow(ctx, 'over', words.over, words.overMore),
+      languageRow(ctx),
+    ),
+  );
+}
+
+// --- muted --------------------------------------------------------------------
+
+const muteKey = (found) => `unmute:${found.device_id ?? ''}|${found.check ?? ''}`;
+
+/** The end of a mute as the user's Home Assistant writes dates; no end says so. */
+export function untilText(until, hass, words) {
+  const at = typeof until === 'string' ? new Date(until) : null;
+  if (at === null || Number.isNaN(at.getTime())) return words.noEnd;
+  const locale = hass?.locale ?? {};
+  const options = { dateStyle: 'medium', timeStyle: 'short' };
+  if (locale.time_format === '12') options.hour12 = true;
+  else if (locale.time_format === '24') options.hourCycle = 'h23';
+  if (locale.time_zone === 'server' && hass?.config?.time_zone) options.timeZone = hass.config.time_zone;
+  let said;
+  try {
+    said = new Intl.DateTimeFormat(locale.time_format === 'system' ? undefined : locale.language, options).format(at);
+  } catch {
+    said = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(at);
+  }
+  return words.until(said);
+}
+
+/** The mutes of the content, and the ones just taken back that stay where they were. */
+function withTakenBack(found) {
+  const mutes = list(found).filter((item) => item && typeof item === 'object');
+  const keys = new Set(mutes.map(muteKey));
+  const extra = [];
+  for (const [key, done] of kept.dimmedEntries()) {
+    if (key.startsWith('unmute:') && done.item && !keys.has(key)) extra.push(done);
+  }
+  for (const done of extra.sort((a, b) => a.index - b.index)) {
+    mutes.splice(Math.min(done.index, mutes.length), 0, done.item);
+  }
+  return mutes;
+}
+
+function muteRow(found, index, ctx) {
+  const { words } = ctx;
+  const key = muteKey(found);
+  const done = kept.dimmedOf(key);
+  const busy = kept.isBusy(key);
+  const whose = [found.name, found.room].filter((part) => typeof part === 'string' && part).join(' · ');
+  const about = typeof found.about === 'string' ? found.about : '';
+  const until = untilText(found.until, ctx.hass(), words);
+  const data = {};
+  if (typeof found.device_id === 'string' && found.device_id) data.device_id = found.device_id;
+  if (typeof found.check === 'string' && found.check) data.check = found.check;
+  const button = done
+    ? savedMark(words.saved)
+    : pressButton({
+        label: words.reportAgain,
+        key,
+        busy,
+        busyLabel: words.saving,
+        onPress: async () => {
+          if (kept.isBusy(key)) return;
+          kept.setBusy(key, true);
+          kept.setError(key, null);
+          kept.changed();
+          try {
+            await makeCalls(ctx.hass(), [{ action: UNMUTE, data }]);
+            kept.setDimmed(key, { item: found, index, saved: true });
+            kept.keepFocus('area-name');
+          } catch (error) {
+            kept.setError(key, reasonOf(error));
+          } finally {
+            kept.setBusy(key, false);
+            kept.changed();
+          }
+        },
+      });
+  return el(
+    'div',
+    { cls: done ? 'row done' : 'row', attrs: { 'data-mute': key } },
+    el('div', { cls: 't' }, text('span', whose || about), text('small', whose ? `${about} · ${until}` : until)),
+    done ? button : el('span', { cls: 'acts' }, button),
+    errorLine(kept.errorOf(key)),
+  );
+}
+
+function mutedArea(ctx) {
+  const mutes = withTakenBack(ctx.content.muted);
+  return el(
+    'section',
+    { cls: 'box', attrs: { 'data-box': 'muted' } },
+    mutes.length ? mutes.map((found, index) => muteRow(found, index, ctx)) : text('p', ctx.words.nothingMuted),
+  );
+}
+
+// --- the first view -------------------------------------------------------------
+
+function firstView(ctx) {
+  const { words, content } = ctx;
+  const areas = object(content.areas);
+  const rows = AREAS.map((area) => {
+    const node = el(
+      'button',
+      { cls: 'row', attrs: { type: 'button', 'data-area': area.key, 'data-keep': `area:${area.key}` } },
+      el('span', { cls: 'round', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS[area.icon], 20)),
+      el('span', { cls: 't' }, words[area.name], text('small', typeof areas[area.key] === 'string' ? areas[area.key] : '')),
+      el('span', { cls: 'sym', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS.go, 20)),
+    );
+    node.addEventListener('click', () => navigate(`${ctx.path}/${area.key}`));
+    return node;
+  });
+  return el(
+    'div',
+    { cls: 'cols' },
+    el('section', { cls: 'box', attrs: { 'data-box': 'areas' } }, text('h2', words.areas), rows),
+    el(
+      'section',
+      { cls: 'box', attrs: { 'data-box': 'page' } },
+      text('h2', words.thisPage),
+      el('div', { cls: 'row' }, el('div', { cls: 't' }, words.onlyAdmins, text('small', words.onlyAdminsMore))),
+      el('div', { cls: 'row' }, el('div', { cls: 't' }, words.hideMove, text('small', words.hideMoveHow))),
+      linkTo(
+        INTEGRATION,
+        { cls: 'row', attrs: { 'data-keep': 'other-options' } },
+        el('span', { cls: 't' }, words.otherOptions, text('small', words.otherOptionsMore)),
+        el('span', { cls: 'sym', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS.go, 20)),
+      ),
+    ),
+  );
+}
+
+/** An area over the full page: the way back and its name, then its content. */
+function areaView(area, ctx) {
+  const { words } = ctx;
+  const back = el(
+    'button',
+    { cls: 'btn icon', attrs: { type: 'button', 'aria-label': words.back, title: words.back, 'data-keep': 'area-back' } },
+    symbol(SYMBOLS.back, 24),
+  );
+  back.addEventListener('click', () => {
+    kept.keepFocus(`area:${area.key}`);
+    navigate(ctx.path);
+  });
+  const name = text('h1', words[area.name], { attrs: { tabindex: '-1', 'data-keep': 'area-name' } });
+  return el(
+    'div',
+    { cls: 'gap' },
+    el('div', { cls: 'back' }, back, name),
+    area.key === 'messages' ? messagesArea(ctx) : mutedArea(ctx),
+  );
+}
+
+/** The content of the tab, drawn into a new element. `part` is the area of the address, or null. */
+export function renderSettings(content, lang, { settings = null, part = null, hass = () => null } = {}) {
+  const words = labels(lang);
+  const area = AREAS.find((found) => found.key === part) ?? null;
+  const open = area?.key ?? null;
+  const before = kept.areaDrawn();
+  if (before !== open) {
+    // What was done in an area lasts until it is left; the focus goes to the
+    // name of the area on the way in and to its row on the way back.
+    kept.leave();
+    kept.setAreaDrawn(open);
+    if (open !== null) kept.keepFocus('area-name');
+    else if (typeof before === 'string') kept.keepFocus(`area:${before}`);
+  }
+  const ctx = { lang, words, hass, content: object(content), path: settings ?? '' };
+  return area ? areaView(area, ctx) : firstView(ctx);
+}
