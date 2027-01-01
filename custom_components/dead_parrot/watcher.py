@@ -51,7 +51,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import batteries, settings
+from . import batteries, library, settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
 from .checks import (
     BATTERY,
@@ -151,6 +151,11 @@ class DeviceWatcher:
         self._battery_store = BatteryStore(hass)
         self.batteries = batteries.Batteries()
         self._models: dict[tuple[str, str], batteries.Kind] = {}
+        # The library, only what matches `_library_for`, and its battery type
+        # of every device with the check `battery` (#102).
+        self._library = library.Known()
+        self._library_for: frozenset[library.Model] = frozenset()
+        self._from_library: dict[str, batteries.Kind] = {}
         # The devices as found, with their built-in defaults.
         self.raw: dict[str, Device] = {}
         # Devices of `raw` per config entry: an entry with one device is that
@@ -268,20 +273,52 @@ class DeviceWatcher:
         self._stored_types = frozenset(
             b.type for b in self.batteries.devices.values() if b.type is not None
         )
+        self._from_library = {}
+        for device_id, device in self.raw.items():
+            if device.battery and device.library_model is not None:
+                found = self._library.battery(device.library_model)
+                if found is not None:
+                    self._from_library[device_id] = batteries.Kind(
+                        found.type, found.quantity, batteries.LIBRARY
+                    )
+
+    async def async_update_library(self) -> bool:
+        """Read the library in the executor when a model with a battery is
+        there that it was not read for; True if it was read (#102).
+
+        Only what matches the models of this house stays in memory, so a new
+        model means reading both files again.
+        """
+        models = frozenset(
+            d.library_model
+            for d in self.raw.values()
+            if d.battery and d.library_model is not None
+        )
+        if models <= self._library_for:
+            return False
+        wanted = self._library_for | models
+        self._library = await self.hass.async_add_executor_job(
+            library.read_all, wanted
+        )
+        self._library_for = wanted
+        self._update_models()
+        return True
 
     def battery_types(self) -> frozenset[str]:
-        """Every battery type stored or named by a sensor in this house (#82)."""
+        """Every battery type stored, named by a sensor or by the library for
+        a device in this house (#82, #102)."""
         named = set()
         for entity_id in self._type_sensors:
             state = self.hass.states.get(entity_id)
             if state is not None and _known(state.state):
                 if (kind := batteries.parse(state.state)[1]) is not None:
                     named.add(kind)
+        named.update(kind.type for kind in self._from_library.values())
         return self._stored_types | named
 
     def battery_kind(self, device_id: str) -> batteries.Kind | None:
-        """The battery type of a device: entered, named by the device, or
-        that of the same model in this house (#74)."""
+        """The battery type of a device: entered, named by the device, that
+        of the same model in this house, or that of the library (#74, #102)."""
         device = self.raw.get(device_id)
         sensor = None
         if device is not None and device.battery_type is not None:
@@ -299,6 +336,7 @@ class DeviceWatcher:
             None if device is None else device.model,
             self._models,
             quantity,
+            self._from_library.get(device_id),
         )
 
     @callback
@@ -381,7 +419,8 @@ class DeviceWatcher:
             self._unsub_states = None
 
     async def _async_registry_changed(self) -> None:
-        if self.async_update_devices():
+        changed = self.async_update_devices()
+        if await self.async_update_library() or changed:
             self._on_change(None)
 
     @callback

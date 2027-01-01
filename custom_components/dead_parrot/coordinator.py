@@ -564,6 +564,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
 
     async def _async_update_data(self) -> dict[str, DeviceCheck]:
         self.devices.async_update_devices()
+        await self.devices.async_update_library()
         # A device left out, or on a radio left out, is simply not there: an
         # open problem of it ends like that of a vanished device.
         found = {

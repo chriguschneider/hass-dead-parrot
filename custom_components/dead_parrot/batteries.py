@@ -30,6 +30,7 @@ KEEP_DELETED = timedelta(days=30)
 # Where a type that was not entered comes from.
 SENSOR = "sensor"
 SAME_MODEL = "same_model"
+LIBRARY = "library"
 
 MAX_QUANTITY = 100
 MAX_TEXT = 255
@@ -451,11 +452,12 @@ def kind_of(
     model: tuple[str, str] | None,
     models: Mapping[tuple[str, str], Kind],
     sensor_quantity: str | None = None,
+    library: Kind | None = None,
 ) -> Kind | None:
     """The type of a device: entered, else the state of its own battery type
     sensor (with its quantity sensor), else that of another device of the same
-    model; None when unknown. A quantity entered without a type goes with the
-    type found (#82)."""
+    model, else that of the library (#102); None when unknown. A quantity
+    entered without a type goes with the type found (#82)."""
     if battery.type is not None:
         return Kind(battery.type, battery.quantity)
     found: Kind | None = None
@@ -467,6 +469,8 @@ def kind_of(
             found = Kind(kind, quantity, SENSOR)
     if found is None and model is not None:
         found = models.get(model)
+    if found is None:
+        found = library
     if found is not None and battery.quantity is not None:
         return replace(found, quantity=battery.quantity)
     return found
