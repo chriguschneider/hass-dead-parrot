@@ -66,13 +66,19 @@ export function drawable(action) {
 }
 
 /** Make the calls one after the other; a call to another domain is refused, and none is made. */
-export async function makeCalls(hass, calls) {
+export async function makeCalls(hass, calls, { response = false } = {}) {
   const found = callsOf(calls);
   if (!found.every(allowed)) throw new Error(`Refused: only actions of ${OWN_DOMAIN}`);
+  let last;
   for (const call of found) {
     const dot = call.action.indexOf('.');
-    await hass.callService(call.action.slice(0, dot), call.action.slice(dot + 1), call.data ?? {});
+    const [domain, service] = [call.action.slice(0, dot), call.action.slice(dot + 1)];
+    // An action that answers (`set_group`) is asked for its response; errors stay in the place.
+    last = response
+      ? await hass.callService(domain, service, call.data ?? {}, undefined, false, true)
+      : await hass.callService(domain, service, call.data ?? {});
   }
+  return last;
 }
 
 /**

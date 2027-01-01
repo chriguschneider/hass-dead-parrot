@@ -196,11 +196,15 @@ class DeadParrotPanel extends HTMLElement {
       if (event.relatedTarget?.tagName !== 'SELECT') this._flush();
     });
     // A choice is made: the select is closed, what was held can be drawn.
-    root.addEventListener('change', () => this._flush());
+    root.addEventListener('change', (event) => {
+      if (event.target?.tagName === 'SELECT') this._flush();
+    });
   }
 
+  /** A select is open, or a field of a form is being filled in (`data-hold`): drawing anew would take it away. */
   _selectHasFocus() {
-    return this._main.contains(this.shadowRoot.activeElement) && this.shadowRoot.activeElement?.tagName === 'SELECT';
+    const active = this.shadowRoot.activeElement;
+    return this._main.contains(active) && (active?.tagName === 'SELECT' || active?.hasAttribute('data-hold'));
   }
 
   /** Draw the content held while a select was open. */
