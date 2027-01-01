@@ -142,7 +142,8 @@
             "name": "Source",
             "state": {
               "sensor": "The device",
-              "same_model": "Same model"
+              "same_model": "Same model",
+              "library": "Library"
             }
           }
         }
@@ -183,7 +184,8 @@
             "name": "Source",
             "state": {
               "sensor": "The device",
-              "same_model": "Same model"
+              "same_model": "Same model",
+              "library": "Library"
             }
           }
         }

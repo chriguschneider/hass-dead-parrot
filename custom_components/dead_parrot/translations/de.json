@@ -142,7 +142,8 @@
             "name": "Quelle",
             "state": {
               "sensor": "Das Gerät",
-              "same_model": "Gleiches Modell"
+              "same_model": "Gleiches Modell",
+              "library": "Bibliothek"
             }
           }
         }
@@ -183,7 +184,8 @@
             "name": "Quelle",
             "state": {
               "sensor": "Das Gerät",
-              "same_model": "Gleiches Modell"
+              "same_model": "Gleiches Modell",
+              "library": "Bibliothek"
             }
           }
         }
