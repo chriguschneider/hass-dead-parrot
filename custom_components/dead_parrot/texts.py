@@ -1150,3 +1150,89 @@ def room_words(
 def no_room(lang: str) -> str:
     """The name of the tile of the devices without a room."""
     return "Kein Raum" if lang == DE else "No room"
+
+
+# --- the tab *Setup* (ADR-0014 section 8) -------------------------------------
+
+# The German names of the automatic groups; the English ones are the titles
+# of their subentries (`groups.TITLES`).
+GROUP_TITLES_DE: Mapping[str, str] = {
+    "pets": "Haustiere",
+    "often_off": "Oft ausgeschaltet",
+    "network": "Netzwerk",
+    "locks": "Schlösser",
+    "solar": "Solar",
+    "bluetooth": "Bluetooth",
+    "matter": "Matter",
+    "zwave": "Z-Wave",
+    "zigbee": "Zigbee",
+    "wifi": "WLAN",
+    "other": "Andere Geräte",
+}
+
+# What a mute is about when it is not a problem the texts name already.
+_ABOUT: Mapping[str, tuple[str, str]] = {
+    OFFLINE: ("Nicht erreichbar", "Offline"),
+    DROPOUTS: ("Fällt oft kurz aus", "Keeps dropping out"),
+    BATTERY: ("Batterie schwach", "Battery low"),
+    SIGNAL: ("Signal schwächer als üblich", "Signal weaker than usual"),
+}
+_EVERYTHING = ("Alle Prüfungen", "Every check")
+
+
+def group_title(key: str, english: str, lang: str) -> str:
+    """The name of an automatic group in the language of the user."""
+    if lang == DE:
+        return GROUP_TITLES_DE.get(key, english)
+    return english
+
+
+def mute_about(check: str | None, lang: str, names: Names) -> str:
+    """What a mute is about: "Batterie schwach", "Alle Prüfungen"."""
+    if check is None:
+        return _pick(_EVERYTHING, lang)
+    if check in _ABOUT:
+        return _pick(_ABOUT[check], lang)
+    if _is_own(check):
+        return names.checks.get(check, check)
+    if (key := value_key(check)) is not None:
+        return _capitalized(_pick(VALUES[key][0], lang)) if key in VALUES else key
+    if (key := fault_key(check)) is not None:
+        return _capitalized(_pick(FAULTS[key], lang)) if key in FAULTS else key
+    return _capitalized(_pick(_UNKNOWN, lang))
+
+
+def messages_line(targets: int, summary: str, lang: str) -> str:
+    """What is set for the messages: "1 Telefon, Sammelmeldung um 08:00";
+    `summary` is the local time of the summary."""
+    if not targets:
+        if lang == DE:
+            return "kein Telefon gewählt, es kommt keine Meldung"
+        return "no phone chosen, no message is sent"
+    phones = _counted(
+        targets, lang, ("1 Telefon", "{n} Telefone"), ("1 phone", "{n} phones")
+    )
+    if lang == DE:
+        return f"{phones}, Sammelmeldung um {summary}"
+    return f"{phones}, summary at {summary}"
+
+
+def groups_line(count: int, own: int, lang: str) -> str:
+    """What is set for the groups: "8 Gruppen, 1 eigene"."""
+    if not count:
+        return "keine Gruppe" if lang == DE else "no group"
+    text = _counted(count, lang, ("1 Gruppe", "{n} Gruppen"), ("1 group", "{n} groups"))
+    if own:
+        text += ", " + _counted(
+            own, lang, ("1 eigene", "{n} eigene"), ("1 of your own", "{n} of your own")
+        )
+    return text
+
+
+def muted_line(count: int, lang: str) -> str:
+    """What is muted: "2 Probleme"; "nichts" without a mute."""
+    if not count:
+        return "nichts" if lang == DE else "nothing"
+    return _counted(
+        count, lang, ("1 Problem", "{n} Probleme"), ("1 problem", "{n} problems")
+    )

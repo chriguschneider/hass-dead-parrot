@@ -208,3 +208,27 @@ answer_battery_change:
       required: true
       selector:
         boolean:
+set_messages:
+  fields:
+    targets:
+      example: '["notify.mobile_app_garden_phone"]'
+      selector:
+        text:
+          multiple: true
+    summary_time:
+      example: "08:00"
+      selector:
+        time:
+    urgent_breaks_through:
+      selector:
+        boolean:
+    say_when_over:
+      selector:
+        boolean:
+    language:
+      selector:
+        select:
+          options:
+            - auto
+            - de
+            - en
