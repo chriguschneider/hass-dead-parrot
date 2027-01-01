@@ -13,22 +13,26 @@ const EMPTY_STATES = Object.freeze([
 // Only an address inside Home Assistant is a link.
 const internal = (path) => (typeof path === 'string' && /^\/(?![/\\])/.test(path) ? path : null);
 
-/** The status field: the surface and the mark of its tone, title and subtitle. */
-export function statusField(content) {
-  const tone = toneOf(content?.tone);
+/**
+ * The status field: the surface and the mark of its tone, title and subtitle.
+ * With old data it says since when, as not known.
+ */
+export function statusField(content, stale = null) {
+  const said = stale ?? content;
+  const tone = toneOf(said?.tone);
   return el(
     'section',
     { cls: `status all ${tone}`, attrs: { 'data-tone': tone } },
     mark(tone),
-    el('div', {}, text('h1', content?.title), text('p', content?.subtitle)),
+    el('div', {}, text('h1', said?.title), text('p', said?.subtitle)),
   );
 }
 
-/** The content of the tab, drawn into a new element. */
-export function renderOverview(content, lang) {
+/** The content of the tab, drawn into a new element; `stale` as in ui.js staleNotice. */
+export function renderOverview(content, lang, { stale = null } = {}) {
   const empty = EMPTY_STATES.find(([state]) => state === content?.state);
   if (empty) {
     return emptyTab(content.title, content.subtitle, labels(lang)[empty[1]], internal(content.link));
   }
-  return el('div', { cls: 'cols' }, statusField(content));
+  return el('div', { cls: 'cols' }, statusField(content, stale));
 }

@@ -429,9 +429,55 @@ HEADLINES = [
         H(texts.FINE, things=1, checked=212, unknown=4),
         ("Alles in Ordnung", "Everything is fine"),
         (
-            "1 Ding gut zu wissen. 4 lassen sich nicht beurteilen.",
+            "1 Ding gut zu wissen. 4 nicht beurteilbar.",
             "1 thing good to know. 4 cannot be judged.",
         ),
+    ),
+    # What "fine" does not cover (#169).
+    (
+        H(texts.FINE, checked=212, unknown=71, muted=5),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "212 Geräte geprüft. 71 nicht beurteilbar, 5 stumm.",
+            "212 devices checked. 71 cannot be judged, 5 muted.",
+        ),
+    ),
+    (
+        H(texts.FINE, checked=212, unknown=71),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "212 Geräte geprüft. 71 nicht beurteilbar.",
+            "212 devices checked. 71 cannot be judged.",
+        ),
+    ),
+    (
+        H(texts.FINE, things=3, checked=212, muted=5),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("3 Dinge gut zu wissen. 5 stumm.", "3 things good to know. 5 muted."),
+    ),
+    (
+        H(texts.FINE, checked=212, unknown=1, muted=1),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "212 Geräte geprüft. 1 nicht beurteilbar, 1 stumm.",
+            "212 devices checked. 1 cannot be judged, 1 muted.",
+        ),
+    ),
+    (
+        H(texts.FINE, checked=1, muted=1),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("1 Gerät geprüft. 1 stumm.", "1 device checked. 1 muted."),
+    ),
+    # Other rows do not name the muted ones.
+    (
+        H(texts.DAILY, daily=1, muted=5),
+        ("Nichts Dringendes", "Nothing urgent"),
+        ("1 Gerät solltest du heute ansehen.", "1 device to look at today."),
+    ),
+    (
+        H(CRITICAL, critical=1, muted=5),
+        ("1 Gerät braucht dich jetzt", "1 device needs you now"),
+        ("Sonst ist heute nichts zu tun.", "Nothing else to do today."),
     ),
     (
         H(texts.FINE, checked=212),
@@ -442,7 +488,7 @@ HEADLINES = [
         H(texts.FINE, checked=1, unknown=1),
         ("Alles in Ordnung", "Everything is fine"),
         (
-            "1 Gerät geprüft. 1 lässt sich nicht beurteilen.",
+            "1 Gerät geprüft. 1 nicht beurteilbar.",
             "1 device checked. 1 cannot be judged.",
         ),
     ),

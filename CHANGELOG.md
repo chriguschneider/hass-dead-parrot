@@ -20,6 +20,7 @@ release notes.
 - **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
 - **Dead Parrot in the sidebar.** Administrators get a page of its own. For now it says in one sentence how the house is, with the colour and mark of its state; the lists follow. Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
 - **Change the messages from an automation.** `dead_parrot.set_messages` changes targets, time of the summary, breaking through a silent phone, saying when it is over and the language, only those you give; your other options stay. *Requires restart.*
+- **Dead Parrot in the sidebar.** Administrators get a page of its own. For now it says in one sentence how the house is, with the colour and mark of its state; the lists follow. When the connection to Home Assistant is lost, it keeps what it showed and says since when; when it cannot load, it says why and offers *Try again*. When Home Assistant builds the page anew, for example after a while in the background, it goes on where you were. Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
 
 ### Under the hood
 

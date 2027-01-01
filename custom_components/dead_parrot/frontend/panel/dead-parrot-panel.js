@@ -4,11 +4,14 @@
 // has loaded. It decides nothing; what a tab says comes from Python.
 import { BASE, tabFor, tabOfPath } from './tabs.js';
 import { labels, languageOf } from './texts.js';
-import { SYMBOLS, el, logo, navigate, symbol, text } from './ui.js';
+import * as kept from './state.js';
+import { SYMBOLS, el, failed, failedLine, loadingShapes, logo, navigate, reasonOf, staleBox, staleNotice, symbol, text } from './ui.js';
 
 export const PANEL_TAG = 'dead-parrot-panel';
 export const SUBSCRIBE = 'dead_parrot/subscribe';
 export const TITLE = 'Dead Parrot';
+// Loading: nothing for this long, then the grey shapes.
+export const SHAPES_AFTER = 1000;
 
 // The page style of docs/adr/0014-page-draft.html, with `.dp` as `:host`, and
 // `--page-width` for the width rule of the shared design.
@@ -159,12 +162,25 @@ class DeadParrotPanel extends HTMLElement {
     this._sub = null;
     this._drawn = null;
     this._replaced = null;
+    this._slow = false;
+    this._slowTimer = null;
+    // Set once the kept position was given back to a new element.
+    this._placed = false;
+    this._onScroll = () => kept.keepScroll(window.scrollY);
     const root = this.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = STYLE;
     this._header = document.createElement('header');
     this._main = el('main', { attrs: { id: 'tab' } });
     root.append(style, this._header, this._main);
+    root.addEventListener('focusin', (event) => {
+      kept.keepFocus(event.composedPath()[0]?.closest?.('[data-keep]')?.getAttribute('data-keep'));
+    });
+    root.addEventListener('focusout', (event) => {
+      // A control that is drawn anew loses the focus without the user moving it.
+      const moved = event.relatedTarget !== null || event.composedPath()[0]?.isConnected;
+      if (moved && !root.contains(event.relatedTarget)) kept.keepFocus(null);
+    });
   }
 
   set hass(hass) {
@@ -205,12 +221,16 @@ class DeadParrotPanel extends HTMLElement {
 
   connectedCallback() {
     this._connected = true;
+    kept.attach();
+    window.addEventListener('scroll', this._onScroll, { passive: true });
     this._update();
   }
 
   disconnectedCallback() {
     this._connected = false;
+    window.removeEventListener('scroll', this._onScroll);
     this._unsubscribe();
+    kept.detach();
   }
 
   _update() {
@@ -224,6 +244,8 @@ class DeadParrotPanel extends HTMLElement {
     }
     const admin = Boolean(hass?.user?.is_admin);
     const lang = languageOf(hass);
+    // Only a false `connected` is a lost connection; without it nothing is known.
+    if (hass?.connected === false && kept.lostAt() === null) kept.keepLostAt(Date.now());
     if (this._connected && hass && admin) this._subscribe(tab.key, lang);
     else this._unsubscribe();
     this._draw(tab, lang, admin);
@@ -232,43 +254,113 @@ class DeadParrotPanel extends HTMLElement {
   _subscribe(key, lang) {
     if (this._sub && this._sub.key === key && this._sub.lang === lang) return;
     this._unsubscribe();
-    const sub = { key, lang, content: null, unsub: null };
+    const sub = { key, lang, error: null, unsub: null };
     this._sub = sub;
-    sub.unsub = Promise.resolve(
-      this._hass.connection.subscribeMessage(
-        (content) => {
-          if (this._sub !== sub) return;
-          sub.content = content;
-          this._update();
-        },
-        { type: SUBSCRIBE, tab: key, language: lang },
-      ),
-    );
-    // A failed subscription is shown with page 5 of 17; until then it stays empty.
-    sub.unsub.catch(() => {});
+    if (kept.contentOf(key) === null) this._startSlow();
+    const onContent = (content) => {
+      if (this._sub !== sub) return;
+      kept.keepContent(key, content);
+      sub.error = null;
+      // The first content after the connection is back ends the old data.
+      if (this._hass?.connected !== false) kept.keepLostAt(null);
+      this._stopSlow();
+      this._update();
+    };
+    try {
+      sub.unsub = Promise.resolve(
+        this._hass.connection.subscribeMessage(onContent, { type: SUBSCRIBE, tab: key, language: lang }),
+      );
+    } catch (error) {
+      sub.unsub = Promise.reject(error);
+    }
+    sub.unsub.catch((error) => {
+      if (this._sub !== sub) return;
+      sub.error = reasonOf(error);
+      this._stopSlow();
+      this._update();
+    });
   }
 
   _unsubscribe() {
+    this._stopSlow();
     const sub = this._sub;
     if (!sub) return;
     this._sub = null;
     sub.unsub.then((unsub) => unsub()).catch(() => {});
   }
 
+  /** Try again: subscribe once more. */
+  _again() {
+    this._unsubscribe();
+    this._update();
+  }
+
+  _startSlow() {
+    this._stopSlow();
+    this._slowTimer = setTimeout(() => {
+      this._slowTimer = null;
+      this._slow = true;
+      this._update();
+    }, SHAPES_AFTER);
+  }
+
+  _stopSlow() {
+    clearTimeout(this._slowTimer);
+    this._slowTimer = null;
+    this._slow = false;
+  }
+
   _draw(tab, lang, admin) {
     const hass = this._hass;
     const dark = Boolean(hass?.themes?.darkMode);
     const menu = showsMenu(hass, this._narrow);
-    const content = this._sub?.content ?? null;
-    const state = { tab: tab.key, lang, admin, dark, narrow: this._narrow, menu, content, known: Boolean(hass) };
+    // What was there stays until the new content comes, in a new element too.
+    const content = admin ? kept.contentOf(tab.key) : null;
+    const error = this._sub?.error ?? null;
+    const lostAt = kept.lostAt();
+    const state = {
+      tab: tab.key,
+      lang,
+      admin,
+      dark,
+      narrow: this._narrow,
+      menu,
+      content,
+      known: Boolean(hass),
+      error,
+      lostAt,
+      slow: this._slow,
+    };
     const drawn = this._drawn;
-    if (drawn && Object.keys(state).every((k) => drawn[k] === state[k])) return;
+    if (drawn && Object.keys(state).every((k) => drawn[k] === state[k])) {
+      this._giveBack(content !== null);
+      return;
+    }
     this._drawn = state;
     this.classList.toggle('dark', dark);
     this.classList.toggle('narrow', this._narrow);
     if (!drawn || drawn.lang !== lang || drawn.menu !== menu) this._drawHead(lang, menu);
-    if (!drawn || drawn.tab !== tab.key || drawn.lang !== lang || drawn.admin !== admin || drawn.content !== content || drawn.known !== state.known) {
-      this._main.replaceChildren(...this._body(tab, lang, admin, content, Boolean(hass)));
+    // Dark mode, width and the menu button change only the head and the style.
+    const outside = ['dark', 'narrow', 'menu'];
+    if (!drawn || Object.keys(state).some((k) => !outside.includes(k) && drawn[k] !== state[k])) {
+      this._main.replaceChildren(...this._body(tab, state));
+    }
+    this._giveBack(content !== null);
+  }
+
+  /** Focus and position as they were, also in a new element. */
+  _giveBack(hasContent) {
+    if (!this.isConnected) return;
+    const key = kept.focus();
+    const root = this.shadowRoot;
+    if (key && !root.activeElement) {
+      const found = [...root.querySelectorAll('[data-keep]')].find((node) => node.getAttribute('data-keep') === key);
+      found?.focus({ preventScroll: true });
+    }
+    if (!this._placed && hasContent) {
+      this._placed = true;
+      const top = kept.scroll();
+      if (top > 0) window.scrollTo({ top, behavior: 'instant' });
     }
   }
 
@@ -276,7 +368,10 @@ class DeadParrotPanel extends HTMLElement {
     const button = menu
       ? el(
           'button',
-          { cls: 'btn icon', attrs: { type: 'button', 'aria-label': labels(lang).menu, title: labels(lang).menu } },
+          {
+            cls: 'btn icon',
+            attrs: { type: 'button', 'aria-label': labels(lang).menu, title: labels(lang).menu, 'data-keep': 'menu' },
+          },
           symbol(SYMBOLS.menu, 24),
         )
       : null;
@@ -286,11 +381,22 @@ class DeadParrotPanel extends HTMLElement {
     this._header.replaceChildren(...[button, el('div', { cls: 'name' }, logo(34), text('h2', TITLE))].filter(Boolean));
   }
 
-  _body(tab, lang, admin, content, known) {
+  _body(tab, { lang, admin, content, known, error, lostAt, slow }) {
     if (!known) return [];
     if (!admin) return [el('div', { cls: 'empty' }, logo(72), text('p', labels(lang).adminOnly))];
-    if (content === null) return [];
-    return [tab.render(content, lang)];
+    const again = () => this._again();
+    if (content === null) {
+      if (error !== null) return [failed(lang, error, again)];
+      return slow ? [loadingShapes(lang)] : [];
+    }
+    const stale = lostAt === null ? null : staleNotice(lang, lostAt);
+    const drawn = tab.render(content, lang, { stale });
+    return [
+      error === null ? null : failedLine(lang, error, again),
+      // A tab without a status field has the words of old data above its content.
+      stale && !drawn.querySelector('.status') ? staleBox(stale) : null,
+      drawn,
+    ].filter(Boolean);
   }
 }
 

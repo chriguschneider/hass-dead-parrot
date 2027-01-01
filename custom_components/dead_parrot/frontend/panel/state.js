@@ -1,0 +1,94 @@
+// What must outlive the element (ADR-0014 section 10). Home Assistant builds
+// the page anew when its entry in the sidebar changes and after five minutes
+// in the background, so what the user is doing is kept here, in the module.
+// Everything but text not yet saved is forgotten when no element came back
+// within FORGET_AFTER.
+
+export const FORGET_AFTER = 10_000;
+
+// Text not yet saved, by the key of its field. Never forgotten by the timer.
+const drafts = new Map();
+
+const kept = {
+  // The last content of each tab, by its key.
+  contents: new Map(),
+  // Keys of what is open and of the rows that are dimmed.
+  open: new Set(),
+  dimmed: new Set(),
+  // How far the page was scrolled, and the `data-keep` of the control with the focus.
+  scroll: 0,
+  focus: null,
+  // When the connection was lost, in ms; null while it is there.
+  lostAt: null,
+};
+
+let elements = 0;
+let timer = null;
+
+/** An element is there: nothing is forgotten. */
+export function attach() {
+  elements += 1;
+  clearTimeout(timer);
+  timer = null;
+}
+
+/** An element is gone: without a new one within FORGET_AFTER, forget. */
+export function detach() {
+  elements = Math.max(0, elements - 1);
+  if (elements > 0) return;
+  clearTimeout(timer);
+  timer = setTimeout(forget, FORGET_AFTER);
+}
+
+/** Forget everything but text not yet saved. */
+export function forget() {
+  clearTimeout(timer);
+  timer = null;
+  kept.contents.clear();
+  kept.open.clear();
+  kept.dimmed.clear();
+  kept.scroll = 0;
+  kept.focus = null;
+  kept.lostAt = null;
+}
+
+export const contentOf = (tab) => kept.contents.get(tab) ?? null;
+export const keepContent = (tab, content) => kept.contents.set(tab, content);
+
+export const isOpen = (key) => kept.open.has(key);
+export function setOpen(key, open) {
+  if (open) kept.open.add(key);
+  else kept.open.delete(key);
+}
+
+export const isDimmed = (key) => kept.dimmed.has(key);
+export function setDimmed(key, dimmed) {
+  if (dimmed) kept.dimmed.add(key);
+  else kept.dimmed.delete(key);
+}
+
+export const scroll = () => kept.scroll;
+export const keepScroll = (top) => {
+  kept.scroll = Number.isFinite(top) && top > 0 ? top : 0;
+};
+
+export const focus = () => kept.focus;
+export const keepFocus = (key) => {
+  kept.focus = typeof key === 'string' && key ? key : null;
+};
+
+export const lostAt = () => kept.lostAt;
+export const keepLostAt = (time) => {
+  kept.lostAt = time ?? null;
+};
+
+export const draft = (key) => drafts.get(key) ?? null;
+export function setDraft(key, value) {
+  if (value === null || value === undefined) drafts.delete(key);
+  else drafts.set(key, String(value));
+}
+
+/** Forget text not yet saved too; for tests and after saving everything. */
+export function clearDrafts() {
+  drafts.clear();
+}

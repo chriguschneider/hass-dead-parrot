@@ -741,7 +741,9 @@ class Headline:
     `row` is `EMPTY`, `CRITICAL`, `STARTING`, `UNKNOWN`, `DAILY` or `FINE`.
     `integrations` counts those in *Soon*; `things` the devices in *Good to
     know*, each once, and the integrations there. `judged_from` is the end of
-    the startup grace, None when it is not known.
+    the startup grace, None when it is not known. `muted` counts the devices
+    whose problem now is hidden by a mute and that are neither in *Good to
+    know* nor `unknown` (#169).
     """
 
     row: str
@@ -753,6 +755,7 @@ class Headline:
     things: int = 0
     checked: int = 0
     unknown: int = 0
+    muted: int = 0
 
 
 def _not_running(count: int, lang: str) -> str:
@@ -865,15 +868,19 @@ def _headline_fine(found: Headline, lang: str) -> tuple[str, str]:
                 ("1 device checked.", "{n} devices checked."),
             )
         ]
+    # What "fine" does not cover, in one sentence (#169).
+    de = lang == DE
+    left = []
     if found.unknown:
-        parts.append(
-            _counted(
-                found.unknown,
-                lang,
-                ("1 lässt sich nicht beurteilen.", "{n} lassen sich nicht beurteilen."),
-                ("1 cannot be judged.", "{n} cannot be judged."),
-            )
+        left.append(
+            f"{found.unknown} nicht beurteilbar"
+            if de
+            else f"{found.unknown} cannot be judged"
         )
+    if found.muted:
+        left.append(f"{found.muted} stumm" if de else f"{found.muted} muted")
+    if left:
+        parts.append(", ".join(left) + ".")
     return ("Alles in Ordnung" if lang == DE else "Everything is fine"), " ".join(parts)
 
 

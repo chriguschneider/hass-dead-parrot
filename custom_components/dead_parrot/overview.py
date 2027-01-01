@@ -171,6 +171,9 @@ class _Plan:
     row: str
     # The last dropout of a `dropouts` problem that is over, by device.
     dropped: dict[str, datetime] = field(default_factory=dict)
+    # Devices whose problem now is hidden by a mute, not in an entry and not
+    # `unknown`; `muted` counts problems (#169).
+    muted_devices: int = 0
 
     def block(self, name: str) -> list[_Entry]:
         return [e for e in self.entries if e.block == name]
@@ -249,10 +252,13 @@ def _plan(house: House) -> _Plan:
     listed: dict[str, tuple[str, Level]] = {}
     affected: dict[str, str] = {}
     muted = unknown = 0
+    muted_devices: set[str] = set()
     for device_id, results in health.items():
         muted += sum(r.muted for r in results.values())
         if device_level(results.values()) is Answer.UNKNOWN:
             unknown += 1
+        elif any(r.muted for r in results.values()):
+            muted_devices.add(device_id)
         if (main := _main(results)) is not None:
             listed[device_id] = main
         elif (cause := _cause(results)) is not None:
@@ -411,6 +417,8 @@ def _plan(house: House) -> _Plan:
         len(missing),
         "",
         dropped,
+        # A device already in an entry is counted there, not again (#169).
+        len(muted_devices - set(entry_of)),
     )
     if not health:
         plan.row = texts.EMPTY
@@ -746,6 +754,7 @@ def overview(
         things=len(things),
         checked=len(house.health) - plan.unknown,
         unknown=plan.unknown,
+        muted=plan.muted_devices,
     )
     title, subtitle = texts.headline(headline, lang, names)
     return {

@@ -174,6 +174,10 @@ JavaScript draws, translates fixed labels and calls actions.
   *not known* (no colour, a question mark in a dashed ring) right after a start, while nothing can be
   judged, and while Dead Parrot is not running. A `critical` problem comes first,
   also right after a start.
+- **"Everything is fine" says what it does not cover:** after its first sentence one
+  more, "71 cannot be judged, 5 muted.", each part only when it is not zero. Muted
+  counts devices whose problem now is hidden by a mute, each once, and none that is
+  already in *Good to know* or cannot be judged (#169).
 - **Needs you** has two groups, *Now* (`critical`) and *Soon* (`daily`). Its number is
   the number of entries in both, without muted ones. It is the number in the sidebar
   and on the tab. The sentence above counts devices, so the two can differ; that is why the heading

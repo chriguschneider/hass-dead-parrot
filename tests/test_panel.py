@@ -55,7 +55,14 @@ async def test_files_are_served_as_javascript(
     module_url = _panel(hass).config["_panel_custom"]["module_url"]
     base = module_url.rsplit("/", 1)[0]
     client = await hass_client()
-    for name in ("dead-parrot-panel.js", "tabs.js", "overview.js", "ui.js"):
+    for name in (
+        "dead-parrot-panel.js",
+        "tabs.js",
+        "overview.js",
+        "ui.js",
+        "texts.js",
+        "state.js",
+    ):
         response = await client.get(f"{base}/{name}")
         assert response.status == HTTPStatus.OK, name
         assert response.content_type in (
@@ -82,6 +89,7 @@ def test_one_byte_in_any_file_changes_the_address(tmp_path: Path) -> None:
         "overview.js",
         "ui.js",
         "texts.js",
+        "state.js",
         "icon.svg",
     }
     for path in files:
