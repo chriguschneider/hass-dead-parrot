@@ -9,36 +9,44 @@ release notes.
 
 ## [Unreleased]
 
-### Added
+## [v0.1.0-beta.3] — 2027-01-01
 
-- **Z-Wave signal.** A Z-Wave node whose *Signal strength* sensor you enabled is compared with its own usual level, like a Wi-Fi device; the controller's background noise is left out. Z-Wave is on by itself and can be switched off under *radios* in the options. Requires restart.
-- **Offline after, on the device page.** Next to *When offline* every device shows how many minutes it may be offline before it is a problem, and you can change it there for this device. It is unavailable while the check is off. *Requires restart.*
-- **Zigbee link quality, learned.** For a Zigbee2MQTT device whose *Linkquality* sensor you enabled, the usual level and spread are learned and shown in `dead_parrot.get_devices` with the unit `lqi`. It never warns yet: its `signal` check answers `unknown` (`learning_rule`) and leaves the device's Health alone. Requires restart.
-- **Groups of devices, each with its own page.** Every device is in one automatic group by its kind (pets, often off, network, locks, solar, Bluetooth, Matter, Z-Wave, Zigbee, Wi-Fi, other). Each group that has a device appears below the Dead Parrot device with *When offline* and *Offline after*, which change the level and waiting time for all its devices at once, and a count of its devices. A setting of a single device still wins; `dead_parrot.set_check` and `reset_check` take `group_id`, and a waiting time alone for a device is accepted wherever its group gives it a level. Changing a group does not restart the quiet ten minutes. *Requires restart.*
-- **Groups of your own.** *Add group* on the Dead Parrot integration page makes a group with a name, the devices you choose, a level and a waiting time when offline; it gets its own page like the automatic groups and goes before them. Without a level of its own a group is *daily* after 12 hours for all its devices, like *Other devices*. A device is in one group only: choosing it in another group moves it. The gear of a group changes the same, and for an automatic group its level and waiting time. Deleting a group puts its devices back into their automatic group. Adding, changing or deleting a group does not restart the quiet ten minutes and sends nothing again. *Requires restart.*
-- **Connection lost.** A device that is there but has lost its connection is reported, without any setup: for example the Zigbee2MQTT bridge whose *Connection state* is `off`. Every connection sensor of a device that has been on for 7 days is watched as `fault:<key>`: `daily` after 15 minutes, `critical` when other devices hang on it, and their outages count as affected instead of one message each. While the device is offline, only `offline` reports. *Requires restart.*
-- **An app has stopped.** An app (add-on) that normally runs and has stopped is reported as `fault:running`, *is not running*, `daily` after 15 minutes. Enable the app's *Running* sensor, which Home Assistant creates disabled; the check is there once the app has run for 7 days, or at once when you set a level for that sensor, so an app that runs on demand stays quiet. *Requires restart.*
-- **Battery changes are noticed.** Once a day, at the summary time, Dead Parrot looks at the battery history of every device and asks when it sees a new battery: answer with *Battery change: yes* or *no* on the device page, and the date is entered for you. After five Yes in a row it enters a sure change by itself (marked `source: detected` on *Battery replaced*), except when three or more devices of one model get a new battery within 24 hours: those are still asked; *Battery change: no* takes such an entry back for 30 days. Rechargeable batteries are left out. `dead_parrot.get_batteries` shows the open question. *Requires restart.*
-- **Answer the battery question on your phone.** With a message target, the question comes at the summary time as a notification of its own: *Garden sensor* / *Battery replaced on 3 November? It went from 12 to 100 %.* The companion app has **Yes** and **No**; other targets get the text and *Answer on the device page.* At most three a day; four or more are one notification without buttons. The first answer counts, and answering anywhere takes the notification off every phone. A change Dead Parrot entered by itself is one line in the next summary. *Requires restart.*
-- **Battery type from a library.** A device whose battery type nobody entered now shows the type of its model from the device library, else from the library of Battery Notes (shipped with Dead Parrot, nothing is downloaded), with `source: library`. What you entered, what the device names itself and what you entered for the same model come first and are never changed; *Not entered* brings the library's type back. Low battery messages name it. Models that Battery Notes leaves open on purpose (`MANUAL`) and devices of UniFi stay unknown. *Requires restart.*
-- **Offline level and waiting time from the library.** Where the device library knows a model, its level and waiting time of `offline` come before the default of the device's group, each on its own; it may also say `off` for a kind of device that is away most of the day, and *critical* without a waiting time waits at most 15 minutes. Everything you set, on the device, on the page of its group or for all devices, comes first, and the library never moves a device into another group. *When offline* shows where its default comes from (`source: library` or `default`), and choosing the default brings the library's values back. The shipped library has no such value yet, so no device changes today. *Requires restart.*
-- **Open updates, as one number.** `sensor.dead_parrot_health` has the attribute `updates`: how many updates are waiting, and how many per integration, highest first. A skipped version and devices you left out do not count. It is information only: no message, and it changes neither the Health of a device nor the state of the house, however many updates there are. *Requires restart.*
+![Left, the form Add group with a name, its devices, the level when offline and the waiting time in minutes; right, the page of a group that is critical after 15 minutes offline and has one device.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/groups.png)
 
-### Changed
+**Your devices now come in groups, and Dead Parrot notices a new battery.** Decide once for all locks how long they may be offline, or make your own groups. When a battery looks new, your phone asks: tap Yes and the date is saved.
 
-- **SMLIGHT Zigbee and Thread radios are network equipment.** When one is offline it is critical after 15 minutes, like an access point, instead of daily after one hour: it takes all its devices with it. *Requires restart.*
-- **The default option of *When offline* names the level of the device's group**, after a setting for the group or for all devices. *Requires restart.*
+**This is a beta**, for people who like to test: choose *Include pre-releases* in the ⋮ menu of Dead Parrot.
 
-- **Critical is quick.** A device set to *critical* when offline, on its page or with `dead_parrot.set_check`, without a waiting time of its own now reports after at most 15 minutes instead of its default (12 hours for most devices). A waiting time you set with it still wins. *Requires restart.*
-- **The default option of *When offline* takes back the waiting time too.** Choosing *Default: …* returns the device to the default level and waiting time; before, a waiting time set for the device stayed. *Requires restart.*
+**What you need to do:** restart Home Assistant after updating. If you set devices to *critical* or use the battery type in an automation, read *Changed* below.
 
-- **Battery type is chosen from a list, and the quantity has a box of its own.** In place of one text such as `2× AAA`, the device page has *Battery type* with the usual types (AAA, AA, CR2032, …), *Rechargeable*, every type already used in your house and *Not entered*, and *Battery quantity* from 1 to 100. What you entered stays as it was; a type that is not in the list is kept and offered. Automations that set `text.…_battery_type` now use `select.…_battery_type` and `number.…_battery_quantity`; the old text entity is removed. *Requires restart.*
+### Details
 
-### Fixed
+#### Added
 
-- **Devices with a connection sensor can be offline.** An ESPHome device with a status sensor, a Home Connect appliance and others keep that sensor available when the device is gone, so they always looked fine. Now its `off` counts like unavailable when the rest of the device is unavailable too, so such devices that were wrongly `ok` can now be reported as offline. A bridge that other devices hang on is left as before. *Requires restart.*
-- **A device without a name is named by its make.** A message about a device that has no name now says its manufacturer and model, not its long registry id; the id only when both are unknown. *Requires restart.*
-- **No offline message for a service.** A level for a group, such as *When offline* of "Other devices", or for all devices no longer switches `offline` on for a service (System monitor, Backup, an app), so its unavailable sensors no longer send "Offline for 21 minutes." Only a level set for the service itself still does. *Requires restart.*
+- **Groups with a page of their own.** Every device is in one group by its kind, such as locks, network, Zigbee or Wi-Fi. The page of a group sets *When offline* and *Offline after* for all its devices at once; what you set on a single device still wins. *Add group* on the integration page makes [groups of your own](https://github.com/chriguschneider/hass-dead-parrot/blob/master/docs/settings.md#groups) from any devices.
+- **Offline after on the device page**: how many minutes this device may be offline before it is a problem.
+- **Battery changes are noticed.** Once a day Dead Parrot looks for batteries that are suddenly full again and asks on the device page and, with a message target, on your phone (Yes and No in the companion app, at most three questions a day). After five Yes in a row it enters clear changes by itself; *Battery change: no* takes one back. Rechargeable batteries are left out.
+- **Battery types are filled in** for the many models in the library of [Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) by Andrew Jackson (MIT), which is shipped with Dead Parrot; nothing is downloaded. What you entered or the device says itself comes first.
+- **Connection lost and app stopped.** A device that is there but has lost its connection, such as the Zigbee2MQTT bridge, and an app that normally runs and has stopped are reported after 15 minutes. Both need 7 days of running well first; for an app, enable its *Running* sensor.
+- **Z-Wave signal** is compared with its own usual level, like Wi-Fi, once you enable the *Signal strength* sensor of a device. The link quality of Zigbee2MQTT devices is learned and shown, but never reported yet.
+- **Open updates as a number**: the attribute `updates` of `sensor.dead_parrot_health`, in total and per integration. It is information only and sends nothing.
+
+#### Changed
+
+- **Critical is quick.** A device you set to *critical* when offline, without a waiting time of its own, is now reported after at most 15 minutes, not after the time of its kind (12 hours for most). Set *Offline after* if you want it later.
+- **Battery type is a list, and the quantity has its own box.** What you entered stays. The text entity is gone: automations that set `text.…_battery_type` now use `select.…_battery_type` and `number.…_battery_quantity`.
+- **The default option of *When offline*** now also takes back the waiting time of the device, and names the level of its group.
+- **SMLIGHT Zigbee and Thread radios** are critical after 15 minutes offline, not daily after one hour: all their devices go with them.
+
+#### Fixed
+
+- Devices with a connection sensor, such as ESPHome with a status sensor, always looked fine when they were gone. They can now be reported as offline.
+- A level set for all devices no longer makes services (System monitor, Backup, an app) report "offline".
+- A message about a device without a name gives its manufacturer and model, not a long id.
+
+#### Under the hood
+
+- The [device library](https://github.com/chriguschneider/hass-dead-parrot/blob/master/docs/library.md) can also hold a level and a waiting time when offline per model. It has no such value yet, so nothing changes today.
 
 ## [v0.1.0-beta.2] — 2026-12-31
 
@@ -114,6 +122,7 @@ release notes.
 - **Guides** in English (README and the pages under `docs/`) and German (`docs/de/anleitung.md`), plus `examples/dashboard.yaml`, a Markdown card listing open incidents. `dead_parrot.get_devices` returns every watched device with its health and checks. Entity ids are English in every language, so the guides fit a German Home Assistant too.
 - **Diagnostics** show counts and numbers per radio, without any name.
 
-[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.3...HEAD
+[v0.1.0-beta.3]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.3
 [v0.1.0-beta.2]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.2
 [v0.1.0-beta.1]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.1
