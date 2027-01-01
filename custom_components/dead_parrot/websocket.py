@@ -60,6 +60,9 @@ from . import causes, overview, questions, texts
 from .checks import OFFLINE, dropouts
 from .checks.offline import WAITING
 from .const import DOMAIN, SIGNAL_HEALTH
+from .house import Area, Floor, Layout
+from .house import house as house_content
+from .levels import CheckResult
 from .messages import Problem
 from .notify import device_name_of, names_of
 
@@ -81,27 +84,39 @@ NOT_LOADED_AFTER = timedelta(seconds=10)
 TICK = timedelta(minutes=1)
 
 OVERVIEW = "overview"
+HOUSE = "house"
 
 _HUB = f"{DOMAIN}_page"
 
 
 @dataclass(frozen=True, slots=True)
 class Page:
-    """What every tab is built from."""
+    """What every tab is built from; `hass` and `coordinator` for what only
+    one tab needs."""
 
     house: overview.House
     now: datetime
     lang: str
     names: texts.Names
+    hass: HomeAssistant
+    coordinator: IntegrationCoordinator
 
 
 def _overview(page: Page) -> dict[str, Any]:
     return overview.overview(page.house, page.now, page.lang, page.names)
 
 
+def _house(page: Page) -> dict[str, Any]:
+    layout = _layout(page.hass, page.coordinator, page.house.health)
+    return house_content(page.house, layout, page.now, page.lang, page.names)
+
+
 # From tab to the function that builds its content; a later tab is one more
 # row (ADR-0014 section 10).
-BUILDERS: dict[str, Callable[[Page], Mapping[str, Any]]] = {OVERVIEW: _overview}
+BUILDERS: dict[str, Callable[[Page], Mapping[str, Any]]] = {
+    OVERVIEW: _overview,
+    HOUSE: _house,
+}
 
 
 @callback
@@ -456,12 +471,84 @@ class _Hub:
         coordinator = self._coordinator
         if coordinator is None:
             return overview.not_loaded(lang) if self._down else None
-        now = dt_util.utcnow()
-        house, names = await _async_house(self.hass, coordinator, lang, now)
-        content = dict(BUILDERS[tab](Page(house, now, lang, names)))
-        # The tab *Today* shows the number also while another tab is open.
-        content["needs_you"] = overview.attention(house)["needs_you"]
-        return content
+        return await async_content(self.hass, coordinator, tab, lang)
+
+
+async def async_content(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator, tab: str, lang: str
+) -> dict[str, Any]:
+    """The content of a tab as it is now."""
+    now = dt_util.utcnow()
+    house, names = await _async_house(hass, coordinator, lang, now)
+    content = dict(BUILDERS[tab](Page(house, now, lang, names, hass, coordinator)))
+    # The tab *Today* shows the number also while another tab is open.
+    content["needs_you"] = overview.attention(house)["needs_you"]
+    return content
+
+
+@callback
+def _layout(
+    hass: HomeAssistant,
+    coordinator: IntegrationCoordinator,
+    health: Mapping[str, Mapping[str, CheckResult]],
+) -> Layout:
+    """Floors, rooms, and what the watcher knows, for the tab *House*."""
+    watcher = coordinator.devices
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    rooms: dict[str, str | None] = {}
+    for device_id, results in health.items():
+        if device_id in results:
+            # An own check without a device is in the room of its entity.
+            entity_id = next(iter(watcher.own_entities(device_id)), None)
+            entity = None if entity_id is None else ent_reg.async_get(entity_id)
+            rooms[device_id] = None if entity is None else entity.area_id
+        else:
+            device = dev_reg.async_get(device_id)
+            rooms[device_id] = None if device is None else device.area_id
+
+    def name(device_id: str) -> str | None:
+        found = device_name_of(hass, coordinator, device_id)
+        return None if found is None else found.name
+
+    unchecked = [
+        (reason, found)
+        for device_id, reason in watcher.unchecked().items()
+        if device_id not in health and (found := name(device_id)) is not None
+    ]
+    unchecked += [
+        (texts.LEFT_OUT, found)
+        for device_id in sorted(watcher.excluded)
+        if (found := name(device_id)) is not None
+    ]
+    # Phones, trackers, network clients, services without a check, devices
+    # without an enabled entity: Home Assistant calls them devices.
+    watched = (
+        {m for d in watcher.raw.values() for m in d.members}
+        | health.keys()
+        | watcher.left_out
+    )
+    others = 0
+    for device in dev_reg.devices.values():
+        if device.disabled or device.id in watched:
+            continue
+        entry = hass.config_entries.async_get_entry(device.config_entry_id)
+        if entry is not None and entry.domain != DOMAIN:
+            others += 1
+    return Layout(
+        floors=[
+            Floor(floor.floor_id, floor.name)
+            for floor in fr.async_get(hass).async_list_floors()
+        ],
+        areas=[
+            Area(area.id, area.name, area.floor_id)
+            for area in ar.async_get(hass).async_list_areas()
+        ],
+        rooms=rooms,
+        facts={device_id: watcher.facts(device_id) for device_id in health},
+        unchecked=unchecked,
+        others=others,
+    )
 
 
 async def _async_house(
