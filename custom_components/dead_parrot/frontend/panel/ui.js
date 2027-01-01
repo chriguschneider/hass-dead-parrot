@@ -1,5 +1,6 @@
 // Small helpers to build the page. Text is only ever written with
 // textContent: names come from the user's Home Assistant.
+import { labels } from './texts.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -7,7 +8,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export const LOGO_URL = new URL('./icon.svg', import.meta.url).href;
 
 // Symbol paths from docs/adr/0014-page-draft.html: mdi:check,
-// mdi:exclamation-thick, mdi:close, mdi:help, mdi:menu.
+// mdi:exclamation-thick, mdi:close, mdi:help, mdi:menu, mdi:refresh.
 export const SYMBOLS = Object.freeze({
   ok: 'M21,7L9,19L3.5,13.5L4.91,12.09L9,16.17L19.59,5.59L21,7Z',
   notice: 'M10 3H14V14H10V3M10 21V17H14V21H10Z',
@@ -16,6 +17,8 @@ export const SYMBOLS = Object.freeze({
   unknown:
     'M10,19H13V22H10V19M12,2C17.35,2.22 19.68,7.62 16.5,11.67C15.67,12.67 14.33,13.33 13.67,14.17C13,15 13,16 13,17H10C10,15.33 10,13.92 10.67,12.92C11.33,11.92 12.67,11.33 13.5,10.67C15.92,8.43 15.32,5.26 12,5A3,3 0 0,0 9,8H6A6,6 0 0,1 12,2Z',
   menu: 'M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z',
+  again:
+    'M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z',
 });
 
 // The tones of the status field and their marks; anything else is not known.
@@ -98,12 +101,92 @@ export function link(label, path, cls = 'btn main') {
 
 /** The empty tab: the colour icon, a title, a sentence and one button to `path`. */
 export function emptyTab(title, sentence, label, path) {
+  const button = path ? link(label, path) : null;
+  button?.setAttribute('data-keep', 'empty');
   return el(
     'div',
     { cls: 'empty' },
     logo(72),
     text('h1', title),
     text('p', sentence),
-    path ? link(label, path) : null,
+    button,
+  );
+}
+
+// The states of a tab (ADR-0014 section 10), one function each, the same for
+// every tab.
+
+const grey = (width) => el('div', { cls: 'loading', attrs: { style: `width:${width}%;margin:16px 0` } });
+
+/** Loading: the grey shapes of the draft, busy for assistive technology. */
+export function loadingShapes(lang) {
+  return el(
+    'div',
+    { cls: 'cols', attrs: { 'aria-busy': 'true', 'aria-label': labels(lang).loading } },
+    el('div', { cls: 'loading all', attrs: { style: 'height:76px;border-radius:16px' } }),
+    el('div', { cls: 'box' }, grey(40), grey(85), grey(70), grey(80)),
+    el('div', { cls: 'box' }, grey(50), grey(75)),
+  );
+}
+
+/** Hours and minutes of a time in ms, as on a clock: `10:57`. */
+export function clockTime(time) {
+  const at = new Date(time);
+  return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+}
+
+/** Old data: what the status field says instead, as not known. */
+export function staleNotice(lang, lostAt) {
+  const words = labels(lang);
+  return { tone: 'unknown', title: words.noConnection(clockTime(lostAt)), subtitle: words.fromThen };
+}
+
+/** Old data on a tab without a status field: the same words, above the content. */
+export function staleBox(notice) {
+  return el(
+    'section',
+    { cls: 'status unknown', attrs: { 'data-tone': 'unknown', 'data-stale': 'true' } },
+    mark('unknown'),
+    el('div', {}, text('strong', notice.title), text('p', notice.subtitle)),
+  );
+}
+
+/** The reason of a refused subscription, as Home Assistant gives it. */
+export function reasonOf(error) {
+  if (typeof error === 'string') return error;
+  const reason = error?.message ?? error?.code;
+  return reason === undefined || reason === null ? String(error) : String(reason);
+}
+
+function againButton(lang, onAgain, cls) {
+  const button = el(
+    'button',
+    { cls, attrs: { type: 'button', 'data-keep': 'again' } },
+    symbol(SYMBOLS.again, 20),
+    labels(lang).tryAgain,
+  );
+  button.addEventListener('click', onAgain);
+  return button;
+}
+
+/** Error without content: what does not work, why, and Try again. */
+export function failed(lang, reason, onAgain) {
+  return el(
+    'section',
+    { cls: 'status problem', attrs: { role: 'alert', 'data-tone': 'problem' } },
+    mark('problem'),
+    el('div', {}, text('h1', labels(lang).cannotLoad), text('p', reason)),
+    againButton(lang, onAgain, 'btn'),
+  );
+}
+
+/** Error with content: one line above it, with the same button. */
+export function failedLine(lang, reason, onAgain) {
+  return el(
+    'div',
+    { cls: 'error', attrs: { role: 'alert' } },
+    mark('problem', true),
+    el('span', { cls: 't' }, text('strong', labels(lang).cannotLoad), ' ', text('span', reason)),
+    againButton(lang, onAgain, 'btn plain'),
   );
 }
