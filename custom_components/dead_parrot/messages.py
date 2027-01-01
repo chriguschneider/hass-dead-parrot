@@ -26,7 +26,7 @@ The numbers were set by the owner in #52 and #96.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Any
@@ -42,6 +42,8 @@ BATCH = timedelta(seconds=30)
 # until this long after it: 08:00 until 12:00.
 SUMMARY_LATE = timedelta(hours=4)
 SUMMARY_TIME = time(8, 0)
+# A problem whose check was switched off is remembered this long (#200).
+SILENCED_FOR = timedelta(days=30)
 
 CRITICAL = "critical"
 OVER = "over"
@@ -92,6 +94,20 @@ class Ended:
 
 
 @dataclass(frozen=True, slots=True)
+class Silenced:
+    """A problem that was sent or summarized and whose check is switched off.
+
+    Nothing is said about it (#200). `since` is its start, `sent` whether a
+    critical message had named it, `at` when its check went away. When the
+    check is on again and the same problem is there, it is not new.
+    """
+
+    since: datetime | None
+    sent: bool
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class Message:
     """One message to every target.
 
@@ -135,6 +151,8 @@ class State:
     phone, by tag; `asked_day` the local day of the last one and
     `asked_today` how many questions had buttons that day. `told` are the
     changes entered without asking that a summary has named (#96).
+    `silenced` are the problems named before whose check is switched off
+    for now (#200).
     """
 
     sent: dict[str, dict[Key, Problem]] = field(default_factory=dict)
@@ -146,6 +164,7 @@ class State:
     asked_day: date | None = None
     asked_today: int = 0
     told: set[tuple[str, datetime]] = field(default_factory=set)
+    silenced: dict[Key, Silenced] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +206,59 @@ def move(state: State, old: str, new: str) -> None:
     state.summarized = {key(k): since for k, since in state.summarized.items()}
     state.pending = {key(k): since for k, since in state.pending.items()}
     state.told = {key(k) for k in state.told}
+    state.silenced = {key(k): v for k, v in state.silenced.items()}
+
+
+def forget(state: State, exists: Callable[[str], bool]) -> None:
+    """Drop what is remembered of a device that is gone (#200)."""
+    state.silenced = {
+        k: v for k, v in state.silenced.items() if k[0] == INTEGRATION or exists(k[0])
+    }
+
+
+def _silence(
+    state: State,
+    health: Mapping[str, Mapping[str, CheckResult]],
+    found: Mapping[Key, Problem],
+    now: datetime,
+) -> None:
+    """Remember the problems whose check went away, and take back those whose
+    check is on again with the same problem (#200).
+
+    A switched-off check ends nothing: it is not reported as over, and when
+    it is on again within the same problem, that problem is not new.
+    """
+    for members in state.sent.values():
+        for key, problem in members.items():
+            if key not in state.silenced and _gone(health, key):
+                state.silenced[key] = Silenced(problem.since, True, now)
+    for key, since in state.summarized.items():
+        if key[0] != INTEGRATION and _gone(health, key):
+            old = state.silenced.get(key)
+            state.silenced[key] = old or Silenced(since, False, now)
+    on_phone = {key for members in state.sent.values() for key in members}
+    back: dict[Key, Problem] = {}
+    for key, kept in list(state.silenced.items()):
+        if now - kept.at >= SILENCED_FOR:
+            del state.silenced[key]
+        elif not _gone(health, key):
+            del state.silenced[key]
+            problem = found.get(key)
+            if (
+                kept.sent
+                and problem is not None
+                and problem.level is Level.CRITICAL
+                and problem.since == kept.since
+                and key not in on_phone
+            ):
+                back[key] = problem
+    if back:
+        first = min(back.values(), key=lambda p: p.key)
+        state.sent[_tag(first, now)] = back
+
+
+def _gone(health: Mapping[str, Mapping[str, CheckResult]], key: Key) -> bool:
+    return key[1] not in health.get(key[0], {})
 
 
 def _counted(result: CheckResult) -> bool:
@@ -272,6 +344,7 @@ def decide(
     without asking that can still be taken back (#96).
     """
     found = problems(health)
+    _silence(state, health, found, now)
     messages = _ended(state, health, now, options)
     critical = {k: p for k, p in found.items() if p.level is Level.CRITICAL}
     messages += _critical(state, critical, now, options)
@@ -354,7 +427,9 @@ def _summary(
     state.summarized = {
         k: s
         for k, s in state.summarized.items()
-        if k in unknown or (k in current and (k[0] == INTEGRATION or current[k] == s))
+        if k in unknown
+        or k in state.silenced
+        or (k in current and (k[0] == INTEGRATION or current[k] == s))
     }
     local = now.astimezone(tz)
     day = local.date()
@@ -475,6 +550,16 @@ def to_json(state: State) -> dict[str, Any]:
             {"device": device_id, "moment": moment.isoformat()}
             for device_id, moment in sorted(state.told)
         ],
+        "silenced": [
+            {
+                "device": device_id,
+                "check": name,
+                "since": None if kept.since is None else kept.since.isoformat(),
+                "sent": kept.sent,
+                "at": kept.at.isoformat(),
+            }
+            for (device_id, name), kept in sorted(state.silenced.items())
+        ],
     }
 
 
@@ -585,6 +670,19 @@ def from_json(data: Any) -> State:
             state.told.add((device_id, _require(_moment(item["moment"]))))
         except _UNREADABLE:
             _LOGGER.warning("Dropping an unreadable entered change")
+    silenced = data.get("silenced")
+    for item in silenced if isinstance(silenced, list) else ():
+        try:
+            device_id, name = item["device"], item["check"]
+            if not isinstance(device_id, str) or not isinstance(name, str):
+                raise TypeError("key")
+            state.silenced[(device_id, name)] = Silenced(
+                _moment(item.get("since")),
+                item.get("sent") is True,
+                _require(_moment(item["at"])),
+            )
+        except _UNREADABLE:
+            _LOGGER.warning("Dropping an unreadable silenced problem")
     return state
 
 
