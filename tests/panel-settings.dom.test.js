@@ -71,6 +71,10 @@ async function open(path = '/setup', first = content(), { language = 'en' } = {}
     },
     callService: calls.callService,
   };
+  hass.connection.sendMessagePromise = vi.fn(async (msg) => {
+    if (msg.type === 'dead_parrot/viewers') return { users: [], show_in_sidebar: true };
+    throw new Error(`unexpected ${msg.type}`);
+  });
   const page = document.createElement(PANEL_TAG);
   page.hass = hass;
   page.narrow = false;
@@ -110,6 +114,7 @@ afterEach(() => {
 describe('the first view', () => {
   it('has the areas and this page in two boxes', async () => {
     const { page } = await open();
+    await tick();
     const [areas, own] = $$(page, 'section.box');
     expect(areas.querySelector('h2').textContent).toBe('Areas');
     const rows = [...areas.querySelectorAll('button.row')];
@@ -123,20 +128,19 @@ describe('the first view', () => {
     expect(rows.map((row) => row.querySelector('.round svg path').getAttribute('d').slice(0, 4))).toEqual(['M11,', 'M12,', 'M16,', 'M21,', 'M12,']);
     expect(own.querySelector('h2').textContent).toBe('This page');
     expect([...own.querySelectorAll('.row .t')].map((t) => t.textContent)).toEqual([
-      'Only administrators see itand its entry and number in the sidebar',
-      'Hide or move itin Home Assistant, with “Edit sidebar”',
+      'Show in the sidebar',
+      'Who sees the pageonly administrators',
       'All other optionsMinutes until a device counts as gone and more, on the page of the integration',
       'I have no sense of humourPlain words only, and no dead birds.',
     ]);
     expect(own.querySelector('a.row').getAttribute('href')).toBe('/config/integrations/integration/dead_parrot');
-    // No switch of its own to hide the page: the only one is the humour.
-    expect([...own.querySelectorAll('[role=switch]')].map((s) => s.getAttribute('aria-labelledby'))).toEqual(['l-plain']);
+    expect([...own.querySelectorAll('[role=switch]')].map((s) => s.getAttribute('aria-labelledby'))).toEqual(['l-sidebar', 'l-plain']);
   });
 
   it('says it in German', async () => {
     const { page } = await open('/setup', content(), { language: 'de' });
     expect($$(page, 'section.box h2').map((h) => h.textContent)).toEqual(['Bereiche', 'Diese Seite']);
-    expect($$(page, 'button.row .t').map((t) => t.firstChild.textContent)).toEqual(['Geräte', 'Gruppen', 'Batterietypen', 'Meldungen', 'Stumm']);
+    expect($$(page, '[data-area] .t').map((t) => t.firstChild.textContent)).toEqual(['Geräte', 'Gruppen', 'Batterietypen', 'Meldungen', 'Stumm']);
   });
 
   it('opens an area by a press on its row, and the whole row is the button', async () => {
@@ -169,7 +173,7 @@ describe('the address', () => {
 
   it('knows only the areas that work', () => {
     expect(tabOfPath('/dead_parrot/setup/messages').key).toBe('settings');
-    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['devices', 'groups', 'batteries', 'messages', 'muted', 'newgroup', 'leaveout']);
+    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['devices', 'groups', 'batteries', 'messages', 'muted', 'newgroup', 'leaveout', 'seers']);
     expect(tabOfPath('/dead_parrot/setup').idParts).toEqual(['group', 'editgroup']);
   });
 

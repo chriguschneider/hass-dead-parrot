@@ -233,7 +233,8 @@ function control(action, key, place, ctx) {
   });
 }
 
-const actionsOf = (thing) => list(thing?.actions).filter(drawable);
+// Somebody who only reads gets no button that changes something, whatever the content says.
+const actionsOf = (thing, ctx) => (ctx.reader ? [] : list(thing?.actions).filter(drawable));
 
 // --- rows -------------------------------------------------------------------
 
@@ -244,11 +245,12 @@ function device(found, entry, place, ctx) {
     found?.room ? text('small', found.room) : null,
     ...list(found?.sentences).map((sentence) => text('small', sentence)),
   ];
-  const head = id
+  // Somebody who only reads gets no link to a page below /config.
+  const head = id && !ctx.reader
     ? linkTo(`/config/devices/device/${encodeURIComponent(id)}`, { cls: 'dev', attrs: { 'data-keep': `dev:${entry.id}|${id}` } }, ...said)
     : el('div', { cls: 'dev' }, ...said);
   const keys = [];
-  const controls = actionsOf(found).map((action) => {
+  const controls = actionsOf(found, ctx).map((action) => {
     const key = `${entry.id}|${id ?? found?.name ?? ''}|${action.kind}`;
     keys.push(key);
     return control(action, key, { ...place, entry: null }, ctx);
@@ -311,7 +313,7 @@ function barsOf(entry, ctx) {
 function details(entry, place, ctx) {
   const devices = list(entry.devices);
   const links = new Set(devices.map((found) => `/config/devices/device/${encodeURIComponent(found?.device_id ?? '')}`));
-  const path = internal(entry.link);
+  const path = ctx.reader ? null : internal(entry.link);
   return el(
     'div',
     { cls: 'more-in', attrs: { id: `more:${entry.id}` } },
@@ -329,7 +331,7 @@ function row(entry, block, index, ctx) {
   const { words } = ctx;
   const place = { entryId: entry.id, block, index, entry };
   const done = rowDone(entry.id);
-  const actions = actionsOf(entry);
+  const actions = actionsOf(entry, ctx);
   // A battery question is a question already: it has its answers and no View.
   const answers = actions.some((action) => ACTIONS[action.kind].answer);
   const open = !answers && kept.isOpen(entry.id);
@@ -385,13 +387,13 @@ function row(entry, block, index, ctx) {
 const rows = (entries, block, ctx) => entries.map((entry, index) => row(entry, block, index, ctx));
 
 /** The content of the tab, drawn into a new element; `stale` as in ui.js staleNotice. */
-export function renderOverview(content, lang, { stale = null, hass = () => null, settings = null } = {}) {
+export function renderOverview(content, lang, { stale = null, hass = () => null, settings = null, reader = false } = {}) {
   const empty = EMPTY_STATES.find(([state]) => state === content?.state);
   if (empty) {
-    return emptyTab(content.title, content.subtitle, labels(lang)[empty[1]], internal(content.link));
+    return emptyTab(content.title, content.subtitle, labels(lang)[empty[1]], reader ? null : internal(content.link));
   }
   const words = labels(lang);
-  const ctx = { lang, words, hass };
+  const ctx = { lang, words, hass, reader };
   const blocks = content?.blocks && typeof content.blocks === 'object' ? content.blocks : {};
   const now = withKept('now', blocks.now, content);
   const soon = withKept('soon', blocks.soon, content);
@@ -410,7 +412,8 @@ export function renderOverview(content, lang, { stale = null, hass = () => null,
     ? el('section', { cls: 'box', attrs: { 'data-box': 'know' } }, text('h2', words.know), rows(know, 'know', ctx))
     : null;
   const count = Number.isInteger(content?.muted) && content.muted > 0 ? words.mutedCount(content.muted) : null;
-  const path = internal(settings);
+  // Nobody who only reads has the settings tab: the line about muted devices is no link.
+  const path = reader ? null : internal(settings);
   // The area `muted` of the settings tab (its address is the tab's, and this).
   const mutedPath = path ? `${path}/muted` : null;
   const muted =

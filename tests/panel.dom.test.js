@@ -161,14 +161,28 @@ describe('subscription', () => {
     expect(connection.subs[1].msg.language).toBe('de');
   });
 
-  it('tells a user who is not an administrator, and does not subscribe', async () => {
-    const hass = makeHass({ admin: false, language: 'de' });
-    const page = mount(hass);
+  it('subscribes for a user who is no administrator and lets the server decide', async () => {
+    const hass = makeHass({ admin: false });
+    mount(hass);
     await flush();
-    expect(hass.connection.subs).toHaveLength(0);
-    expect($(page, 'main').textContent).toBe('Diese Seite ist nur für Administratoren.');
-    page.hass = makeHass({ admin: false, language: 'en', connection: hass.connection });
-    expect($(page, 'main').textContent).toBe('This page is for administrators only.');
+    expect(hass.connection.subs).toHaveLength(1);
+    expect(hass.connection.subs[0].msg.tab).toBe('overview');
+  });
+
+  it('says the page is not shared when the server answers unauthorized', async () => {
+    const connection = {
+      subscribeMessage: vi.fn(async () => {
+        throw { code: 'unauthorized', message: 'Not allowed to see Dead Parrot' };
+      }),
+    };
+    const page = mount(makeHass({ admin: false, language: 'de', connection }));
+    await flush();
+    expect($(page, 'main').textContent).toBe('Diese Seite ist für dich nicht freigegeben.');
+    expect($(page, 'main img.logo')).not.toBeNull();
+    expect($(page, 'nav.tabs')).toBeNull();
+    page.hass = makeHass({ admin: false, language: 'en', connection });
+    await flush();
+    expect($(page, 'main').textContent).toBe('This page is not shared with you.');
   });
 });
 

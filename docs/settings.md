@@ -492,8 +492,12 @@ gear) also ends it, and an installation that existed before is set up. The
 radios and the devices left out can also be changed from the page
 (`dead_parrot.set_watching`); the gear keeps them too.
 
-Hide or move the page with *Edit sidebar* in Home Assistant. The number in its
-entry and the symbol are explained [below](#the-entry-in-the-sidebar).
+The box *This page* has, in this order, the switch *Show in the sidebar*, the
+row *Who sees the page* (the names of the people switched on, or *only
+administrators*), *All other options* and the switch for humour. Each works at
+once and says *Saved*. Move the page with *Edit sidebar* in Home Assistant. The
+number in its entry and the symbol are explained
+[below](#the-entry-in-the-sidebar).
 
 ### Who sees the page
 
@@ -502,9 +506,13 @@ Who sees the page is chosen per person, from the users of Home Assistant.
 on (option `viewers`) may only read: *Today* and *House*, without *Setup*,
 without a button that changes something, without links to pages of Home
 Assistant, and without the reasons an integration gives for not running (they
-can contain an address or an account). The switches come to the page itself in
-a later version; the options keep them when the gear saves, and a change does
-not reload Dead Parrot.
+can contain an address or an account). Somebody who is switched off sees *This
+page is not shared with you.* The switches are on the page, in *Setup → This
+page → Who sees the page*: one row per person with a round letter and the name
+(*Administrator* under an administrator's name, who has the word *always* and
+no switch), saved at once; for somebody whose sidebar has not been reached yet
+it says that the entry goes the next time they open Home Assistant. The options
+keep them when the gear saves, and a change does not reload Dead Parrot.
 
 - **The lock is on the server.** Everybody else gets nothing of the page, and
   somebody switched off while the page is open gets nothing more at once.
