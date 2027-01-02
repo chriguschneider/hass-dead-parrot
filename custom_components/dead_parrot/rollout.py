@@ -329,17 +329,20 @@ class Rollout:
         found.sort(key=lambda u: (u["name"], u["entity_id"]))
         return found
 
-    def _automatic_devices(self, only: str | None = None) -> set[str]:
-        """The main ids of the devices with an update entity that could be
-        automatic, or just `only`'s when given."""
+    def _static_reasons(self, only: str | None = None) -> dict[str, str | None]:
+        """By main device id of every device with an update entity (or just
+        `only`'s): None when it could be automatic, else the first static
+        reason why not. One entity that could be is enough."""
         registries = _Registries.read(self.hass)
-        found: set[str] = set()
+        found: dict[str, str | None] = {}
         for entity_id in self._watcher.update_entities:
             entry = registries.ent_reg.async_get(entity_id)
             if entry is None or entry.device_id is None:
                 continue
             main = self._watcher.main_of(entry.device_id)
-            if main in found or (only is not None and main != only):
+            if main in found and found[main] is None:
+                continue
+            if only is not None and main != only:
                 continue
             state = self.hass.states.get(entity_id) or State(entity_id, STATE_UNKNOWN)
             # A state without a latest version, e.g. `unavailable`, still counts.
@@ -347,8 +350,39 @@ class Rollout:
             update = self._open_update(
                 entity_id, State(entity_id, state.state, attributes), registries
             )
-            if update is not None and updates.why_not(update) not in _STATIC:
-                found.add(main)
+            if update is None:
+                continue
+            reason = updates.why_not(update)
+            if reason not in _STATIC:
+                found[main] = None
+            else:
+                found.setdefault(main, reason)
+        return found
+
+    def _automatic_devices(self, only: str | None = None) -> set[str]:
+        """The main ids of the devices with an update entity that could be
+        automatic, or just `only`'s when given."""
+        return {m for m, why in self._static_reasons(only).items() if why is None}
+
+    @callback
+    def group_reasons(self) -> dict[str, str | None]:
+        """By group id of every group with a device that has an update entity:
+        None when one of them could be automatic, else the reason why not, the
+        first of `integration`, `hangs_on_it` and `kind` that a device has.
+        A group that is not in it has no update entity at all."""
+        order = (updates.INTEGRATION, updates.HANGS_ON_IT, updates.KIND)
+        raw = self._watcher.raw
+        found: dict[str, str | None] = {}
+        for device_id, why in self._static_reasons().items():
+            group_id = self._watcher.group_id(device_id) if device_id in raw else None
+            if group_id is None:
+                continue
+            if why is None or found.get(group_id, "") is None:
+                found[group_id] = None
+            elif group_id not in found or order.index(why) < order.index(
+                found[group_id] or updates.KIND
+            ):
+                found[group_id] = why
         return found
 
     @callback

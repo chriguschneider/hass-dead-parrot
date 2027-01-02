@@ -95,6 +95,66 @@ async def test_only_a_device_that_can_be_automatic_has_the_select(
     assert _group_number(hass, other) is None
 
 
+async def test_the_page_of_a_group_says_what_can_be_chosen(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """#246: the groups of the tab *Setup* say what applies and why not."""
+    from custom_components.dead_parrot import websocket
+
+    freezer.move_to(T0)
+    plain, _ = _device(hass, "zwave_js")
+    lock, _ = _device(hass, "zwave_js", extra=(("lock", None),))
+    network = add_device(
+        hass, "unifi", (("sensor", "device_state"), ("update", None)), state="online"
+    )
+    _loaded(hass, network)
+    await _setup(hass, config_entry)
+    coordinator = config_entry.runtime_data.coordinator
+
+    def by_id() -> dict[str, dict]:
+        found = websocket._groups(hass, coordinator, "en")
+        return {g["group_id"]: g["updates"] for g in found}
+
+    zwave = _group_of(config_entry, plain)
+    locks = _group_of(config_entry, lock)
+    other = _group_of(config_entry, network)
+    found = by_id()
+    assert found[zwave] == {
+        "can": True,
+        "install": "manual",
+        "install_set": False,
+        "wait": 7,
+        "wait_set": False,
+        "waits": [0, 1, 3, 7, 14, 30, 60],
+        "default": {"install": "manual", "wait": 7},
+    }
+    assert found[locks] == {"can": False, "why": "kind"}
+    assert found[other]["can"] is False
+    # Every group that is not in the table of update entities says `none`.
+    assert all(u["can"] or u["why"] for u in found.values())
+
+    await hass.services.async_call(
+        DOMAIN,
+        "set_check",
+        {"check": "update", "group_id": zwave, "install": "automatic", "wait": 5},
+        blocking=True,
+    )
+    changed = by_id()[zwave]
+    assert changed["install"] == "automatic"
+    assert changed["install_set"] is True
+    assert changed["wait"] == 5
+    assert changed["waits"] == [0, 1, 3, 5, 7, 14, 30, 60]
+
+    await hass.services.async_call(
+        DOMAIN,
+        "reset_check",
+        {"check": "update", "group_id": zwave, "fields": ["install", "wait"]},
+        blocking=True,
+    )
+    assert by_id()[zwave]["install"] == "manual"
+    assert by_id()[zwave]["install_set"] is False
+
+
 async def test_device_page_and_action_show_the_same(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:

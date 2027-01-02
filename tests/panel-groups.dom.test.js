@@ -751,3 +751,66 @@ describe('content that comes while a field of the form has the focus', () => {
     expect($(page, '[data-form="new"]')).toBe(form);
   });
 });
+
+describe('updates of a group (ADR-0013 section 1)', () => {
+  const CAN = {
+    can: true,
+    install: 'manual',
+    install_set: false,
+    wait: 7,
+    wait_set: false,
+    waits: [0, 1, 3, 7, 14, 30, 60],
+    default: { install: 'manual', wait: 7 },
+  };
+  const WITH = (over = {}) => content([group({ updates: { ...CAN, ...over } })]);
+  const installSelect = (page) => $(page, '#f-install-g_network');
+  const waitSelect = (page) => $(page, '#f-uwait-g_network');
+
+  it('has the list Updates with the default first, and no waiting time while manual', async () => {
+    const { page } = await open({ path: '/setup/group/g_network', first: WITH() });
+    expect(options(installSelect(page))).toEqual(['Default: manual', 'Manual', 'Automatic']);
+    expect(installSelect(page).value).toBe('default');
+    expect(installSelect(page).getAttribute('aria-label')).toBe('Updates');
+    expect(waitSelect(page)).toBeNull();
+    expect($(page, '[data-box="group"]').textContent).toContain('Nothing is installed without the automation from the blueprint');
+  });
+
+  it('shows the waiting time when automatic, with the value that is set if it is another one', async () => {
+    const { page } = await open({ path: '/setup/group/g_network', first: WITH({ install: 'automatic', install_set: true, wait: 5, waits: [0, 1, 3, 5, 7, 14, 30, 60] }) });
+    expect(installSelect(page).value).toBe('automatic');
+    expect(options(waitSelect(page))).toEqual(['0 days', '1 day', '3 days', '5 days', '7 days', '14 days', '30 days', '60 days']);
+    expect(waitSelect(page).value).toBe('5');
+  });
+
+  it('sends one call for Automatic, one for a waiting time and one for the default', async () => {
+    const { page, made } = await open({ path: '/setup/group/g_network', first: WITH() });
+    choose(installSelect(page), 'automatic');
+    expect(calls(made)).toEqual([{ action: 'dead_parrot.set_check', data: { check: 'update', group_id: 'g_network', install: 'automatic' } }]);
+    made[0].resolve();
+    await tick();
+    expect(waitSelect(page).value).toBe('7');
+    choose(waitSelect(page), '14');
+    expect(calls(made).at(-1)).toEqual({ action: 'dead_parrot.set_check', data: { check: 'update', group_id: 'g_network', wait: 14 } });
+    made[1].resolve();
+    await tick();
+    choose(installSelect(page), 'default');
+    expect(calls(made).at(-1)).toEqual({ action: 'dead_parrot.reset_check', data: { check: 'update', group_id: 'g_network', fields: ['install', 'wait'] } });
+    expect(made).toHaveLength(3);
+    made[2].resolve();
+    await tick();
+    expect(waitSelect(page)).toBeNull();
+  });
+
+  it('names Automatic in the line of the group in the list', async () => {
+    const { page } = await open({ first: WITH({ install: 'automatic', install_set: true }) });
+    expect(words(row(page, 'g_network'))[1]).toBe('Report at once, after 15 minutes · 14 devices · updates automatic');
+  });
+
+  it('has no list but one sentence and the reason for a group without such a device', async () => {
+    const { page } = await open({ path: '/setup/group/g_network', first: content([group({ updates: { can: false, why: 'kind' } })]) });
+    expect(installSelect(page)).toBeNull();
+    const found = $(page, '[data-box="group"]').textContent;
+    expect(found).toContain('Updates are installed by hand');
+    expect(found).toContain(labels('en').updatesWhy.kind);
+  });
+});
