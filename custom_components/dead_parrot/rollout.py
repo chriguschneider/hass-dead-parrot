@@ -1,0 +1,220 @@
+"""The Home Assistant side of updates, one after the other (ADR-0013).
+
+Builds the `OpenUpdate`s of `updates.py` from the `update` entities the watcher
+already follows, and remembers when each model and version was first seen
+offered (sections 2, 3 and 9). It follows nothing itself: the watcher tells it
+of every change of an update entity, also of one that stays `on` while its
+latest version changes, and of every change of the registries. It only reads.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.components.update import UpdateEntityFeature
+from homeassistant.const import STATE_ON, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from . import updates
+from .store import UpdateRecords, UpdatesStore
+from .updates import OpenUpdate
+
+if TYPE_CHECKING:
+    from .watcher import DeviceWatcher
+
+# The reasons that do not depend on the version offered now: what decides
+# whether a device can have the controls of *Updates* (ADR-0013 section 1).
+_STATIC = frozenset({updates.INTEGRATION, updates.HANGS_ON_IT, updates.KIND})
+
+
+@dataclass
+class _Registries:
+    """What the registries say, read once for a whole run through the updates."""
+
+    hass: HomeAssistant
+    dev_reg: dr.DeviceRegistry
+    ent_reg: er.EntityRegistry
+    # Devices by the device they hang on (`via_device_id`), all of the registry.
+    hung: dict[str, set[str]] = field(default_factory=dict)
+    kinds: dict[str, frozenset[tuple[str, str | None]]] = field(default_factory=dict)
+
+    @classmethod
+    def read(cls, hass: HomeAssistant) -> _Registries:
+        dev_reg = dr.async_get(hass)
+        found = cls(hass, dev_reg, er.async_get(hass))
+        for device in dev_reg.devices.values():
+            if device.via_device_id is not None:
+                found.hung.setdefault(device.via_device_id, set()).add(device.id)
+        return found
+
+    def never(self, members: frozenset[str]) -> frozenset[tuple[str, str | None]]:
+        """`(domain, device class)` of every registry entry of the device, the
+        helpers', disabled ones' and child devices' included; the class is the
+        one the user chose, else the integration's."""
+        key = min(members)
+        if (kept := self.kinds.get(key)) is not None:
+            return kept
+        ids = set(members)
+        for member in members:
+            ids.update(
+                c.id for c in dr.async_entries_for_parent_device(self.dev_reg, member)
+            )
+        found = frozenset(
+            (entry.domain, entry.device_class or entry.original_device_class)
+            for device_id in ids
+            for entry in er.async_entries_for_device(
+                self.ent_reg, device_id, include_disabled_entities=True
+            )
+        )
+        self.kinds[key] = found
+        return found
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+class Rollout:
+    """First seen of every offered version, and the open updates for the rules.
+
+    `seen` is `updates.record_seen`'s mapping; it is kept in
+    `.storage/dead_parrot.updates`.
+    """
+
+    def __init__(self, hass: HomeAssistant, watcher: DeviceWatcher) -> None:
+        self.hass = hass
+        self._watcher = watcher
+        self._store = UpdatesStore(hass)
+        self._records = UpdateRecords()
+
+    @property
+    def seen(self) -> dict[str, datetime]:
+        return self._records.seen
+
+    async def async_load(self) -> None:
+        """Read the stored first-seen moments; never fails the setup."""
+        self._records = await self._store.async_load()
+
+    async def async_save_now(self) -> None:
+        await self._store.async_save(self._records)
+
+    def _members(self, device_id: str) -> frozenset[str]:
+        main = self._watcher.main_of(device_id)
+        device = self._watcher.devices.get(main)
+        return frozenset({device_id}) if device is None else device.members
+
+    def _open_update(
+        self, entity_id: str, state: State, registries: _Registries | None
+    ) -> OpenUpdate | None:
+        """The update an entity offers; None when it offers none we can read.
+
+        Without `registries` only what the key of first seen needs is read.
+        """
+        ent_reg = registries.ent_reg if registries else er.async_get(self.hass)
+        dev_reg = registries.dev_reg if registries else dr.async_get(self.hass)
+        entry = ent_reg.async_get(entity_id)
+        attributes = state.attributes
+        latest = attributes.get("latest_version")
+        if entry is None or latest is None:
+            return None
+        device = None if entry.device_id is None else dev_reg.async_get(entry.device_id)
+        hangs = False
+        never: frozenset[tuple[str, str | None]] = frozenset()
+        if registries is not None and entry.device_id is not None:
+            members = self._members(entry.device_id)
+            hangs = any(registries.hung.get(m, set()) - members for m in members)
+            never = registries.never(members)
+        features = attributes.get("supported_features") or 0
+        name = None if device is None else device.name_by_user or device.name
+        return OpenUpdate(
+            entity_id=entry.id,
+            name=name or attributes.get("friendly_name") or entity_id,
+            installed=_text(attributes.get("installed_version")),
+            latest=_text(latest),
+            integration=entry.platform,
+            device_id=None if entry.device_id is None else self._watcher.main_of(
+                entry.device_id
+            ),
+            manufacturer=None if device is None else device.manufacturer,
+            model=None if device is None else device.model,
+            translation_key=entry.translation_key,
+            identifiers=frozenset(() if device is None else device.identifiers),
+            hangs_on_it=hangs,
+            never=never,
+            can_install=bool(features & UpdateEntityFeature.INSTALL),
+            auto_update=attributes.get("auto_update") is True,
+        )
+
+    def _entities(self) -> list[tuple[str, State]]:
+        """The states of the update entities the watcher follows that exist."""
+        return [
+            (entity_id, state)
+            for entity_id in self._watcher.update_entities
+            if (state := self.hass.states.get(entity_id)) is not None
+        ]
+
+    @callback
+    def open_updates(self) -> list[OpenUpdate]:
+        """Every update that is offered (`on`) now, for the rules."""
+        registries = _Registries.read(self.hass)
+        found = (
+            self._open_update(entity_id, state, registries)
+            for entity_id, state in self._entities()
+            if state.state == STATE_ON
+        )
+        return [u for u in found if u is not None]
+
+    @callback
+    def could_be_automatic(self, device_id: str) -> bool:
+        """Whether any update entity of the device could be automatic: none of
+        the reasons `integration`, `hangs_on_it` and `kind` holds. The version
+        offered now is left out, so the controls do not come and go with it."""
+        registries = _Registries.read(self.hass)
+        main = self._watcher.main_of(device_id)
+        for entity_id in self._watcher.update_entities:
+            state = self.hass.states.get(entity_id) or State(entity_id, STATE_UNKNOWN)
+            entry = registries.ent_reg.async_get(entity_id)
+            if (
+                entry is None
+                or entry.device_id is None
+                or self._watcher.main_of(entry.device_id) != main
+            ):
+                continue
+            # A state without a latest version, e.g. `unavailable`, still counts.
+            attributes = {**state.attributes, "latest_version": ""}
+            found = self._open_update(
+                entity_id, State(entity_id, state.state, attributes), registries
+            )
+            if found is not None and updates.why_not(found) not in _STATIC:
+                return True
+        return False
+
+    @callback
+    def refresh(self) -> None:
+        """The registries or the entities followed changed: note what is
+        offered, and forget what is a year old and not offered."""
+        now = dt_util.utcnow()
+        seen = updates.record_seen(self.seen, self.open_updates(), now)
+        if seen != self.seen:
+            self._records.seen = seen
+            self._store.async_delay_save(self._records)
+
+    @callback
+    def changed(self, entity_id: str, state: State | None) -> None:
+        """An update entity wrote a state. Also a newer version while it stays
+        `on` comes here; a state that is not `on`, or names no version, keeps
+        what was seen."""
+        if state is None or state.state != STATE_ON:
+            return
+        found = self._open_update(entity_id, state, None)
+        if found is None:
+            return
+        key = updates.seen_key(found)
+        if key not in self.seen:
+            self.seen[key] = dt_util.utcnow()
+            self._store.async_delay_save(self._records)

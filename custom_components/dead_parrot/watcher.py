@@ -67,6 +67,7 @@ from .const import DOMAIN
 from .defaults import CONNECTED_FOR, GROUP_BY_KEY, OTHER_GROUP, Group
 from .devices import Device, FaultSensor, async_discover
 from .levels import Answer, CheckResult, Level
+from .rollout import Rollout
 from .settings import SENSOR, Key, OwnCheck, Setting, Settings
 from .store import BatteryStore, DeviceRecords, DeviceStore, SettingsStore
 
@@ -212,6 +213,9 @@ class DeviceWatcher:
         # (#100).
         self._update_of: dict[str, str] = {}
         self._open_updates: set[str] = set()
+        # First seen of each version offered, and the open updates for the
+        # rules of ADR-0013: it follows nothing, this watcher tells it.
+        self.rollout = Rollout(hass, self)
         self._run = _run_of(hass)
         self._unsub_states: CALLBACK_TYPE | None = None
         self._listening = False
@@ -353,9 +357,11 @@ class DeviceWatcher:
         self._records = await self._store.async_load()
         self.settings = await self._settings_store.async_load()
         self.batteries = await self._battery_store.async_load()
+        await self.rollout.async_load()
 
     async def async_save_now(self) -> None:
         """Write the records at once, e.g. before the entry unloads."""
+        await self.rollout.async_save_now()
         await self._store.async_save(self._records)
         await self._settings_store.async_save(self.settings)
         await self._battery_store.async_save(self.batteries)
@@ -667,9 +673,17 @@ class DeviceWatcher:
             if (state := self.hass.states.get(entity_id)) is not None
             and state.state == STATE_ON
         }
+        self.rollout.refresh()
+
+    @property
+    def update_entities(self) -> Collection[str]:
+        """The enabled `update` entities not of a device left out."""
+        return self._update_of.keys()
 
     @callback
     def _update_changed(self, entity_id: str, new_state: State | None) -> None:
+        # Also a newer version while the entity stays `on`.
+        self.rollout.changed(entity_id, new_state)
         was = entity_id in self._open_updates
         if new_state is not None and new_state.state == STATE_ON:
             self._open_updates.add(entity_id)

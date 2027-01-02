@@ -36,6 +36,7 @@ from .store import (
     IncidentStore,
     MessagesStore,
     SettingsStore,
+    UpdatesStore,
 )
 
 PLATFORMS: list[Platform] = [
@@ -132,6 +133,7 @@ async def async_remove_entry(
     await SettingsStore(hass).async_remove()
     await BatteryStore(hass).async_remove()
     await MessagesStore(hass).async_remove()
+    await UpdatesStore(hass).async_remove()
     remove_issues(hass)
     await async_clear_measured(hass)
 
