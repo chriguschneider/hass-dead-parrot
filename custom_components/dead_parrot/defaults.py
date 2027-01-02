@@ -478,3 +478,26 @@ def value_default(entity: Entity) -> tuple[str, value.Rule] | None:
     if entity.domain != "sensor" or entity.translation_key is None:
         return None
     return VALUE_RULES.get((entity.integration, entity.translation_key))
+
+
+# The time an install may take, by integration (ADR-0013 section 2, set by the
+# owner; how each integration installs is in docs/upstream.md, "Update
+# entities"). An integration is added when its source was read: an unknown one
+# is never automatic.
+UPDATE_LIMITS: Mapping[str, timedelta] = {
+    "shelly": _HOUR,
+    "esphome": _HOUR,
+    "matter": _HALF_DAY,
+    "zha": _HALF_DAY,
+    "zwave_js": _HALF_DAY,
+}
+
+
+def update_limit(kind: Kind) -> timedelta | None:
+    """How long an install of this device may take; None when its updates are
+    never automatic. Of `mqtt` only the devices of Zigbee2MQTT count."""
+    if _is_zigbee2mqtt_device(kind):
+        return _HALF_DAY
+    if kind.integration == ZIGBEE2MQTT_PLATFORM:
+        return None
+    return UPDATE_LIMITS.get(kind.integration)
