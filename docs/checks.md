@@ -277,6 +277,10 @@ on any device, and it changes neither the Health of a device nor the state of
 the house. A house with hundreds of update entities would otherwise hide what
 matters. The list of the updates is in Home Assistant under *Settings*.
 
+What would be updated next, once some group is set to `automatic`, shows
+`sensor.dead_parrot_next_update` (`idle`, `waiting`, `due`): the dry run.
+Nothing is installed ([settings.md](settings.md#updates)).
+
 ## The system and other values
 
 Some sensors of Home Assistant itself and of a few integrations get a check

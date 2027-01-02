@@ -193,6 +193,64 @@ def order(due: Iterable[Due]) -> list[Due]:
     return sorted(due, key=lambda d: (d.limit, d.due_at, d.update.name))
 
 
+IDLE = "idle"
+WAITING = "waiting"
+DUE = "due"
+# `running` and `stopped` come with handing out an update (section 4).
+STATES = (IDLE, WAITING, DUE, RUNNING, "stopped")
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """An update that is allowed and set to automatic, with the moment it has
+    waited for and whether its device has a `daily` or `critical` problem."""
+
+    update: OpenUpdate
+    limit: timedelta
+    due_at: datetime | None
+    problem: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    """What would be done next (section 7, the dry run).
+
+    `ordered` are the due ones in the order of section 4, the first is the next
+    one; `waiting` are the others, soonest first: not waited yet, not seen yet,
+    or passed over because of a problem.
+    """
+
+    ordered: tuple[Due, ...] = ()
+    waiting: tuple[Candidate, ...] = ()
+
+    @property
+    def state(self) -> str:
+        if self.ordered:
+            return DUE
+        return WAITING if self.waiting else IDLE
+
+
+def plan(candidates: Iterable[Candidate], now: datetime) -> Plan:
+    """Split the candidates into due (ordered) and waiting. A device with a
+    problem waits until it is over and does not hold back the others."""
+    due: list[Due] = []
+    waiting: list[Candidate] = []
+    for c in candidates:
+        if c.due_at is not None and not c.problem and now >= c.due_at:
+            due.append(Due(c.update, c.limit, c.due_at))
+        else:
+            waiting.append(c)
+    waiting.sort(
+        key=lambda c: (
+            c.due_at is None,
+            c.due_at or now,
+            c.update.name,
+            c.update.entity_id,
+        )
+    )
+    return Plan(tuple(order(due)), tuple(waiting))
+
+
 # --- A running install (section 5) ------------------------------------------
 
 

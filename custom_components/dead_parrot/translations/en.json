@@ -218,6 +218,24 @@
       "incidents": {
         "name": "Incidents"
       },
+      "next_update": {
+        "name": "Next update",
+        "state": {
+          "idle": "Idle",
+          "waiting": "Waiting",
+          "due": "Due",
+          "running": "Running",
+          "stopped": "Stopped"
+        },
+        "state_attributes": {
+          "device_id": { "name": "Device" },
+          "name": { "name": "Name" },
+          "entity_id": { "name": "Update entity" },
+          "installed_version": { "name": "Installed version" },
+          "latest_version": { "name": "Latest version" },
+          "due": { "name": "Due" }
+        }
+      },
       "devices": {
         "name": "Devices"
       }
@@ -671,7 +689,7 @@
     },
     "get_updates": {
       "name": "Get updates",
-      "description": "Returns every open update of a device with its versions, when it was first seen, its mode (manual for now) and why it cannot be automatic. For administrators."
+      "description": "Returns every open update of a device with its versions, when it was first seen, its mode, why it cannot be automatic, whether it is due and its place in the order. For administrators."
     },
     "answer_battery_change": {
       "name": "Answer battery change",

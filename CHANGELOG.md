@@ -16,6 +16,7 @@ release notes.
 
 - **`dead_parrot.get_updates` lists every open update** of a device with its versions, when it was first seen and why it cannot be automatic; for administrators, only with a response. Everything is `manual` for now, nothing is installed. Diagnostics count the open updates by reason, without names. *Requires restart.*
 - **Updates can be set to automatic or manual, with a waiting time.** `dead_parrot.set_check` and `dead_parrot.reset_check` take the new check `update` with `install` (`automatic` or `manual`) and `wait` (0 to 60 days) for a device, a group or all devices; `dead_parrot.get_settings` lists it and `get_updates` shows the real `mode`. Everything stays `manual` until you change it, and locks, garage doors, gates, valves and thermostats are never automatic. Nothing is installed yet. *Requires restart.*
+- **`sensor.dead_parrot_next_update` shows what would be updated next.** It is `idle`, `waiting` or `due`, with the device, its versions and the moment it is due; `dead_parrot.get_updates` gains `due` and `position`. A device with a `daily` or `critical` problem is passed over. This is the dry run: nothing is installed. *Requires restart.*
 
 ### Changed
 
