@@ -346,6 +346,9 @@ JavaScript draws, translates fixed labels and calls actions.
 - **Amendment 2027-01-02 (approved for the beta):** Setup has three levels, areas, a
   list, one thing. A list only leads on. Every group has its own page with an address of
   its own, and a group of one's own is made and renamed on a page of its own.
+- **Amendment 2027-01-02: radios and devices left out are also changed on the page (the
+  gear keeps them). A new installation is pending until the five steps are finished;
+  until then no message is sent.**
 
 ### 9. New and wider actions, for administrators
 
@@ -362,6 +365,7 @@ JavaScript draws, translates fixed labels and calls actions.
   **Amendment 2027-01-01 (#201):** `set_page` does not reload the entry: the content of
   the page and the entry in the sidebar are worked out anew, nothing else. Any other
   option still reloads, once, also when it changes together with `plain`.
+- **Amendment 2027-01-02:** `set_watching` and `set_setup`.
 
 ### 10. Language, look, states
 

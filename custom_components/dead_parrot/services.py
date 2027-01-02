@@ -2,8 +2,8 @@
 `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
 `test_message` (#52), `set_own_check` and `remove_own_check` (#54),
 `set_battery` and `get_batteries` (#74), `answer_battery_change` (#145),
-`set_messages` (#155), `set_group` and `remove_group` (#156) and `set_page`
-(#185)."""
+`set_messages` (#155), `set_group` and `remove_group` (#156), `set_page`
+(#185), and `set_watching` and `set_setup` (#222)."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
@@ -45,15 +46,21 @@ from .checks import (
 from .checks.value import NUMBERS
 from .checks.value import Rule as ValueRule
 from .const import (
+    CONF_EXCLUDED_DEVICES,
     CONF_LANGUAGE,
     CONF_PLAIN,
+    CONF_RADIOS_OFF,
     CONF_SAY_WHEN_OVER,
+    CONF_SETUP_STEP,
     CONF_SUMMARY_TIME,
     CONF_TARGETS,
     CONF_URGENT_BREAKS_THROUGH,
     DOMAIN,
     LANGUAGE_AUTO,
     LANGUAGES,
+    RADIOS,
+    SETUP_STEPS,
+    SIGNAL_HEALTH,
     unit_of,
 )
 from .coordinator import IntegrationCoordinator, IntegrationData
@@ -110,6 +117,13 @@ ATTR_REPLACED = "replaced"
 SERVICE_ANSWER_BATTERY_CHANGE = "answer_battery_change"
 SERVICE_SET_MESSAGES = "set_messages"
 SERVICE_SET_PAGE = "set_page"
+SERVICE_SET_WATCHING = "set_watching"
+SERVICE_SET_SETUP = "set_setup"
+ATTR_LEAVE_OUT = "leave_out"
+ATTR_CHECK_AGAIN = "check_again"
+ATTR_RADIOS = "radios"
+ATTR_STEP = "step"
+ATTR_DONE = "done"
 ATTR_CHANGED = "changed"
 SERVICE_SET_GROUP = "set_group"
 SERVICE_REMOVE_GROUP = "remove_group"
@@ -289,6 +303,30 @@ SET_MESSAGES_SCHEMA = vol.Schema(
 # The option of the page (ADR-0014 section 10): no expressions.
 SET_PAGE_SCHEMA = vol.Schema({vol.Required(CONF_PLAIN): cv.boolean})
 
+# What is watched (ADR-0014 section 9): only the fields given change. `radios`
+# is the full list of radios that stay on.
+_DEVICE_LIST = vol.All(cv.ensure_list, [cv.string])
+SET_WATCHING_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_LEAVE_OUT): _DEVICE_LIST,
+        vol.Optional(ATTR_CHECK_AGAIN): _DEVICE_LIST,
+        vol.Optional(ATTR_RADIOS): vol.All(cv.ensure_list, [vol.In(RADIOS)]),
+    }
+)
+
+# The step of a new installation, or its end: exactly one.
+SET_SETUP_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Exclusive(ATTR_STEP, "setup"): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=SETUP_STEPS)
+            ),
+            vol.Exclusive(ATTR_DONE, "setup"): vol.All(cv.boolean, True),
+        }
+    ),
+    cv.has_at_least_one_key(ATTR_STEP, ATTR_DONE),
+)
+
 # A group of one's own (ADR-0014 section 9); level and waiting time stay with
 # `set_check`. An empty list of devices empties the group.
 SET_GROUP_SCHEMA = vol.Schema(
@@ -383,6 +421,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass, DOMAIN, SERVICE_SET_PAGE, _async_set_page, SET_PAGE_SCHEMA
     )
     async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_WATCHING, _async_set_watching, SET_WATCHING_SCHEMA
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_SETUP, _async_set_setup, SET_SETUP_SCHEMA
+    )
+    async_register_admin_service(
         hass,
         DOMAIN,
         SERVICE_SET_GROUP,
@@ -467,6 +511,60 @@ async def _async_set_page(call: ServiceCall) -> None:
     else:
         options.pop(CONF_PLAIN, None)
     hass.config_entries.async_update_entry(entry, options=options)
+
+
+async def _async_set_watching(call: ServiceCall) -> None:
+    """Change the radios and the devices left out as the gear does; every
+    other option stays. A change reloads the entry, the same values do not."""
+    hass = call.hass
+    coordinator = _coordinator(hass)
+    entry = coordinator.config_entry
+    watcher = coordinator.devices
+    given = call.data
+    try:
+        if not given:
+            raise Invalid("no_watching_field")
+        if ATTR_RADIOS in given and not given[ATTR_RADIOS]:
+            raise Invalid("no_radio")
+        for device_id in given.get(ATTR_LEAVE_OUT, ()):
+            if watcher.main_of(device_id) not in watcher.raw:
+                raise Invalid("unknown_device", device_id=device_id)
+    except Invalid as err:
+        raise _refused(err) from err
+    options = dict(entry.options)
+    excluded = list(options.get(CONF_EXCLUDED_DEVICES, ()))
+    for device_id in given.get(ATTR_CHECK_AGAIN, ()):
+        main = watcher.main_of(device_id)
+        excluded = [
+            found
+            for found in excluded
+            if found != device_id and watcher.main_of(found) != main
+        ]
+    excluded += given.get(ATTR_LEAVE_OUT, ())
+    if ATTR_LEAVE_OUT in given or ATTR_CHECK_AGAIN in given:
+        options[CONF_EXCLUDED_DEVICES] = list(dict.fromkeys(excluded))
+    if ATTR_RADIOS in given:
+        # What is off: a radio added later is on, as in the gear.
+        options[CONF_RADIOS_OFF] = [r for r in RADIOS if r not in given[ATTR_RADIOS]]
+    hass.config_entries.async_update_entry(entry, options=options)
+
+
+async def _async_set_setup(call: ServiceCall) -> None:
+    """The step a new installation is at, or its end. Only a pending entry
+    changes; the entry is not reloaded (`data` alone never reloads it)."""
+    hass = call.hass
+    entry = _entry(hass)
+    if CONF_SETUP_STEP not in entry.data:
+        return
+    data = dict(entry.data)
+    if ATTR_DONE in call.data:
+        del data[CONF_SETUP_STEP]
+    else:
+        data[CONF_SETUP_STEP] = call.data[ATTR_STEP]
+    hass.config_entries.async_update_entry(entry, data=data)
+    if ATTR_DONE in call.data:
+        # What is a problem now is reported now.
+        async_dispatcher_send(hass, SIGNAL_HEALTH)
 
 
 def _own_group(coordinator: IntegrationCoordinator, given: str) -> ConfigSubentry:

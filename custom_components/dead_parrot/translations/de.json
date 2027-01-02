@@ -405,6 +405,12 @@
     "unknown_target": {
       "message": "{target} ist keine notify-Aktion oder -Entität und noch nicht gewählt."
     },
+    "no_watching_field": {
+      "message": "Gib mindestens eines von leave_out, check_again oder radios an."
+    },
+    "no_radio": {
+      "message": "Gib mindestens eine Funkart an, die eingeschaltet bleibt."
+    },
     "not_own_group": {
       "message": "{group_id} ist eine automatische Gruppe: nur ihre Stufe und Wartezeit lassen sich ändern, mit set_check."
     },
@@ -696,6 +702,38 @@
         "plain": {
           "name": "Ich verstehe keinen Humor",
           "description": "Ein: die Seite hat keine Ausdrücke mit Anspielung auf den Papagei, und die Seitenleiste zeigt schlichte Symbole. Meldungen, Entitäten und die Karte sind in beiden Fällen schlicht."
+        }
+      }
+    },
+    "set_watching": {
+      "name": "Überwachung einstellen",
+      "description": "Lässt Geräte aus, prüft sie wieder und schaltet Funkarten ein oder aus, wie die Optionen. Nur die angegebenen Felder ändern sich; alle anderen Optionen bleiben. Eine Änderung startet Dead Parrot neu, dieselben Werte nicht. Für Administratoren.",
+      "fields": {
+        "leave_out": {
+          "name": "Auslassen",
+          "description": "Geräte, die ab jetzt nicht geprüft werden. Jedes muss ein Gerät sein, das Dead Parrot überwacht."
+        },
+        "check_again": {
+          "name": "Wieder prüfen",
+          "description": "Geräte, die ausgelassen waren und wieder geprüft werden."
+        },
+        "radios": {
+          "name": "Funkarten",
+          "description": "Jede Funkart, die eingeschaltet bleibt: wifi, bluetooth, zwave, zigbee. Die anderen sind aus. Mindestens eine."
+        }
+      }
+    },
+    "set_setup": {
+      "name": "Schritt der Einrichtung setzen",
+      "description": "Nur für eine neue Installation, die noch nicht eingerichtet ist: speichert den Schritt (1 bis 5) oder beendet die Einrichtung. Bis dahin wird keine Meldung gesendet. Tut nichts, wenn schon eingerichtet. Für Administratoren.",
+      "fields": {
+        "step": {
+          "name": "Schritt",
+          "description": "Der Schritt, den die Seite zeigt, 1 bis 5."
+        },
+        "done": {
+          "name": "Fertig",
+          "description": "Ein: die Einrichtung ist zu Ende und Meldungen werden gesendet. Gib dies oder step an, nicht beides."
         }
       }
     },

@@ -405,6 +405,12 @@
     "unknown_target": {
       "message": "{target} is no notify action or entity, and it is not chosen yet."
     },
+    "no_watching_field": {
+      "message": "Give at least one of leave_out, check_again or radios."
+    },
+    "no_radio": {
+      "message": "Give at least one radio that stays on."
+    },
     "not_own_group": {
       "message": "{group_id} is an automatic group: only its level and waiting time can be changed, with set_check."
     },
@@ -696,6 +702,38 @@
         "plain": {
           "name": "I have no sense of humour",
           "description": "On: the page has no expressions that allude to the parrot, and the sidebar shows plain symbols. Messages, entities and the card are plain either way."
+        }
+      }
+    },
+    "set_watching": {
+      "name": "Set what is watched",
+      "description": "Leaves devices out, checks them again, and switches radios on or off, as the options do. Only the fields given change; every other option stays. A change restarts Dead Parrot, the same values do not. For administrators.",
+      "fields": {
+        "leave_out": {
+          "name": "Leave out",
+          "description": "Devices that are not checked from now on. Each must be a device Dead Parrot watches."
+        },
+        "check_again": {
+          "name": "Check again",
+          "description": "Devices that were left out and are checked again."
+        },
+        "radios": {
+          "name": "Radios",
+          "description": "Every radio that stays on: wifi, bluetooth, zwave, zigbee. The others are off. At least one."
+        }
+      }
+    },
+    "set_setup": {
+      "name": "Set the step of the setup",
+      "description": "Only for a new installation that is not set up yet: stores the step it is at (1 to 5), or ends the setup. Until it ends no message is sent. Does nothing once set up. For administrators.",
+      "fields": {
+        "step": {
+          "name": "Step",
+          "description": "The step the page shows, 1 to 5."
+        },
+        "done": {
+          "name": "Done",
+          "description": "On: the setup is over and messages are sent. Give this or step, not both."
         }
       }
     },

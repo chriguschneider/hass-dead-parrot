@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Setup: a new installation is set up step by step.** Until the five steps are finished, or the options are saved once, Dead Parrot sends no message; at the end it looks at once. The new actions `dead_parrot.set_watching` (leave devices out, check them again, switch radios) and `dead_parrot.set_setup` come with it, and the tab *Setup* carries the devices, battery types and steps for the page. An installation that existed before is set up. *Requires restart.*
+
 ### Changed
 
 - **Setup → Groups: every group has its own page.** The list only leads on; a press on a row opens the group with *When offline*, *Waiting time*, its devices and, for a group of your own, *Name and devices* and *Delete group*. Each setting works at once. A group of your own is made and renamed on a page of its own, and the pages have addresses that work with Back. *Frontend only (browser reload).*

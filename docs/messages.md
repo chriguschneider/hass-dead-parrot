@@ -15,6 +15,10 @@ app's action `notify.mobile_app_<phone>` gets everything below; any other
 
 ## What arrives when
 
+A new installation sends nothing until its setup on the page is finished (or the
+options are saved once); then it looks at once. `dead_parrot.test_message` works
+as always.
+
 - **At once**, for a `critical` problem that is not muted and not explained by
   what the device hangs on: the device, its area, what is wrong and since when,
   such as *Front Door Lock* / *Offline for 15 minutes.* Problems that come up

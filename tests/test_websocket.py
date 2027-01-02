@@ -1221,6 +1221,8 @@ async def test_the_setup_tab(
         },
     ]
     assert content["areas"] == {
+        "devices": "3 geprüft, 0 ausgelassen",
+        "batteries": "1 Typ fehlt",
         "messages": "1 Empfänger, Sammelmeldung um 08:00",
         "groups": "3 Gruppen",
         "muted": "3 Probleme",
