@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 import voluptuous as vol
 from homeassistant.auth.models import User
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
@@ -53,7 +54,7 @@ async def _call(hass: HomeAssistant, service: str, **data: Any) -> Any:
         service,
         data,
         blocking=True,
-        return_response=service == "get_settings",
+        return_response=service in ("get_settings", "set_own_check"),
     )
 
 
@@ -545,3 +546,343 @@ async def test_diagnostics_without_names_or_ids(
         assert device.id not in dumped
     for entity in er.async_get(hass).entities.values():
         assert entity.id not in dumped
+
+
+async def test_huge_limits_and_after_are_refused(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """#197: huge `older_than`, `value` or `after` raise a validation error,
+    not `OverflowError`."""
+    freezer.move_to(T0)
+    backup = add_device(
+        hass,
+        "backup",
+        (("sensor", "last_successful_automatic_backup"),),
+        entry_type=dr.DeviceEntryType.SERVICE,
+        state=(T0 - timedelta(hours=10)).isoformat(),
+    )
+    (backup_sensor,) = _ids(hass, backup)
+    await _setup(hass, config_entry)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass, "set_check", check="value:backup", limits={"daily": 1e11})
+    assert err.value.translation_key == "value_needs_positive"
+
+    # Refused by the schema of the action already.
+    for service, data in (
+        ("set_check", {"check": "value:backup", "limits": {"daily": 10**400}}),
+        ("set_check", {"check": "offline", "after": float("inf")}),
+        ("set_check", {"check": "dropouts", "count": float("inf")}),
+        (
+            "set_own_check",
+            {
+                "name": "Endless after",
+                "entity_id": backup_sensor,
+                "condition": "above",
+                "value": 5,
+                "level": "daily",
+                "after": float("inf"),
+            },
+        ),
+    ):
+        with pytest.raises(vol.Invalid):
+            await _call(hass, service, **data)
+
+    for data, key in (
+        (
+            {
+                "name": "Backup too old",
+                "entity_id": backup_sensor,
+                "condition": "older_than",
+                "value": 1e11,
+                "level": "daily",
+            },
+            "value_needs_positive",
+        ),
+        (
+            {
+                "name": "Huge value",
+                "entity_id": backup_sensor,
+                "condition": "above",
+                "value": 10**400,
+                "level": "daily",
+            },
+            "value_needs_number",
+        ),
+        (
+            {
+                "name": "Huge after",
+                "entity_id": backup_sensor,
+                "condition": "above",
+                "value": 5,
+                "level": "daily",
+                "after": 10**15,
+            },
+            "after_out_of_range",
+        ),
+        (
+            {
+                "name": "Huge step after",
+                "entity_id": backup_sensor,
+                "condition": "above",
+                "steps": [{"value": 5, "level": "daily", "after": 10**15}],
+            },
+            "after_out_of_range",
+        ),
+    ):
+        with pytest.raises(ServiceValidationError) as err:
+            await _call(hass, "set_own_check", **data)
+        assert err.value.translation_key == key, data
+
+
+async def test_stored_huge_values_do_not_break_setup_or_evaluation(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_storage: dict[str, Any],
+) -> None:
+    """#197: a stored settings file with huge `older_than` or `after` loads
+    cleanly (dropping the bad entries) and evaluation runs."""
+    freezer.move_to(T0)
+    backup = add_device(
+        hass,
+        "backup",
+        (("sensor", "last_successful_automatic_backup"),),
+        entry_type=dr.DeviceEntryType.SERVICE,
+        state=(T0 - timedelta(hours=40)).isoformat(),
+    )
+    lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
+    (backup_sensor,) = _ids(hass, backup)
+    backup_reg_id = er.async_get(hass).async_get(backup_sensor).id
+    hass_storage[SETTINGS_KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": SETTINGS_KEY,
+        "data": {
+            "checks": [
+                {
+                    "check": "value:backup",
+                    "scope": "all",
+                    "id": None,
+                    "limits": {"daily": 1e11},
+                },
+                {
+                    "check": "offline",
+                    "scope": "all",
+                    "id": None,
+                    "after": 10**15,
+                },
+                {
+                    "check": "offline",
+                    "scope": "device",
+                    "id": lamp.id,
+                    "level": "info",
+                },
+            ],
+            "mutes": [],
+            "own": [
+                {
+                    "check": "own:bad1",
+                    "name": "Too old",
+                    "sensors": [backup_reg_id],
+                    "condition": "older_than",
+                    "steps": [{"value": 1e11, "level": "daily", "after": 0}],
+                    "urgent": False,
+                },
+                {
+                    "check": "own:bad2",
+                    "name": "Too long",
+                    "sensors": [backup_reg_id],
+                    "condition": "above",
+                    "steps": [{"value": 5, "level": "daily", "after": 10**15}],
+                    "urgent": False,
+                },
+            ],
+        },
+    }
+
+    await _setup(hass, config_entry)
+    assert config_entry.state is ConfigEntryState.LOADED
+    assert config_entry.runtime_data.coordinator.last_update_success
+    # The built-in backup check ran without OverflowError, and the valid
+    # device setting survived.
+    assert _checks(hass, backup)["value:backup"]["level"] == "daily"
+    assert _offline(hass, lamp)["adjusted"] is True
+    response = await _call(hass, "get_settings")
+    assert len(response["checks"]) == 1
+    assert "own" not in response
+
+
+async def test_newly_reached_critical_waits_full_time_on_disk(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """#197: daily > 85 runs since 10:00, value rises to 92 at 10:19,
+    critical set to 91 (5 min) at 10:20: no critical before 10:25, and
+    daily stays due with its old start."""
+    t1000 = T0.replace(hour=10, minute=0)
+    freezer.move_to(t1000)
+    server = add_device(
+        hass,
+        "systemmonitor",
+        (("sensor", "disk_use_percent"),),
+        entry_type=dr.DeviceEntryType.SERVICE,
+        state="86",
+    )
+    (disk,) = _ids(hass, server)
+    await _setup(hass, config_entry)
+    # Start with daily > 85 only (no critical yet).
+    await _call(hass, "set_check", check="value:disk", limits={"daily": 85})
+    await _at(hass, freezer, t1000 - T0 + timedelta(minutes=5))
+    assert _checks(hass, server)["value:disk"]["level"] == "daily"
+    assert datetime.fromisoformat(_checks(hass, server)["value:disk"]["since"]) == t1000
+
+    # Value rises to 92 at 10:19.
+    freezer.move_to(t1000 + timedelta(minutes=19))
+    hass.states.async_set(disk, "92")
+    await hass.async_block_till_done()
+    assert _checks(hass, server)["value:disk"]["level"] == "daily"
+
+    # At 10:20 critical is set to 91 (built-in 5 min waiting time).
+    freezer.move_to(t1000 + timedelta(minutes=20))
+    await _call(
+        hass, "set_check", check="value:disk", limits={"daily": 85, "critical": 91}
+    )
+    # Daily stays due with its old start; critical must not fire before 10:25.
+    check = _checks(hass, server)["value:disk"]
+    assert check["level"] == "daily"
+    assert datetime.fromisoformat(check["since"]) == t1000
+    await _at(hass, freezer, t1000 - T0 + timedelta(minutes=24))
+    assert _checks(hass, server)["value:disk"]["level"] == "daily"
+    await _at(hass, freezer, t1000 - T0 + timedelta(minutes=25))
+    assert _checks(hass, server)["value:disk"]["level"] == "critical"
+
+
+async def test_changed_waiting_rule_restarts_from_the_change(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """#197: value 88 since 10:00, rule `above 85, after 10m` changed at 10:04
+    to `above 86, after 4m`: due at 10:08, not at 10:04. Also when a rule was
+    not holding yet (`above 90` -> `above 86`)."""
+    t1000 = T0.replace(hour=10, minute=0)
+    freezer.move_to(t1000)
+    device = _loaded(
+        hass,
+        add_device(
+            hass, "zha", (("sensor", None, "temperature"), LIGHT), state="88"
+        ),
+    )
+    sensor = _ids(hass, device)[0]
+    await _setup(hass, config_entry)
+
+    waiting = (
+        await _call(
+            hass,
+            "set_own_check",
+            name="Too warm",
+            entity_id=sensor,
+            condition="above",
+            value=85,
+            level="daily",
+            after=10,
+        )
+    )["check"]
+    quiet = (
+        await _call(
+            hass,
+            "set_own_check",
+            name="Way too warm",
+            entity_id=sensor,
+            condition="above",
+            value=90,
+            level="daily",
+            after=4,
+        )
+    )["check"]
+    assert _checks(hass, device)[waiting]["reason"] == "waiting"
+    assert _checks(hass, device)[quiet]["answer"] == "ok"
+    assert _checks(hass, device)[quiet]["reason"] is None
+
+    # At 10:04 both rules are changed to `above 86, after 4m`.
+    freezer.move_to(t1000 + timedelta(minutes=4))
+    await _call(
+        hass,
+        "set_own_check",
+        check=waiting,
+        name="Too warm",
+        entity_id=sensor,
+        condition="above",
+        value=86,
+        level="daily",
+        after=4,
+    )
+    await _call(
+        hass,
+        "set_own_check",
+        check=quiet,
+        name="Way too warm",
+        entity_id=sensor,
+        condition="above",
+        value=86,
+        level="daily",
+        after=4,
+    )
+    for key in (waiting, quiet):
+        assert _checks(hass, device)[key]["answer"] == "ok"
+        assert _checks(hass, device)[key]["reason"] == "waiting"
+
+    # Renaming alone does not restart the waiting time.
+    freezer.move_to(t1000 + timedelta(minutes=5))
+    await _call(
+        hass,
+        "set_own_check",
+        check=waiting,
+        name="Still too warm",
+        entity_id=sensor,
+        condition="above",
+        value=86,
+        level="daily",
+        after=4,
+    )
+
+    await _at(hass, freezer, t1000 - T0 + timedelta(minutes=7))
+    for key in (waiting, quiet):
+        assert _checks(hass, device)[key]["reason"] == "waiting"
+
+    await _at(hass, freezer, t1000 - T0 + timedelta(minutes=8))
+    for key in (waiting, quiet):
+        check = _checks(hass, device)[key]
+        assert check["level"] == "daily"
+        assert datetime.fromisoformat(check["since"]) == t1000 + timedelta(minutes=4)
+
+
+async def test_newly_reached_disk_limit_when_previously_ok_waits_full_time(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """#197: a built-in value check that was ok (`kept == {}`) waits its full
+    time from the change when a lowered limit is reached."""
+    t1000 = T0.replace(hour=10, minute=0)
+    freezer.move_to(t1000)
+    server = add_device(
+        hass,
+        "systemmonitor",
+        (("sensor", "disk_use_percent"),),
+        entry_type=dr.DeviceEntryType.SERVICE,
+        state="80",
+    )
+    await _setup(hass, config_entry)
+    assert _checks(hass, server)["value:disk"]["answer"] == "ok"
+    assert _checks(hass, server)["value:disk"]["reason"] is None
+
+    # At 10:10 the limit is lowered to 75 (5 min waiting time).
+    freezer.move_to(t1000 + timedelta(minutes=10))
+    await _call(
+        hass, "set_check", check="value:disk", limits={"daily": 75, "critical": 90}
+    )
+    assert _checks(hass, server)["value:disk"]["answer"] == "ok"
+    assert _checks(hass, server)["value:disk"]["reason"] == "waiting"
+    await _at(hass, freezer, t1000 - T0 + timedelta(minutes=14))
+    assert _checks(hass, server)["value:disk"]["reason"] == "waiting"
+    await _at(hass, freezer, t1000 - T0 + timedelta(minutes=15))
+    check = _checks(hass, server)["value:disk"]
+    assert check["level"] == "daily"
+    assert datetime.fromisoformat(check["since"]) == t1000 + timedelta(minutes=10)

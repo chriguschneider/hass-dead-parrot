@@ -317,6 +317,66 @@ Read 2026-12-31 in the source of Home Assistant 2026.12.4 (#99, #100).
   `update` entity is `on` while a newer version can be installed; a skipped
   version is `off`.
 
+## Update entities
+
+Read 2027-01-01 in the source of Home Assistant 2026.12.4 (ADR-0013), paths
+below `homeassistant/components/`.
+
+- **State** (`update/entity.py`, `UpdateEntity.state`): null without an
+  installed or latest version; `off` when the latest is skipped or equals the
+  installed one; else `on` if it is newer. When the two cannot be compared
+  (`AwesomeVersionCompareException`) `has_update` is true, so it is `on`.
+- **No release date** among the attributes: `auto_update`,
+  `display_precision`, `installed_version`, `in_progress`, `latest_version`,
+  `release_summary`, `release_url`, `skipped_version`, `title`,
+  `update_percentage`.
+- **`in_progress`** is the integration's own with the feature `PROGRESS`, else
+  true while the install call runs. Both are set to false when the call ends
+  (`async_install_with_progress`).
+- **`update.install`** (`update/services.py`) needs the feature `INSTALL`, is for
+  administrators (a call without a user is allowed, `helpers/service.py`), and
+  raises when nothing is offered or one is in progress. 2026.10.0 is the same in
+  these points.
+- **`shelly`** (`update.py`): the call only starts it. `in_progress` is true
+  until the device reports the end or connects again. The beta entity has the
+  translation key `beta_firmware` and is disabled by default. A sleeping device
+  has no `INSTALL`. First generation versions look like
+  `20230913-111730/v1.14.0-gcb84623`, a test version
+  `20231107-162609/v1.14.1-rc1-g0617c15` (`tests/components/shelly/test_update.py`).
+  A large update may take two steps (`nsteps`).
+- **`matter`** (`update.py`): looked for every 12 hours. `in_progress` comes
+  from the device (`OtaSoftwareUpdateRequestor.UpdateState`), so it is right
+  again after a restart. Raises when the device is not ready
+  (`UpdatePossible`). Ten seconds after an install it looks again, as some
+  devices need several versions in turn. When two versions have the same text
+  the latest gets its number in brackets. A source other than the main network
+  is named in the release notes only.
+- **`mqtt`, Zigbee2MQTT** (`mqtt/update.py`; `lib/extension/homeassistant.ts` and
+  `otaUpdate.ts` of Koenkk/zigbee2mqtt, commit 11eb3b11): the call only
+  publishes. `in_progress` is the state `updating`; after a failure the state is
+  `available` again. Versions are whole numbers. A sleeping device fails; its
+  *schedule* cannot be reached from the entity.
+- **`esphome`** (`update.py`): the entity of the dashboard is disabled by
+  default, compiles and uploads within the call, and waits without a limit for
+  a device in deep sleep. A device can have an `update` entity of its own too.
+- **`zha`, `zwave_js`** (`update.py`): the call lasts until the end. Z-Wave
+  offers the channel `stable` only and follows the progress only during the
+  call, so not after a restart.
+- **Not for unattended installs:** `unifi`, `smlight`, `synology_dsm`, `hassio`
+  have update entities for network equipment, a radio, storage and Home
+  Assistant with its apps. The devices of HACS are services
+  (`custom_components/hacs/entity.py`).
+- **Child devices** (`helpers/device_registry.py`): the channels of a Shelly with
+  several are `ChildDeviceInfo` with `parent_device_id`, not `via_device_id`
+  (`shelly/utils.py`), so a door can be on a child while the update is on the
+  parent. `async_entries_for_parent_device` lists them, in 2026.10.0 too. Nodes
+  of Z-Wave, ZHA, Zigbee2MQTT and bridged Matter devices have `via_device_id`.
+- **A switch shown as something else** (`switch_as_x/entity.py`) adds a `cover`,
+  `lock` or `valve` to the device of the switch.
+- **Blueprints** (`blueprint/models.py`, `async_populate`): copied only from the
+  folder of the integration whose domain the blueprint has (`automation`), not
+  from a custom integration.
+
 ## Library of Battery Notes
 
 - **Read:** 2026-12-31, `library/library.json` of

@@ -9,12 +9,17 @@ release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Setup → Groups: every group has its own page.** The list only leads on; a press on a row opens the group with *When offline*, *Waiting time*, its devices and, for a group of your own, *Name and devices* and *Delete group*. Each setting works at once. A group of your own is made and renamed on a page of its own, and the pages have addresses that work with Back. *Frontend only (browser reload).*
 ### Added
 
 - **Setup: a new installation is set up step by step.** Until the five steps are finished, or the options are saved once, Dead Parrot sends no message; at the end it looks at once. The new actions `dead_parrot.set_watching` (leave devices out, check them again, switch radios) and `dead_parrot.set_setup` come with it, and the tab *Setup* carries the devices, battery types and steps for the page. An installation that existed before is set up. *Requires restart.*
 
 ### Fixed
 
+- **A very large limit or waiting time is refused instead of breaking the checks.** `older_than` takes at most 10 years (87,600 hours); a larger value already stored is dropped at the next start, with a warning in the log. *Requires restart.*
+- **A changed rule no longer reports a newly reached level at once.** A level that the change reaches for the first time, or a changed limit that was still waiting, waits its full time from the change; a level that was already due keeps running. *Requires restart.*
 - **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*
 
 ## [v0.1.0-beta.4] — 2027-01-02

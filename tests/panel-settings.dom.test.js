@@ -6,7 +6,7 @@ import { PANEL_TAG } from '../custom_components/dead_parrot/frontend/panel/dead-
 import { untilText } from '../custom_components/dead_parrot/frontend/panel/settings.js';
 import * as kept from '../custom_components/dead_parrot/frontend/panel/state.js';
 import { labels } from '../custom_components/dead_parrot/frontend/panel/texts.js';
-import { tabOfPath } from '../custom_components/dead_parrot/frontend/panel/tabs.js';
+import { knownPath, partOfPath, tabOfPath } from '../custom_components/dead_parrot/frontend/panel/tabs.js';
 
 const messages = (over = {}) => ({
   targets: [
@@ -167,7 +167,18 @@ describe('the address', () => {
 
   it('knows only the areas that work', () => {
     expect(tabOfPath('/dead_parrot/setup/messages').key).toBe('settings');
-    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['messages', 'groups', 'muted']);
+    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['messages', 'groups', 'muted', 'newgroup']);
+    expect(tabOfPath('/dead_parrot/setup').idParts).toEqual(['group', 'editgroup']);
+  });
+
+  it('knows a group or its form by an id, and nothing else with one', () => {
+    for (const path of ['/setup/group/g_wifi', '/setup/editgroup/g_wifi', '/setup/newgroup', '/setup/groups/']) {
+      expect(knownPath(`/dead_parrot${path}`), path).toBe(true);
+    }
+    for (const path of ['/setup/group', '/setup/group/', '/setup/group/a/b', '/setup/newgroup/x', '/setup/messages/x', '/setup/other/x']) {
+      expect(knownPath(`/dead_parrot${path}`), path).toBe(false);
+    }
+    expect(partOfPath('/dead_parrot/setup/group/g_wifi')).toBe('group/g_wifi');
   });
 
   it('goes back with the arrow and with the Back button, the focus on the row', async () => {

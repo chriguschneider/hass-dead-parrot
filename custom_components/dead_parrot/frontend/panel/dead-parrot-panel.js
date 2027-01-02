@@ -19,7 +19,7 @@ export const SHAPES_AFTER = 1000;
 export const STYLE = `
 :host{--page-width:1240px;--accent:var(--ha-family-accent,#44739e);--accent-text:var(--ha-family-accent-text,#44739e);--accent-soft:rgba(68,115,158,.15);--primary-color:var(--accent);
 --ok:#44739e;--ok-soft:rgba(132,209,253,.27);--notice:#ff9800;--notice-soft:rgba(255,152,0,.2);--problem:#db4437;--problem-soft:rgba(219,68,55,.17);--danger:#c62828;
---soft:rgba(0,0,0,.065);--soft-strong:rgba(0,0,0,.13);--field-line:rgba(0,0,0,.5);
+--soft:rgba(0,0,0,.065);--soft-strong:rgba(0,0,0,.13);--field-line:rgba(0,0,0,.5);--s1:4px;--s2:8px;--s3:16px;--s4:24px;--part:8px;--box:16px;--tap:44px;--on-accent:#fff;
 --hatch:repeating-linear-gradient(135deg,var(--soft-strong) 0 2px,transparent 2px 8px);
 display:block;height:calc(100vh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));height:calc(100dvh - var(--safe-area-inset-top,0px) - var(--safe-area-inset-bottom,0px));overflow:hidden;box-sizing:border-box;font-size:15px;line-height:1.4;color:var(--primary-text-color);background:var(--primary-background-color);accent-color:var(--accent)}
 :host(.dark){--accent-text:var(--ha-family-accent-text,#84d1fd);--accent-soft:rgba(132,209,253,.17);--soft:rgba(255,255,255,.1);--soft-strong:rgba(255,255,255,.2);--field-line:rgba(255,255,255,.5)}
@@ -158,6 +158,18 @@ i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
 .way-back{display:flex;align-items:center;gap:12px;min-height:44px}
 .way-back h1{flex:1;min-width:0}
 .way-back .icon{flex:none;border-radius:50%;background:var(--soft)}
+/* Settings, unchanged from design.css (the shared design) */
+.setting{flex-wrap:wrap}
+.row.setting>.t{flex:1 1 150px}
+.setting:has(>.control>.switch:only-child){flex-wrap:nowrap}
+.setting>.control{margin-left:auto;max-width:100%;display:flex;align-items:center;gap:var(--s2)}
+.stepper{display:inline-flex;align-items:center;gap:var(--s1)}
+.stepper .value{min-width:64px;text-align:center;font-weight:600}
+.select{position:relative;display:inline-flex;align-items:center;max-width:100%;border-radius:99px;background:var(--soft)}
+.select select{appearance:none;font:inherit;color:inherit;min-height:var(--tap);max-width:100%;padding:0 40px 0 16px;border:0;border-radius:99px;background:none}
+.select option{background:var(--card-background-color)}
+.select .symbol{position:absolute;right:12px;pointer-events:none}
+.row.pale>:not(.btn){opacity:.6}
 `;
 
 /** The menu button is there when narrow or the sidebar is always hidden, never in kiosk mode. */
