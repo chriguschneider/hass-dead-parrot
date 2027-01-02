@@ -141,19 +141,6 @@ def _limits_in_range(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-def _coerce(kind: type[int] | type[float]) -> vol.All:
-    """`vol.Coerce`, which lets the `OverflowError` of an infinite or huge
-    number through (#197)."""
-
-    def finite(value: Any) -> Any:
-        try:
-            return kind(value)
-        except OverflowError as err:
-            raise vol.Invalid("number out of range") from err
-
-    return vol.All(finite)
-
-
 def _coerce(kind: type[int] | type[float]) -> Callable[[Any], int | float]:
     """`vol.Coerce`, which lets the `OverflowError` of an infinite or huge
     number through (#197)."""
