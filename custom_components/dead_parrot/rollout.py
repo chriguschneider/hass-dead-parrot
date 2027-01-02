@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.const import STATE_ON, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -30,6 +31,9 @@ if TYPE_CHECKING:
 # The reasons that do not depend on the version offered now: what decides
 # whether a device can have the controls of *Updates* (ADR-0013 section 1).
 _STATIC = frozenset({updates.INTEGRATION, updates.HANGS_ON_IT, updates.KIND})
+
+# What every update is until the settings exist (ADR-0013 section 1).
+MANUAL = "manual"
 
 
 @dataclass
@@ -137,9 +141,9 @@ class Rollout:
             installed=_text(attributes.get("installed_version")),
             latest=_text(latest),
             integration=entry.platform,
-            device_id=None if entry.device_id is None else self._watcher.main_of(
-                entry.device_id
-            ),
+            device_id=None
+            if entry.device_id is None
+            else self._watcher.main_of(entry.device_id),
             manufacturer=None if device is None else device.manufacturer,
             model=None if device is None else device.model,
             translation_key=entry.translation_key,
@@ -168,6 +172,51 @@ class Rollout:
             if state.state == STATE_ON
         )
         return [u for u in found if u is not None]
+
+    @callback
+    def listing(self) -> list[dict[str, Any]]:
+        """Every open update as `get_updates` shows it (ADR-0013 section 7).
+
+        Everything is `manual` until the settings exist. `why` is the reason of
+        `why_not`, None when it could be automatic.
+        """
+        registries = _Registries.read(self.hass)
+        area_reg = ar.async_get(self.hass)
+        found = []
+        for entity_id, state in self._entities():
+            if state.state != STATE_ON:
+                continue
+            update = self._open_update(entity_id, state, registries)
+            if update is None:
+                continue
+            entry = registries.ent_reg.async_get(entity_id)
+            device = (
+                None
+                if entry is None or entry.device_id is None
+                else registries.dev_reg.async_get(entry.device_id)
+            )
+            area_id = entry.area_id if entry is not None else None
+            if area_id is None and device is not None:
+                area_id = device.area_id
+            area = None if area_id is None else area_reg.async_get_area(area_id)
+            first_seen = self.seen.get(updates.seen_key(update))
+            found.append(
+                {
+                    "entity_id": entity_id,
+                    "device_id": update.device_id,
+                    "name": update.name,
+                    "area": None if area is None else area.name,
+                    "installed_version": update.installed,
+                    "latest_version": update.latest,
+                    "first_seen": None
+                    if first_seen is None
+                    else first_seen.isoformat(),
+                    "mode": MANUAL,
+                    "why": updates.why_not(update),
+                }
+            )
+        found.sort(key=lambda u: (u["name"], u["entity_id"]))
+        return found
 
     @callback
     def could_be_automatic(self, device_id: str) -> bool:

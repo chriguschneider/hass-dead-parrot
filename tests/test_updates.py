@@ -92,7 +92,7 @@ async def test_300_open_updates_are_information_only(
     calls = _phone(hass)
     # A watched device that is fine: the house is `ok`, not `unknown`.
     _loaded(hass, add_device(hass, "zwave_js", (("lock", None),), state="locked"))
-    shelly =_with_updates(hass, "shelly", 200, state="off")
+    shelly = _with_updates(hass, "shelly", 200, state="off")
     hacs = _with_updates(hass, "hacs", 70, state="off")
     hassio = _with_updates(hass, "hassio", 30, state="off")
     hass.config_entries.async_update_entry(config_entry, options=_options(PHONE))

@@ -15,6 +15,8 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
 from custom_components.dead_parrot.const import CONF_EXCLUDED_DEVICES
 
 from .helpers import BLUETOOTH, FakeBluetooth, add_signal_sensor, bluetooth_address
+from .test_devices import _setup, _unmark_sources  # noqa: F401
+from .test_rollout import _device
 
 SECRET = "s3cr3t-api-key"
 
@@ -105,3 +107,19 @@ async def test_diagnostics_redact_excluded_devices(
     dumped = json.dumps(result)
     for device_id in excluded:
         assert device_id not in dumped
+
+
+async def test_diagnostics_count_open_updates_by_reason(
+    hass: HomeAssistant,
+    hass_client,
+    config_entry: MockConfigEntry,
+) -> None:
+    _device(hass, "zwave_js")
+    _device(hass, "unifi", model="Switch")
+    _device(hass, "unifi", model="Switch 2")
+    await _setup(hass, config_entry)
+
+    result = await get_diagnostics_for_config_entry(hass, hass_client, config_entry)
+
+    assert result["open_updates"] == {"none": 1, "integration": 2}
+    assert "Switch" not in json.dumps(result["open_updates"])

@@ -113,10 +113,7 @@ def kind(check: str) -> str:
         return check
     if _FAULT_NAME.match(check):
         return FAULT
-    if (
-        _VALUE_NAME.match(check)
-        and check.removeprefix(f"{VALUE}:") in VALUE_CONDITIONS
-    ):
+    if _VALUE_NAME.match(check) and check.removeprefix(f"{VALUE}:") in VALUE_CONDITIONS:
         return VALUE
     raise Invalid("unknown_check", check=check)
 
@@ -200,9 +197,7 @@ def validate(check: str, scope: str, setting: Setting) -> None:
             raise Invalid("limits_and_level")
 
 
-def _validate_value_limits(
-    check: str, limits: tuple[tuple[float, Level], ...]
-) -> None:
+def _validate_value_limits(check: str, limits: tuple[tuple[float, Level], ...]) -> None:
     condition = VALUE_CONDITIONS[check.removeprefix(f"{VALUE}:")]
     if condition not in value.NUMBERS:
         raise Invalid("limits_not_for_check", check=check)
@@ -485,8 +480,7 @@ class Settings:
     ) -> bool:
         """True when any setting applies."""
         return any(
-            k in self.checks
-            for k in self._keys(check, device_id, sensor_id, group_id)
+            k in self.checks for k in self._keys(check, device_id, sensor_id, group_id)
         )
 
     def with_fields(self, key: Key, setting: Setting) -> Settings:

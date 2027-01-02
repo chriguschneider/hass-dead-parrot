@@ -300,8 +300,7 @@ def check_notes(raw: Any) -> Entry:
     match = {
         key: raw[key]
         for key in (MANUFACTURER, MODEL, MODEL_ID, HW_VERSION, MODEL_MATCH_METHOD)
-        if key in raw
-        and not (key in (MODEL_ID, HW_VERSION) and raw[key] in ("", None))
+        if key in raw and not (key in (MODEL_ID, HW_VERSION) and raw[key] in ("", None))
     }
     kind = raw.get(NOTES_TYPE)
     if isinstance(kind, str) and kind.strip().casefold() == MANUAL.casefold():

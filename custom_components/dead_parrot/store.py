@@ -320,9 +320,7 @@ class SettingsStore:
     """Load and save `.storage/dead_parrot.settings` (#50)."""
 
     def __init__(self, hass: HomeAssistant) -> None:
-        self._store: Store[dict[str, Any]] = Store(
-            hass, SETTINGS_VERSION, SETTINGS_KEY
-        )
+        self._store: Store[dict[str, Any]] = Store(hass, SETTINGS_VERSION, SETTINGS_KEY)
 
     async def async_load(self) -> settings.Settings:
         """The stored settings; unreadable parts are dropped one by one."""
@@ -405,9 +403,7 @@ class MessagesStore:
     """Load and save `.storage/dead_parrot.messages`: what was sent (#52)."""
 
     def __init__(self, hass: HomeAssistant) -> None:
-        self._store: Store[dict[str, Any]] = Store(
-            hass, MESSAGES_VERSION, MESSAGES_KEY
-        )
+        self._store: Store[dict[str, Any]] = Store(hass, MESSAGES_VERSION, MESSAGES_KEY)
 
     async def async_load(self) -> messages.State:
         """What was sent; unreadable parts are dropped one by one."""

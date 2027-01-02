@@ -284,15 +284,11 @@ def async_discover(
         if old in devices or old in left_out:
             continue
         linked = {old, *members}
-        moved_to = next(
-            (d.id for d in devices.values() if d.members & linked), None
-        )
+        moved_to = next((d.id for d in devices.values() if d.members & linked), None)
         if moved_to is not None:
             moved[old] = moved_to
     found_names = {
-        s.registry_id: s.name
-        for d in devices.values()
-        for s in (*d.faults, *d.values)
+        s.registry_id: s.name for d in devices.values() for s in (*d.faults, *d.values)
     }
     return Found(devices, frozenset(left_out), moved, found_names)
 
@@ -357,9 +353,7 @@ def _groups(candidates: list[_Candidate]) -> list[list[_Candidate]]:
     return list(groups.values())
 
 
-def _main(
-    group: list[_Candidate], mains: Collection[str]
-) -> _Candidate | None:
+def _main(group: list[_Candidate], mains: Collection[str]) -> _Candidate | None:
     """The entry that carries the health: the one chosen before while it is
     eligible (#59), else not a network client, then the one with the most
     entities of its own, then the oldest."""

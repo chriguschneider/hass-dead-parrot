@@ -368,9 +368,12 @@ async def test_no_state_write_without_a_change(
         hass.states.async_set(sensor.entity_id, str(-51 - n % 2))
         await _check_at(hass, config_entry, freezer, 15 + 4 * n)
     assert writes == []
-    assert hass.states.get(_health_id(hass, sensor)).attributes["checks"][
-        "signal"
-    ]["value"] == -50.0
+    assert (
+        hass.states.get(_health_id(hass, sensor)).attributes["checks"]["signal"][
+            "value"
+        ]
+        == -50.0
+    )
 
     # An hour after the last write, the value is written, once.
     hass.states.async_set(sensor.entity_id, "-53")
@@ -378,9 +381,12 @@ async def test_no_state_write_without_a_change(
     await _check_at(hass, config_entry, freezer, 70)
     # The value is an attribute of the device; the house did not change.
     assert writes == [_health_id(hass, sensor)]
-    assert hass.states.get(_health_id(hass, sensor)).attributes["checks"][
-        "signal"
-    ]["value"] == -53.0
+    assert (
+        hass.states.get(_health_id(hass, sensor)).attributes["checks"]["signal"][
+            "value"
+        ]
+        == -53.0
+    )
 
 
 async def test_a_new_answer_is_written_at_once(

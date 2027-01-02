@@ -273,9 +273,7 @@ async def test_the_devices_to_choose_from(
     freezer.move_to(clock.start)
     dev_reg = dr.async_get(hass)
     garden = ar.async_get(hass).async_create("Garden")
-    dev_reg.async_update_device(
-        main.id, name_by_user="garden lamp", area_id=garden.id
-    )
+    dev_reg.async_update_device(main.id, name_by_user="garden lamp", area_id=garden.id)
     dev_reg.async_update_device(lock.id, name_by_user="Front door")
     await _setup(hass, config_entry)
     locks = _group_ids(config_entry)["locks"]

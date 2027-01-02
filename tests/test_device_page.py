@@ -291,12 +291,14 @@ async def test_a_mute_without_an_end_over_a_restart(
     _muted()
 
     devices = await _call(hass, "get_devices")
-    assert {
-        k: _device_of(devices, lamp)[k] for k in ("muted", "muted_until")
-    } == {"muted": True, "muted_until": None}
-    assert {
-        k: _device_of(devices, other)[k] for k in ("muted", "muted_until")
-    } == {"muted": False, "muted_until": None}
+    assert {k: _device_of(devices, lamp)[k] for k in ("muted", "muted_until")} == {
+        "muted": True,
+        "muted_until": None,
+    }
+    assert {k: _device_of(devices, other)[k] for k in ("muted", "muted_until")} == {
+        "muted": False,
+        "muted_until": None,
+    }
     settings = await _call(hass, "get_settings")
     assert [(m["device_id"], m["check"], m["until"]) for m in settings["mutes"]] == [
         (lamp.id, None, None)
@@ -334,9 +336,7 @@ async def test_old_settings_store_loads_unchanged(
     lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
     until = T0 + timedelta(days=3)
     old = {
-        "checks": [
-            {"check": "offline", "scope": "device", "id": lamp.id, "after": 60}
-        ],
+        "checks": [{"check": "offline", "scope": "device", "id": lamp.id, "after": 60}],
         "mutes": [{"device": lamp.id, "check": None, "until": until.isoformat()}],
     }
     hass_storage[SETTINGS_KEY] = {

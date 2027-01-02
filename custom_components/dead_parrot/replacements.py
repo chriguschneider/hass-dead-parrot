@@ -193,7 +193,4 @@ def _is_new_firmware(event_data: Mapping) -> bool:
     """`changes` holds the old values (docs/upstream.md, "Devices"); a first
     version is no new one."""
     changes = event_data.get("changes") or {}
-    return (
-        event_data.get("action") == "update"
-        and changes.get(SW_VERSION) is not None
-    )
+    return event_data.get("action") == "update" and changes.get(SW_VERSION) is not None

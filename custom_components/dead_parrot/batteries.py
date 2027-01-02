@@ -90,8 +90,10 @@ class Battery:
         return self.replaced[-1] if self.replaced else None
 
     def is_empty(self) -> bool:
-        return self.type is None and self.quantity is None and (
-            self.note is None and not self.replaced
+        return (
+            self.type is None
+            and self.quantity is None
+            and (self.note is None and not self.replaced)
         )
 
 
@@ -421,9 +423,7 @@ def _from_record(record: Any) -> Battery:
         note=note,
         replaced=replaced,
         deleted=None if deleted is None else _moment(deleted),
-        detected=tuple(
-            sorted(m for m in map(_moment, detected) if m in replaced)
-        ),
+        detected=tuple(sorted(m for m in map(_moment, detected) if m in replaced)),
     )
 
 

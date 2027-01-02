@@ -101,7 +101,7 @@ DEFAULT_SUMMARY_TIME = "08:00:00"
 # It is not in the form of the gear, but the gear keeps it.
 CONF_PLAIN = "plain"
 
-DEFAULT_GONE_AFTER_MINUTES =int(GONE_AFTER.total_seconds() // 60)
+DEFAULT_GONE_AFTER_MINUTES = int(GONE_AFTER.total_seconds() // 60)
 GONE_AFTER_RANGE = (1, 1440)
 # Same number as incidents.SHARED_MIN_DEVICES (ADR-0004); a test keeps them equal.
 DEFAULT_SHARED_MIN_DEVICES = 5

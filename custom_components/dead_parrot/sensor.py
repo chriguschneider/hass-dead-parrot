@@ -147,8 +147,7 @@ class IncidentsSensor(
         groups = Counter(group(rid, c, state) for rid, c in checks.items())
         return {
             "incidents": [
-                incident_attributes(self.hass, i, checks, now)
-                for i in state.incidents
+                incident_attributes(self.hass, i, checks, now) for i in state.incidents
             ],
             "better": better_attributes(self.hass, checks),
             "watched": len(checks),

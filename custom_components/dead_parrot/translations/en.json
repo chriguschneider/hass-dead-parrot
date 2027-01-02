@@ -655,6 +655,10 @@
       "name": "Get batteries",
       "description": "Returns every device with a battery: level, type, quantity, note and every change. For administrators."
     },
+    "get_updates": {
+      "name": "Get updates",
+      "description": "Returns every open update of a device with its versions, when it was first seen, its mode (manual for now) and why it cannot be automatic. For administrators."
+    },
     "answer_battery_change": {
       "name": "Answer battery change",
       "description": "Answers the open question whether the battery of a device was changed, as Yes and No on the device page and on the phone do. Refused without an open question. For administrators.",

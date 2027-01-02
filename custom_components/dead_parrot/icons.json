@@ -64,6 +64,9 @@
     },
     "get_devices": {
       "service": "mdi:format-list-bulleted"
+    },
+    "get_updates": {
+      "service": "mdi:update"
     }
   }
 }

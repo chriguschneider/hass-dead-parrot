@@ -190,9 +190,7 @@ def test_critical_is_quick_for_the_library_too() -> None:
     # Critical set by the user without a waiting time, the library's one
     # comes after it: quick.
     found = Settings({Key("offline", DEVICE, "dev"): critical})
-    assert found.quick(
-        "offline", "dev", library=Setting(after=timedelta(hours=1))
-    )
+    assert found.quick("offline", "dev", library=Setting(after=timedelta(hours=1)))
 
 
 def test_the_shipped_file_has_no_offline_yet() -> None:

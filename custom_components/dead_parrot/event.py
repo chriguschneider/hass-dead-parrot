@@ -47,9 +47,7 @@ class IncidentEvent(DeadParrotEntity, EventEntity):
         )
 
     @callback
-    def _async_step(
-        self, step: incidents.Step, checks: dict[str, DeviceCheck]
-    ) -> None:
+    def _async_step(self, step: incidents.Step, checks: dict[str, DeviceCheck]) -> None:
         incident = step.incident
         attributes = incident_attributes(self.hass, incident, checks, dt_util.now())
         attributes["end"] = None if incident.end is None else incident.end.isoformat()

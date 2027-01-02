@@ -157,9 +157,7 @@ class House:
     questions: Sequence[Question] = ()
     grace: bool = False
     grace_end: datetime | None = None
-    dropouts_over: Mapping[str, tuple[datetime, datetime]] = field(
-        default_factory=dict
-    )
+    dropouts_over: Mapping[str, tuple[datetime, datetime]] = field(default_factory=dict)
     # The setting `plain`: no expressions (ADR-0014 section 10).
     plain: bool = False
 
@@ -669,9 +667,7 @@ class _Words:
             for name, _ in shown
         ]
         if (last := self.dropped.get(device_id)) is not None:
-            found.append(
-                texts.dropped_sentence(last, self.lang, self.now, self.names)
-            )
+            found.append(texts.dropped_sentence(last, self.lang, self.now, self.names))
         return found
 
     def device(

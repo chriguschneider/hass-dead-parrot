@@ -63,9 +63,7 @@ def _replay():
         report = {}
         for name, series in devices.items():
             open_in = state.open_problem(name)
-            frozen = (
-                (open_in.members[name].start - FIRST_DAY).days if open_in else None
-            )
+            frozen = (open_in.members[name].start - FIRST_DAY).days if open_in else None
             result = baseline.evaluate(series[:day], series[day], series[day], frozen)
             if open_in is not None:
                 status = (
@@ -143,9 +141,7 @@ def test_fifth_device_after_25_hours_stays_single():
 def test_two_radios_at_once():
     state = State()
     report = {**_wifi(*[WEAKER] * 5)}
-    report.update(
-        {f"bt_{n}": Device("bluetooth", WEAKER) for n in range(5)}
-    )
+    report.update({f"bt_{n}": Device("bluetooth", WEAKER) for n in range(5)})
     steps = update(state, T0, report)
     assert _kinds(steps) == [OPENED, OPENED]
     assert {s.incident.radio for s in steps} == {"wifi", "bluetooth"}

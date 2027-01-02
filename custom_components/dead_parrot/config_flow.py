@@ -202,9 +202,7 @@ class IntegrationOptionsFlow(OptionsFlow):
                                 SelectSelectorConfig(
                                     options=targets_offered(
                                         self.hass,
-                                        self.config_entry.options.get(
-                                            CONF_TARGETS, ()
-                                        ),
+                                        self.config_entry.options.get(CONF_TARGETS, ()),
                                     ),
                                     multiple=True,
                                     custom_value=True,
@@ -252,7 +250,7 @@ class IntegrationOptionsFlow(OptionsFlow):
                         CONF_LANGUAGE,
                     )
                     if key in options
-                }
+                },
             }
         return self.async_show_form(
             step_id="init",

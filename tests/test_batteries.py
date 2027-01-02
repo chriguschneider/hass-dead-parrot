@@ -121,9 +121,7 @@ def test_a_deleted_device_keeps_its_data_for_30_days() -> None:
 def test_stored_and_read_back() -> None:
     found = Batteries(
         {
-            "d": Battery(
-                "AAA", 2, "Note", (NOW - timedelta(days=1), NOW), deleted=NOW
-            ),
+            "d": Battery("AAA", 2, "Note", (NOW - timedelta(days=1), NOW), deleted=NOW),
             "e": Battery(replaced=(NOW,)),
         }
     )
@@ -196,9 +194,7 @@ def test_the_type_of_the_same_model_is_the_one_entered_most() -> None:
             "e": Battery("AA"),
         }
     )
-    assert batteries.same_model(models, found) == {
-        MODEL: Kind("AAA", 2, SAME_MODEL)
-    }
+    assert batteries.same_model(models, found) == {MODEL: Kind("AAA", 2, SAME_MODEL)}
     # A tie: the first by text.
     found.devices["b"] = Battery("CR2450")
     assert batteries.same_model(models, found)[MODEL] == Kind("AAA", 2, SAME_MODEL)

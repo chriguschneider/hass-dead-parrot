@@ -552,9 +552,7 @@ def to_json(state: State) -> dict[str, Any]:
             None if state.summary_day is None else state.summary_day.isoformat()
         ),
         "asked": {tag: list(ids) for tag, ids in sorted(state.asked.items())},
-        "asked_day": (
-            None if state.asked_day is None else state.asked_day.isoformat()
-        ),
+        "asked_day": (None if state.asked_day is None else state.asked_day.isoformat()),
         "asked_today": state.asked_today,
         "told": [
             {"device": device_id, "moment": moment.isoformat()}

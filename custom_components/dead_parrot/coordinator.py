@@ -90,6 +90,7 @@ def async_note_start(hass: HomeAssistant) -> datetime:
     end = hass.data[_GRACE_END] = dt_util.utcnow() + STARTUP_GRACE
     return end
 
+
 # ADR-0003: better than usual for 14 days is no news any more.
 BETTER_NEWS_DAYS = 14
 
@@ -843,9 +844,7 @@ def results_by_device(
     for check in checks.values():
         results = devices.setdefault(check.device_id, {})
         for name, result in check.results.items():
-            results[name] = (
-                worse(results[name], result) if name in results else result
-            )
+            results[name] = worse(results[name], result) if name in results else result
     return devices
 
 

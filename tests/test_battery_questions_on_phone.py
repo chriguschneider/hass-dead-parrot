@@ -117,9 +117,7 @@ def test_a_closed_question_is_cleared_once() -> None:
     state = State()
     garden = _question("q1")
     _decide(state, questions=[garden])
-    assert _decide(state, questions=[]) == [
-        Message(CLEAR, "dead_parrot_question_q1")
-    ]
+    assert _decide(state, questions=[]) == [Message(CLEAR, "dead_parrot_question_q1")]
     assert _decide(state, questions=[]) == []
 
 
@@ -263,8 +261,7 @@ def test_the_text_of_five_questions(lang: str, text: str) -> None:
         ("en", "Garden sensor: battery change on 3 November entered without asking"),
         (
             "de",
-            "Garden sensor: Batteriewechsel am 3. November ohne Rückfrage "
-            "eingetragen",
+            "Garden sensor: Batteriewechsel am 3. November ohne Rückfrage eingetragen",
         ),
     ],
 )
@@ -358,7 +355,7 @@ async def test_yes_on_the_phone_enters_the_change_and_clears_it(
     mail = async_mock_service(hass, "notify", "test_mail")
     garden = _garden(hass)
     _history(hass, garden)
-    _targets(hass, config_entry,PHONE, MAIL)
+    _targets(hass, config_entry, PHONE, MAIL)
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
 
@@ -432,7 +429,7 @@ async def test_no_on_the_phone_enters_nothing(
     phone = _phone(hass)
     garden = _garden(hass)
     _history(hass, garden)
-    _targets(hass, config_entry,PHONE, **{CONF_LANGUAGE: "de"})
+    _targets(hass, config_entry, PHONE, **{CONF_LANGUAGE: "de"})
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
     [asked] = _asked(phone)
@@ -453,7 +450,7 @@ async def test_a_wrong_an_old_or_another_action_changes_nothing(
     phone = _phone(hass)
     garden = _garden(hass)
     _history(hass, garden)
-    _targets(hass, config_entry,PHONE)
+    _targets(hass, config_entry, PHONE)
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
     [asked] = _asked(phone)
@@ -484,7 +481,7 @@ async def test_an_answer_on_the_page_clears_the_phone(
     phone = _phone(hass)
     garden = _garden(hass)
     _history(hass, garden)
-    _targets(hass, config_entry,PHONE)
+    _targets(hass, config_entry, PHONE)
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
     [asked] = _asked(phone)
@@ -500,7 +497,7 @@ async def test_sent_once_over_a_reload_and_a_restart(
     phone = _phone(hass)
     garden = _garden(hass)
     _history(hass, garden)
-    _targets(hass, config_entry,PHONE)
+    _targets(hass, config_entry, PHONE)
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
     assert len(_asked(phone)) == 1
@@ -527,7 +524,7 @@ async def test_four_devices_on_one_day_are_one_notification(
     devices = [_with_battery(hass) for _ in range(4)]
     for device in devices:
         _history(hass, device)
-    _targets(hass, config_entry,PHONE)
+    _targets(hass, config_entry, PHONE)
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
     [asked] = _asked(phone)
@@ -554,7 +551,7 @@ async def test_three_devices_are_three_notifications(
     devices = [_with_battery(hass) for _ in range(3)]
     for device in devices:
         _history(hass, device)
-    _targets(hass, config_entry,PHONE)
+    _targets(hass, config_entry, PHONE)
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
     asked = _asked(phone)
@@ -583,7 +580,7 @@ async def test_the_listener_goes_with_the_entry(
 ) -> None:
     freezer.move_to(RUN - timedelta(hours=1))
     _phone(hass)
-    _targets(hass, config_entry,PHONE)
+    _targets(hass, config_entry, PHONE)
     await _setup(hass, config_entry)
     assert hass.bus.async_listeners()[EVENT_ACTION] == 1
     assert await hass.config_entries.async_reload(config_entry.entry_id)
@@ -608,7 +605,7 @@ async def test_a_failing_target_is_tried_again_like_a_summary(
     hass.services.async_register("notify", "test_mail", _fail)
     garden = _garden(hass)
     _history(hass, garden)
-    _targets(hass, config_entry,MAIL, PHONE)
+    _targets(hass, config_entry, MAIL, PHONE)
     await _setup(hass, config_entry)
     await _at(hass, freezer, RUN)
     assert len(tries) == 1
@@ -625,7 +622,7 @@ async def test_a_change_entered_by_itself_waits_for_a_summary(
     phone = _phone(hass)
     garden = _garden(hass)
     _history(hass, garden)
-    _targets(hass, config_entry,PHONE)
+    _targets(hass, config_entry, PHONE)
     coordinator = await _setup(hass, config_entry)
     coordinator.devices.batteries.streak = 5
     await _at(hass, freezer, RUN)
