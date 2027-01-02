@@ -1220,7 +1220,8 @@ async def test_the_setup_tab(
             "until": None,
         },
     ]
-    assert content["areas"] == {
+    # `devices` and `batteries` are checked in test_setup_server.py.
+    assert {k: content["areas"][k] for k in ("messages", "groups", "muted")} == {
         "messages": "1 Empfänger, Sammelmeldung um 08:00",
         "groups": "3 Gruppen",
         "muted": "3 Probleme",
