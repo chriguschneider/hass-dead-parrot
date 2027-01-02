@@ -170,3 +170,8 @@ Decided by: ADR-0011, ADR-0012.
 
 What this ADR leaves to the card for later comes to the page in the sidebar.
 Decided by: ADR-0014.
+
+## Amendment 2027-01-01: updates (ADR-0013)
+
+A device whose updates can be installed automatically gets a `select` "Updates"
+(`select.<device>_updates`), with the rules of section 2. Decided by: ADR-0013.

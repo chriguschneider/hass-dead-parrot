@@ -74,3 +74,11 @@ The start and the end of a dropout problem that is over are kept in
 `.storage/dead_parrot.devices` until 24 hours after the last dropout, so that the
 page can still show it. Why an integration is not loaded is read from its config
 entry and shown on the page only; it is not stored. Decided by: ADR-0014.
+
+## Amendment 2027-01-01: updates (ADR-0013)
+
+The attributes of `update` entities are an additional input. Still nothing is
+installed: `dead_parrot.take_update` only says which update is next, and an
+automation of the user installs it. Stored in `.storage/dead_parrot.updates` are
+when a version was first seen per model, the running install and failed
+attempts; it is no history of states. Decided by: ADR-0013.
