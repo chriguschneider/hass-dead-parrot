@@ -176,6 +176,7 @@ custom_components/dead_parrot/
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── replacement.py       # was the battery changed: the rule of ADR-0011 (pure)
 ├── questions.py         # ask about a battery change, answers, when to stop (pure)
+├── updates.py           # updates one after the other: why not, order, judgement, queue (ADR-0013, pure)
 ├── library.py           # the device library: check, read, match (ADR-0012, pure)
 ├── library/
 │   ├── devices.json     # one entry per model, each with its source (docs/library.md)
@@ -243,7 +244,7 @@ fill it in.
   of `dead_parrot` that Python names (ADR-0014).
 - **`baseline.py`, `incidents.py`, `levels.py`, `defaults.py`, `causes.py`,
   `replacement.py`, `questions.py`, `library.py`, `settings.py`, `groups.py`,
-  `messages.py`, `texts.py`, `overview.py`, `house.py` and `checks/` import
+  `messages.py`, `texts.py`, `overview.py`, `house.py`, `updates.py` and `checks/` import
   nothing from Home Assistant,** so they are tested without a running instance.
 - **Every library entry names its source** (ADR-0012). `devices.json` grows
   one sourced entry per pull request; `tests/test_library.py` checks each one
