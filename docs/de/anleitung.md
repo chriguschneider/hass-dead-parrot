@@ -778,6 +778,38 @@ Update an eine Automation heraus, die es installiert.
   wird. Die Zeile der Gruppe in der Liste sagt *Updates automatisch*, wenn es
   so ist. Die Seite zeigt, was die Geräteseite zeigt, und umgekehrt.
 
+#### Vom Probelauf zur Automation
+
+Der Weg in fünf Schritten; dieselbe Anleitung steht auf Englisch in
+[updates.md](../updates.md).
+
+1. **Alles beginnt als *Von Hand*.** Stellen Sie eine Gruppe auf der
+   Geräteseite auf *Automatisch*. Ohne die Blueprint wird nichts installiert:
+   Das ist der Probelauf. Ansehen können Sie ihn in
+   `sensor.dead_parrot_next_update` und mit `dead_parrot.get_updates`.
+2. **Was nie automatisch ist,** steht oben. Ein Relais hinter einem Ventil oder
+   Garagentor wird nicht erkannt, es ist ein gewöhnlicher Schalter: Stellen Sie
+   dieses Gerät auf *Von Hand*, oder machen Sie eine eigene Gruppe, die für alle
+   solchen Geräte *Von Hand* bleibt. Ein Schalter, den Sie mit dem Hilfsmittel
+   *Gerätetyp eines Schalters ändern* von Home Assistant als Schloss oder Ventil
+   anzeigen lassen, wird erkannt.
+3. **Die Blueprint importieren,** mit ihrer Adresse oder dem Knopf in
+   [updates.md](../updates.md):
+   `https://github.com/chriguschneider/hass-dead-parrot/blob/master/blueprints/automation/dead_parrot/install_updates.yaml`.
+   Schalten Sie jede andere Automation aus, die Updates installiert, und die
+   automatische Aktualisierung eines Geräts selbst: Sie geht an der Wartezeit
+   vorbei.
+4. **Ein Fehler hält alles an.** Schlägt ein Update fehl oder kommt ein Gerät
+   nicht zurück, steht `sensor.dead_parrot_next_update` auf `stopped` und
+   nichts Weiteres wird installiert. Weiter geht es, wenn Sie das Update von
+   Hand installieren, das Gerät auf *Von Hand* stellen oder die Version
+   überspringen; das fehlgeschlagene Gerät wird sonst nach 24 Stunden wieder
+   versucht.
+5. **Wie lange es dauert.** Eines nach dem anderen, schnelle Geräte zuerst; ein
+   Gerät an Thread braucht Stunden. Nichts unterbricht eine laufende
+   Installation, auch nicht das Ende des Zeitfensters (09:00 bis 21:00, wenn Sie
+   es nicht ändern).
+
 ```yaml
 # Jedes Z-Wave-Gerät der Gartengruppe wartet 3 Tage und darf dann automatisch sein.
 action: dead_parrot.set_check

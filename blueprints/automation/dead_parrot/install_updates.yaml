@@ -1,0 +1,56 @@
+blueprint:
+  name: "Dead Parrot: install due updates"
+  description: >
+    Installs the updates that Dead Parrot says are due, one after the other.
+    Which devices, how long to wait and when the next one may start is decided
+    by Dead Parrot; this automation only installs.
+  author: Christian Schneider
+  domain: automation
+  source_url: https://github.com/chriguschneider/hass-dead-parrot/blob/master/blueprints/automation/dead_parrot/install_updates.yaml
+  homeassistant:
+    min_version: "2026.10.0"
+  input:
+    start:
+      name: Start from
+      description: No update starts before this time. One that runs is not stopped.
+      default: "09:00:00"
+      selector:
+        time: {}
+    end:
+      name: Start until
+      default: "21:00:00"
+      selector:
+        time: {}
+    next_update:
+      name: Next update
+      description: The sensor of Dead Parrot. Change it only if you renamed it.
+      default: sensor.dead_parrot_next_update
+      selector:
+        entity:
+          filter:
+            integration: dead_parrot
+            domain: sensor
+
+triggers:
+  - trigger: time_pattern
+    minutes: "/5"
+
+conditions:
+  - condition: time
+    after: !input start
+    before: !input end
+  - condition: state
+    entity_id: !input next_update
+    state: due
+
+actions:
+  - action: dead_parrot.take_update
+    response_variable: taken
+  - condition: template
+    value_template: "{{ taken.entity_id is not none }}"
+  - action: update.install
+    target:
+      entity_id: "{{ taken.entity_id }}"
+
+mode: single
+max_exceeded: silent
