@@ -36,7 +36,8 @@ too, and so do checks of your own on any sensor.
 Wireless devices are also compared with **themselves**, not with one fixed
 limit: the sensor at the end of the garden that has always been weak stays
 quiet, one that is suddenly much weaker than usual is reported. Ten devices
-that drop together are one incident, not ten warnings.
+that drop together are one incident, not ten warnings. It can also line up
+device updates, [one at a time](docs/settings.md#updates), for your automation.
 
 Everything stays on your system: Dead Parrot only reads what Home Assistant
 already has. It never reconnects, restarts or changes anything.
@@ -139,8 +140,8 @@ German or English, as Home Assistant is set or as you choose. In full:
 
 ## The card
 
-The integration brings its own card, **Dead Parrot**. It is in the card
-picker; there is no resource to add.
+The integration brings its own card, **Dead Parrot**, ready in the card
+picker.
 
 ```yaml
 type: custom:dead-parrot-card
@@ -182,7 +183,6 @@ as plain Markdown.
   last value of a dead device are not caught that way.
 - Devices below another device ("child devices" in Home Assistant) are not
   looked at yet: a fault or battery sensor there gives no warning.
-- It observes, and talks to no router or access point.
 - Dropouts are counted for UniFi network equipment only. A cause is found one
   step up: a bridge, or the access point of a UniFi client.
 - It does not report a slow decline over months: the usual level moves with it.
