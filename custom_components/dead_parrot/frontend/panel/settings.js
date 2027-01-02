@@ -1,23 +1,28 @@
 // The tab `settings` (ADR-0014 section 8): its areas, Messages, Groups and
-// Muted. What each says comes from Python (`areas`, `messages`, `groups`,
-// `muted`); this only draws it, keeps what the user is doing in state.js and
-// calls the actions `set_messages`, `set_page`, `unmute` and, through groups.js,
-// `set_check`, `reset_check`, `set_group` and `remove_group`.
+// Muted, and through setup-devices.js Devices and Battery types. What each says
+// comes from Python (`areas`, `messages`, `groups`, `muted`, `devices`,
+// `batteries`); this only draws it, keeps what the user is doing in state.js and
+// calls the actions `set_messages`, `set_page`, `unmute` and, through groups.js
+// and setup-devices.js, `set_check`, `reset_check`, `set_group`, `remove_group`,
+// `set_watching` and `set_battery`.
 import * as kept from './state.js';
 import { labels } from './texts.js';
-import { FROM, SYMBOLS, el, goBackTo, jokeSheet, linkTo, mark, navigate, pressButton, quipped, reasonOf, savedMark, symbol, text, wayBack } from './ui.js';
+import { FROM, SYMBOLS, el, goBackTo, jokeSheet, linkTo, mark, navigate, pressButton, quipped, reasonOf, savedMark, switchButton, symbol, text, wayBack } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';
 import { ID_PARTS as GROUP_ID_PARTS, NEW_PART, focusAfter, groupsArea, groupsPage, groupsView, leaveView, viewName } from './groups.js';
+import { LEAVE_OUT_PART, batteriesArea, closeLeaveOut, devicesArea, leaveOutPage } from './setup-devices.js';
 
 // The areas, in the order of the first view: key, symbol and the label of its name.
 export const AREAS = Object.freeze([
-  Object.freeze({ key: 'messages', icon: 'messages', name: 'areaMessages' }),
+  Object.freeze({ key: 'devices', icon: 'devices', name: 'areaDevices' }),
   Object.freeze({ key: 'groups', icon: 'groups', name: 'areaGroups' }),
+  Object.freeze({ key: 'batteries', icon: 'batteries', name: 'areaBatteries' }),
+  Object.freeze({ key: 'messages', icon: 'messages', name: 'areaMessages' }),
   Object.freeze({ key: 'muted', icon: 'muted', name: 'areaMuted' }),
 ]);
 
-/** The second parts of the address of the tab: one per area, and the form of a new group. */
-export const PARTS = Object.freeze([...AREAS.map((area) => area.key), NEW_PART]);
+/** The second parts of the address of the tab: one per area, the form of a new group and the one that leaves a device out. */
+export const PARTS = Object.freeze([...AREAS.map((area) => area.key), NEW_PART, LEAVE_OUT_PART]);
 
 /** The second parts that carry an id: one group, and the form of a group. */
 export const ID_PARTS = GROUP_ID_PARTS;
@@ -42,7 +47,6 @@ const list = (value) => (Array.isArray(value) ? value : []);
 const object = (value) => (value && typeof value === 'object' ? value : {});
 
 const fieldKey = (field) => `field:${field}`;
-const TARGETS_DRAFT = 'settings:targets';
 
 // --- what is shown: the server's value, or what was saved and not yet confirmed ---
 
@@ -56,17 +60,8 @@ const shownTime = (ctx) => {
   return draft ?? String(shown(ctx, 'time') ?? '').slice(0, 5);
 };
 
-/** The targets ticked: the list not yet saved, else what is saved. */
+/** The targets that are on: what was just saved, else what the server says. */
 function ticked(ctx) {
-  const draft = kept.draft(TARGETS_DRAFT);
-  if (draft !== null) {
-    try {
-      const found = JSON.parse(draft);
-      if (Array.isArray(found)) return found.map(String);
-    } catch {
-      // Not ours: the saved list is shown.
-    }
-  }
   const sent = kept.sentOf('targets');
   if (sent !== undefined) return sent;
   return list(object(ctx.content.messages).targets)
@@ -216,57 +211,37 @@ function languageRow(ctx) {
 
 // --- the areas ----------------------------------------------------------------
 
+/** Send to: one switch per target; each sends the full list of the targets that are on. */
 function targetsBox(ctx) {
   const { words } = ctx;
   const key = fieldKey('targets');
-  const busy = kept.isBusy(key);
   const offered = list(object(ctx.content.messages).targets).filter((target) => target && typeof target.target === 'string');
-  const chosen = new Set(ticked(ctx));
-  const saved = new Set(
-    kept.sentOf('targets') ?? offered.filter((target) => target.chosen).map((target) => target.target),
-  );
-  const same = () => chosen.size === saved.size && [...chosen].every((target) => saved.has(target));
-  const save = pressButton({
-    label: words.save,
-    cls: 'btn main',
-    key: 'save:targets',
-    busy,
-    busyLabel: words.saving,
-    attrs: { 'aria-disabled': busy || same() ? 'true' : null },
-    onPress: () => {
-      const wanted = offered.map((target) => target.target).filter((target) => chosen.has(target));
-      saveField(ctx, 'targets', wanted, { done: () => kept.setDraft(TARGETS_DRAFT, null) });
-    },
-  });
-  const boxes = offered.map((target) => {
-    const input = el('input', {
-      attrs: { type: 'checkbox', 'data-keep': `target:${target.target}`, disabled: busy ? 'true' : null },
+  const on = new Set(ticked(ctx));
+  const rows = offered.map((target, index) => {
+    const id = `l-target-${index}`;
+    const node = switchButton({
+      on: on.has(target.target),
+      busy: kept.isBusy(key),
+      key: `target:${target.target}`,
+      labelId: id,
+      onFlip: (wanted) => {
+        const next = offered.map((one) => one.target).filter((one) => (one === target.target ? wanted : on.has(one)));
+        saveField(ctx, 'targets', next);
+      },
     });
-    input.checked = chosen.has(target.target);
-    input.addEventListener('change', () => {
-      if (input.checked) chosen.add(target.target);
-      else chosen.delete(target.target);
-      // Not saved until Save: kept in the module, and the button follows at once.
-      kept.setDraft(TARGETS_DRAFT, same() ? null : JSON.stringify([...chosen]));
-      if (same()) save.setAttribute('aria-disabled', 'true');
-      else save.removeAttribute('aria-disabled');
-    });
-    return el('label', { cls: 'check' }, input, text('span', target.name ?? target.target));
+    return el('div', { cls: 'row', attrs: { 'data-target': target.target } }, el('div', { cls: 't' }, text('span', target.name ?? target.target, { attrs: { id } })), node);
   });
   return el(
-    'section',
-    { cls: 'box', attrs: { 'data-box': 'targets' } },
-    text('h2', words.sendTo),
-    offered.length ? el('div', { cls: 'pick', attrs: { role: 'group', 'aria-label': words.sendTo } }, ...boxes) : text('p', words.noTargets),
-    offered.length
-      ? el(
-          'div',
-          { cls: 'acts', attrs: { style: 'align-items:center;margin-top:8px' } },
-          kept.savedRow() === key ? savedMark(words.saved) : null,
-          save,
-        )
-      : null,
-    errorLine(kept.errorOf(key)),
+    'div',
+    {},
+    el(
+      'section',
+      { cls: 'box', attrs: { 'data-box': 'targets' } },
+      text('h2', words.sendTo),
+      offered.length ? rows : text('p', words.noTargets),
+      offered.length && on.size === 0 ? text('small', words.noPhone, { attrs: { style: 'display:block;padding:8px 0' } }) : null,
+    ),
+    el('div', { attrs: { style: 'padding-top:8px' } }, kept.savedRow() === key ? savedMark(words.saved) : null, errorLine(kept.errorOf(key))),
   );
 }
 
@@ -499,7 +474,7 @@ function areaView(area, ctx) {
     'div',
     { cls: 'gap' },
     wayBack({ label: words.back, title: words[area.name], onBack: back }),
-    { messages: messagesArea, groups: groupsArea, muted: mutedArea }[area.key](ctx),
+    { devices: devicesArea, groups: groupsArea, batteries: batteriesArea, messages: messagesArea, muted: mutedArea }[area.key](ctx),
   );
 }
 
@@ -507,10 +482,11 @@ function areaView(area, ctx) {
 export function renderSettings(content, lang, { settings = null, part = null, hass = () => null } = {}) {
   const words = labels(lang);
   const sub = groupsView(part);
-  const area = AREAS.find((found) => found.key === (sub ? 'groups' : part)) ?? null;
+  const leaveOut = part === LEAVE_OUT_PART;
+  const area = AREAS.find((found) => found.key === (sub ? 'groups' : leaveOut ? 'devices' : part)) ?? null;
   const open = area?.key ?? null;
   const before = kept.areaDrawn();
-  const view = area === null ? null : area.key === 'groups' ? viewName(sub) : area.key;
+  const view = area === null ? null : area.key === 'groups' ? viewName(sub) : leaveOut ? LEAVE_OUT_PART : area.key;
   const viewBefore = kept.viewDrawn();
   if (before !== open) {
     // What was done in an area lasts until it is left; the focus goes to the
@@ -524,12 +500,17 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
     kept.setViewDrawn(view);
     // A form that is left forgets what was typed in it.
     leaveView(viewBefore);
+    if (viewBefore === LEAVE_OUT_PART) closeLeaveOut();
     if (before === open && open === 'groups') {
       const focus = focusAfter(viewBefore, view);
       if (focus !== undefined) kept.keepFocus(focus);
+    } else if (before === open && open === 'devices') {
+      // The form is the page above the area: the focus goes to its name, and back to its button.
+      kept.keepFocus(leaveOut ? 'area-name' : 'leaveout:add');
     }
   }
   const ctx = { lang, words, hass, content: object(content), path: settings ?? '' };
   if (sub && sub.kind !== 'list') return groupsPage(ctx, sub);
+  if (leaveOut) return leaveOutPage(ctx);
   return area ? areaView(area, ctx) : firstView(ctx);
 }

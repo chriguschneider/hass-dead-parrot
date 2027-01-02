@@ -174,7 +174,7 @@ const groupNames = (ctx) =>
   );
 
 /** Load the devices to choose from once per opening of a form; the answer is drawn when it is there. */
-function loadDevices(ctx) {
+export function loadDevices(ctx) {
   if (kept.devicesState() !== null) return;
   const started = { status: 'loading', list: [], error: null };
   kept.setDevicesState(started);

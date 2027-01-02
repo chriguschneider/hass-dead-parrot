@@ -15,6 +15,7 @@ release notes.
 
 ### Changed
 
+- **Setup: five areas, and messages with switches.** The first view of *Setup* has *Devices*, *Groups*, *Battery types*, *Messages* and *Muted*, each with a line on what is set. *Devices* shows how many devices are checked, those left out (*Check again*), a switch for each radio and the form *Leave a device out*; *Battery types* lists each device with a battery and lets you choose its type. Under *Send to* every target is a switch that works at once, without *Save*. *Frontend only (browser reload).*
 - **Setup → Groups: every group has its own page.** The list only leads on; a press on a row opens the group with *When offline*, *Waiting time*, its devices and, for a group of your own, *Name and devices* and *Delete group*. Each setting works at once. A group of your own is made and renamed on a page of its own, and the pages have addresses that work with Back. *Frontend only (browser reload).*
 
 ### Fixed

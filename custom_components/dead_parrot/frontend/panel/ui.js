@@ -33,6 +33,10 @@ export const SYMBOLS = Object.freeze({
   'chevron-down': 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
   muted:
     'M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z',
+  // mdi:shape, mdi:battery-70
+  devices: 'M11,13.5V21.5H3V13.5H11M12,2L17.5,11H6.5L12,2M17.5,13C20,13 22,15 22,17.5C22,20 20,22 17.5,22C15,22 13,20 13,17.5C13,15 15,13 17.5,13Z',
+  batteries:
+    'M16,10H8V6H16M16.67,4H15V2H9V4H7.33A1.33,1.33 0 0,0 6,5.33V20.67C6,21.4 6.6,22 7.33,22H16.67A1.33,1.33 0 0,0 18,20.67V5.33C18,4.6 17.4,4 16.67,4Z',
 });
 
 // The tones of the status field and their marks; anything else is not known.
@@ -285,6 +289,30 @@ export function ask({ question, sentence, keep, go, goCls = 'btn main', key, bus
 /** What was saved: a check and the word, said once by assistive technology. */
 export const savedMark = (label) =>
   el('span', { cls: 'saved', attrs: { role: 'status' } }, symbol(SYMBOLS.ok, 16), label);
+
+/**
+ * A switch that works at once: busy while its call is on its way (it keeps the
+ * focus and the old value), `onFlip` with the value wanted. `labelId` is the id
+ * of the element that names it.
+ */
+export function switchButton({ on, busy = false, key, labelId, onFlip }) {
+  const node = el('button', {
+    cls: 'switch',
+    attrs: {
+      type: 'button',
+      role: 'switch',
+      'aria-checked': String(on),
+      'aria-labelledby': labelId,
+      'aria-disabled': busy ? 'true' : null,
+      'data-keep': key,
+    },
+  });
+  node.addEventListener('click', () => {
+    if (node.getAttribute('aria-disabled') === 'true') return;
+    onFlip(!on);
+  });
+  return node;
+}
 
 /** The empty tab: the colour icon, a title, a sentence and one button to `path`. */
 export function emptyTab(title, sentence, label, path) {

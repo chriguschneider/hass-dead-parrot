@@ -429,9 +429,19 @@ users do not see it, and it calls only actions of `dead_parrot`.
   says which devices are not checked and why: you switched the check off, the
   device is left out in the options, it is often switched off, or it is no
   device to watch, such as a phone.
-- **Setup** has the areas *Messages*, *Groups* and *Muted*. What you switch or
-  choose there works at once and says *Saved* in its row; what is a form has
+- **Setup** has five areas: *Devices*, *Groups*, *Battery types*, *Messages* and
+  *Muted*, each with a line on what is set. What you switch or choose there
+  works at once and says *Saved* below its box or in its row; what is a form has
   *Save*. *All other options* leads to the page of the integration.
+  - *Devices* says how many devices are checked, lists those left out with
+    *Check again*, and has a switch for each radio (Zigbee, Wi-Fi, Bluetooth,
+    Z-Wave) whose signal is compared (`dead_parrot.set_watching`). *Leave a
+    device out* is a form of its own: nothing is sent before *Save*.
+  - *Battery types* lists each device with a battery and the type it needs, with
+    *Missing* first. Choose a type from the list (`dead_parrot.set_battery`);
+    *Not entered* takes back a type you entered by hand.
+  - *Messages* has one switch for each target under *Send to*. Without a target
+    that is on, no message is sent, and the page says so.
 
 A new installation is not set up until its five steps are finished: until then
 Dead Parrot sends no message, and at the end it looks at once, so a problem that
