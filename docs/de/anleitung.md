@@ -1089,10 +1089,22 @@ Reitern. Andere Benutzer sehen sie nicht, und sie ruft nur Aktionen von
   Ende steht, welche Geräte nicht geprüft werden und warum: Sie haben die
   Prüfung abgeschaltet, das Gerät ist in den Optionen ausgelassen, es ist oft
   ausgeschaltet, oder es ist kein Gerät zum Überwachen, etwa ein Telefon.
-- **Einrichten** hat die Bereiche *Meldungen*, *Gruppen* und *Stumm*. Was Sie
-  dort schalten oder wählen, gilt sofort und sagt *Gespeichert* in seiner Zeile;
-  ein Formular hat *Speichern*. *Alle anderen Optionen* führt zur Seite der
-  Integration.
+- **Einrichten** hat fünf Bereiche: *Geräte*, *Gruppen*, *Batterietypen*,
+  *Meldungen* und *Stumm*, jeder mit einer Zeile, was eingestellt ist. Was Sie
+  dort schalten oder wählen, gilt sofort und sagt *Gespeichert* unter seinem
+  Kasten oder in seiner Zeile; ein Formular hat *Speichern*. *Alle anderen
+  Optionen* führt zur Seite der Integration.
+  - *Geräte* sagt, wie viele Geräte geprüft werden, führt die ausgelassenen mit
+    *Wieder prüfen* auf und hat einen Schalter für jede Funkart (Zigbee, WLAN,
+    Bluetooth, Z-Wave), deren Empfang verglichen wird
+    (`dead_parrot.set_watching`). *Gerät auslassen* ist ein eigenes Formular:
+    vor *Speichern* wird nichts gesendet.
+  - *Batterietypen* führt jedes Gerät mit Batterie und den Typ, den es braucht,
+    auf, zuerst *Es fehlt*. Wählen Sie einen Typ aus der Liste
+    (`dead_parrot.set_battery`); *Nicht eingetragen* nimmt einen von Hand
+    eingetragenen Typ zurück.
+  - *Meldungen* hat unter *Senden an* einen Schalter für jedes Ziel. Ohne ein
+    Ziel, das an ist, kommt keine Meldung, und die Seite sagt es.
 
 Eine neue Installation ist erst eingerichtet, wenn ihre fünf Schritte zu Ende
 sind: bis dahin sendet Dead Parrot keine Meldung, und am Ende schaut es sofort
