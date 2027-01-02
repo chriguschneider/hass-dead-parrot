@@ -44,6 +44,7 @@ MANUAL = settings.MANUAL
 TAKE_RUNNING = "running"
 TAKE_STOPPED = "stopped"
 TAKE_NOTHING_DUE = "nothing_due"
+TAKE_STARTING = "starting"
 
 
 @dataclass
@@ -107,6 +108,15 @@ class Rollout:
         self._records = UpdateRecords()
         # The time line of the running install, kept in memory only.
         self._samples: list[updates.Sample] = []
+        # A running install gets a fresh time limit from here: a restart that
+        # took longer than the limit is no sign that it is stuck.
+        self._loaded = dt_util.utcnow()
+        # Installs started by hand, since when they say `in_progress`, by
+        # entity id; in memory only, so a restart counts from then.
+        self._by_hand: dict[str, datetime] = {}
+        # Whether each entity with failed attempts was *Automatic* when last
+        # looked at: set to it anew, its count starts again (section 5).
+        self._was_automatic: dict[str, bool] = {}
         self._automatic: frozenset[str] = frozenset()
         self._automatic_groups: frozenset[str] = frozenset()
 
@@ -117,6 +127,7 @@ class Rollout:
     async def async_load(self) -> None:
         """Read the stored first-seen moments; never fails the setup."""
         self._records = await self._store.async_load()
+        self._loaded = dt_util.utcnow()
 
     async def async_save_now(self) -> None:
         await self._store.async_save(self._records)
@@ -200,7 +211,9 @@ class Rollout:
         )
 
     def _rule(self, update: OpenUpdate) -> settings.UpdateRule:
-        device_id = update.device_id
+        return self._rule_of(update.device_id)
+
+    def _rule_of(self, device_id: str | None) -> settings.UpdateRule:
         rule = self._watcher.settings.resolve(
             UPDATE,
             device_id,
@@ -250,32 +263,105 @@ class Rollout:
             )
         return updates.plan(candidates, now)
 
-    @callback
-    def next_update(self) -> tuple[str, dict[str, Any]]:
-        """The state of `sensor.dead_parrot_next_update` and its attributes
-        (section 7): the update that is next, or else the one that is due
-        soonest. `due` is the moment it has waited for, null before it is seen."""
-        plan = self.plan()
-        if plan.ordered:
-            chosen: OpenUpdate | None = plan.ordered[0].update
-            due: datetime | None = plan.ordered[0].due_at
-        elif plan.waiting:
-            chosen, due = plan.waiting[0].update, plan.waiting[0].due_at
-        else:
-            chosen, due = None, None
-        entry = (
+    def _about(
+        self, ref: str, installed: str | None, latest: str | None
+    ) -> dict[str, Any]:
+        """Device, name and entity id of an update entity, by registry id or
+        entity id, with the versions given."""
+        entry = er.async_get(self.hass).async_get(ref)
+        entity_id = None if entry is None else entry.entity_id
+        device = (
             None
-            if chosen is None
-            else er.async_get(self.hass).async_get(chosen.entity_id)
+            if entry is None or entry.device_id is None
+            else dr.async_get(self.hass).async_get(entry.device_id)
         )
-        return plan.state, {
-            "device_id": None if chosen is None else chosen.device_id,
-            "name": None if chosen is None else chosen.name,
-            "entity_id": None if entry is None else entry.entity_id,
-            "installed_version": None if chosen is None else chosen.installed,
-            "latest_version": None if chosen is None else chosen.latest,
-            "due": None if due is None else due.isoformat(),
+        state = None if entity_id is None else self.hass.states.get(entity_id)
+        name = None if device is None else device.name_by_user or device.name
+        if name is None and state is not None:
+            name = state.attributes.get("friendly_name")
+        return {
+            "device_id": None
+            if entry is None or entry.device_id is None
+            else self._watcher.main_of(entry.device_id),
+            "name": name or entity_id,
+            "entity_id": entity_id,
+            "installed_version": installed,
+            "latest_version": latest,
         }
+
+    @callback
+    def next_update(self, now: datetime | None = None) -> tuple[str, dict[str, Any]]:
+        """The state of `sensor.dead_parrot_next_update` and its attributes
+        (section 7): the install that runs or stopped the queue, else the
+        update that is next, else the one that is due soonest.
+
+        `due` is the moment it has waited for, null before it is seen; `since`
+        when it was handed out, started by hand or stopped the queue; `reason`
+        why it stopped. The failed device that may be tried again is `due`.
+        """
+        now = dt_util.utcnow() if now is None else now
+        empty: dict[str, Any] = {
+            "device_id": None,
+            "name": None,
+            "entity_id": None,
+            "installed_version": None,
+            "latest_version": None,
+        }
+        due: datetime | None = None
+        since: datetime | None = None
+        reason: str | None = None
+        run, stop = self._records.running, self._records.queue.stop
+        by_hand = self._held_by_hand(now)
+        if run is not None:
+            about = self._about(run.entity_id, run.installed, run.latest)
+            if stop is not None and stop.entity_id == run.entity_id:
+                state, since, reason = updates.STOPPED, stop.at, stop.reason
+            else:
+                state, since = updates.RUNNING, run.started
+        elif by_hand is not None:
+            entity_id, since = by_hand
+            attributes = self._attributes(entity_id)
+            about = self._about(
+                entity_id,
+                _text(attributes.get("installed_version")) or None,
+                _text(attributes.get("latest_version")) or None,
+            )
+            state = updates.RUNNING
+        else:
+            plan = self.plan(now)
+            picked = self._records.queue.pick(plan.ordered, now)
+            chosen: OpenUpdate | None = None
+            if picked is not None:
+                state, chosen, due = updates.DUE, picked.update, picked.due_at
+            elif stop is not None:
+                attributes = self._attributes(stop.entity_id)
+                state, since, reason = updates.STOPPED, stop.at, stop.reason
+                about = self._about(
+                    stop.entity_id,
+                    _text(attributes.get("installed_version")) or None,
+                    stop.version,
+                )
+            elif plan.waiting:
+                candidate = plan.waiting[0]
+                state, chosen, due = updates.WAITING, candidate.update, candidate.due_at
+            else:
+                state = updates.IDLE
+            if chosen is not None:
+                about = self._about(chosen.entity_id, chosen.installed, chosen.latest)
+                about["name"] = chosen.name
+            elif state == updates.IDLE:
+                about = empty
+        return state, {
+            **about,
+            "due": None if due is None else due.isoformat(),
+            "since": None if since is None else since.isoformat(),
+            "reason": reason,
+        }
+
+    def _attributes(self, ref: str) -> Any:
+        entry = er.async_get(self.hass).async_get(ref)
+        state = self.hass.states.get(ref if entry is None else entry.entity_id)
+        return {} if state is None else state.attributes
 
     @callback
     def listing(self) -> list[dict[str, Any]]:
@@ -432,6 +518,104 @@ class Rollout:
         if seen != self.seen:
             self._records.seen = seen
             self._store.async_delay_save(self._records)
+        ent_reg = er.async_get(self.hass)
+        # Rebuilt from the entities followed: a hold of an entity that was
+        # removed, disabled or left out goes with it.
+        self._by_hand = {
+            entity_id: self._by_hand.get(entity_id, now)
+            for entity_id in self._watcher.update_entities
+            if self._by_hand_now(entity_id, ent_reg)
+        }
+        self._follow_owner()
+
+    def _by_hand_now(self, entity_id: str, ent_reg: er.EntityRegistry) -> bool:
+        """The entity says `in_progress` and is not the install handed out."""
+        state = self.hass.states.get(entity_id)
+        if state is None or not state.attributes.get("in_progress"):
+            return False
+        run = self._records.running
+        entry = ent_reg.async_get(entity_id)
+        return run is None or entry is None or entry.id != run.entity_id
+
+    def _held_by_hand(self, now: datetime) -> tuple[str, datetime] | None:
+        """The install started by hand that holds the next one back, the
+        oldest first: it says `in_progress`, 12 hours at most (section 4)."""
+        held = sorted(
+            (since, entity_id)
+            for entity_id, since in self._by_hand.items()
+            if now - since < updates.BY_HAND
+        )
+        return None if not held else (held[0][1], held[0][0])
+
+    def _automatic_now(self, device_id: str | None) -> bool:
+        """The device is set to *Automatic* and section 2 allows it."""
+        if device_id is None:
+            return False
+        main = self._watcher.main_of(device_id)
+        return (
+            self._rule_of(main).install == settings.AUTOMATIC
+            and main in self._automatic_devices(main)
+        )
+
+    def _offer(
+        self, registry_id: str, ent_reg: er.EntityRegistry
+    ) -> updates.Offer | None:
+        """What an entity of the queue offers now; None when it is gone:
+        removed, disabled, or its device disabled, left out or deleted."""
+        entry = ent_reg.async_get(registry_id)
+        if entry is None or entry.entity_id not in self._watcher.update_entities:
+            return None
+        automatic = self._automatic_now(entry.device_id)
+        state = self.hass.states.get(entry.entity_id)
+        if state is None or state.state not in (STATE_ON, STATE_OFF):
+            return updates.Offer(None, automatic, known=False)
+        latest = state.attributes.get("latest_version")
+        return updates.Offer(
+            _text(latest) if state.state == STATE_ON and latest is not None else None,
+            automatic,
+        )
+
+    def _run_dropped(self, run: updates.Run, ent_reg: er.EntityRegistry) -> bool:
+        """The owner ended the install handed out: the entity is gone, the
+        device is *Manual*, or the version is skipped (section 5)."""
+        offer = self._offer(run.entity_id, ent_reg)
+        if offer is None or not offer.automatic:
+            return True
+        skipped = self._attributes(run.entity_id).get("skipped_version")
+        return skipped is not None and _text(skipped) == run.latest
+
+    @callback
+    def _follow_owner(self) -> None:
+        """End what the owner ended (section 5): the install handed out, the
+        stop and the count of failed attempts."""
+        records = self._records
+        ent_reg = er.async_get(self.hass)
+        changed = False
+        run = records.running
+        if run is not None and self._run_dropped(run, ent_reg):
+            records.running = run = None
+            self._samples = []
+            self._watcher.async_follow()
+            changed = True
+        queue = records.queue
+        ids = set(queue.failures)
+        if queue.stop is not None:
+            ids.add(queue.stop.entity_id)
+        offers = {k: o for k in ids if (o := self._offer(k, ent_reg)) is not None}
+        for key, offer in offers.items():
+            if offer.automatic and self._was_automatic.get(key) is False:
+                queue = queue.reset(key)
+        self._was_automatic = {k: o.automatic for k, o in offers.items()}
+        followed = queue.refresh(offers)
+        stop = queue.stop
+        if run is not None and stop is not None and stop.entity_id == run.entity_id:
+            # A stuck install is still judged; how it ends decides.
+            followed = replace(followed, stop=stop)
+        if followed != records.queue:
+            records.queue = followed
+            changed = True
+        if changed:
+            self._store.async_delay_save(records)
 
     @property
     def running(self) -> updates.Run | None:
@@ -450,13 +634,20 @@ class Rollout:
         `plan` reads the registries again, so section 2 is checked at this
         moment. The update is stored as running before this returns. Nothing
         is awaited before it is marked running, so a second call at the same
-        moment finds it running and takes nothing.
+        moment finds it running and takes nothing. Nothing is handed out in
+        the first ten minutes after a start, nor while an install started by
+        hand runs.
         """
         now = dt_util.utcnow() if now is None else now
+        if now < self._watcher.grace_end():
+            return None, TAKE_STARTING
+        self._follow_owner()
         queue = self._records.queue
         if self._records.running is not None:
             # A stuck install is still running, and it stops the queue.
             return None, TAKE_STOPPED if queue.stop is not None else TAKE_RUNNING
+        if self._held_by_hand(now) is not None:
+            return None, TAKE_RUNNING
         chosen = queue.pick(self.plan(now).ordered, now)
         if chosen is None:
             return None, TAKE_STOPPED if queue.stop is not None else TAKE_NOTHING_DUE
@@ -539,7 +730,9 @@ class Rollout:
             return
         now = dt_util.utcnow() if now is None else now
         self._add_sample(now)
-        judgement = updates.judge(run, self._samples, now)
+        # The time limit counts from the start of this run at the earliest.
+        fresh = replace(run, started=max(run.started, self._loaded))
+        judgement = updates.judge(fresh, self._samples, now)
         stop = self._records.queue.stop
         if judgement.state == updates.RUNNING or (
             judgement.state == updates.STUCK
@@ -558,7 +751,13 @@ class Rollout:
     def changed(self, entity_id: str, state: State | None) -> None:
         """An update entity wrote a state. Also a newer version while it stays
         `on` comes here; a state that is not `on`, or names no version, keeps
-        what was seen."""
+        what was seen. An install by hand, a skipped or newer version end
+        what they end (section 5)."""
+        if self._by_hand_now(entity_id, er.async_get(self.hass)):
+            self._by_hand.setdefault(entity_id, dt_util.utcnow())
+        else:
+            self._by_hand.pop(entity_id, None)
+        self._follow_owner()
         if state is None or state.state != STATE_ON:
             return
         found = self._open_update(entity_id, state, None)

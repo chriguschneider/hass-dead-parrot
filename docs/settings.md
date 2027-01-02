@@ -313,9 +313,10 @@ data:
 The check `update` says whether the updates of a device may be installed
 automatically, and how long a new version waits first
 ([ADR-0013](adr/0013-updates-one-after-the-other.md)). Nothing is installed by
-Dead Parrot itself; for now the setting only shows in `mode`, `due` and
-`position` of `dead_parrot.get_updates` and in `sensor.dead_parrot_next_update`
-(the dry run, [reference](reference.md)).
+Dead Parrot itself. The setting shows in `mode`, `due` and `position` of
+`dead_parrot.get_updates` and in `sensor.dead_parrot_next_update` (the dry
+run, [reference](reference.md)); `dead_parrot.take_update` hands out the next
+due update to an automation that installs it.
 
 | Field | Meaning |
 |---|---|
@@ -358,6 +359,28 @@ Dead Parrot itself; for now the setting only shows in `mode`, `due` and
   valve added to a device takes its select away and removing it brings it back;
   what was set stays stored and has no effect meanwhile. A waiting time for one
   device is set with `set_check`.
+- **One at a time.** `dead_parrot.take_update` (administrators, with a
+  response) answers the next due update and stores it as running before it
+  answers, so a restart does not lose it. Whoever takes it must install it,
+  e.g. with `update.install`. Nothing more is handed out while it runs, while
+  an install started by hand on any device says `in_progress` (12 hours at
+  most), and in the first ten minutes after Home Assistant started:
+  `entity_id` is null and `reason` is `running` or `starting`; `nothing_due`
+  when nothing is due, which is always the case while everything is
+  `manual`.
+- **Through, failed or stuck.** An install is through once the device is back
+  for 5 minutes with another version or nothing offered. Still offered with
+  the old version after 15 minutes, it failed: the queue is `stopped`
+  (`reason: failed`) and only that device is handed out again, 24 hours later;
+  after three failed attempts with one version not any more. A device that is
+  not back, or still says `in_progress`, within the time of its integration
+  stops it too (`not_back`, `hangs`); it goes on by itself when the device has
+  the update. A restart gives a running install its time again.
+- **What ends a stop.** Installing the update by hand, skipping the version,
+  a newer version (it waits its `wait` days first), setting the device to
+  `manual`, leaving it out, disabling or deleting it or its update entity. The
+  last ones also drop an install that was handed out. Setting the device back
+  to `automatic` starts the count of failed attempts again.
 - **On the page in the sidebar.** The page of a group under *Setup → Groups*
   has the lists **Updates** (*Manual* or *Automatic*, and the default first)
   and, only while *Automatic* applies, **Update waiting time** (0, 1, 3, 7, 14,

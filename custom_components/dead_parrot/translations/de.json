@@ -247,7 +247,16 @@
           "entity_id": { "name": "Update-Entität" },
           "installed_version": { "name": "Installierte Version" },
           "latest_version": { "name": "Neueste Version" },
-          "due": { "name": "Fällig" }
+          "due": { "name": "Fällig" },
+          "since": { "name": "Seit" },
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "failed": "Fehlgeschlagen",
+              "not_back": "Nicht zurück",
+              "hangs": "Hängt"
+            }
+          }
         }
       },
       "devices": {
@@ -710,6 +719,10 @@
     "get_updates": {
       "name": "Updates abrufen",
       "description": "Liefert jedes offene Update eines Geräts mit Versionen, dem Zeitpunkt, an dem es zuerst gesehen wurde, seiner Betriebsart, dem Grund, warum es nicht automatisch sein kann, ob es fällig ist und seinem Platz in der Reihenfolge. Für Administratoren."
+    },
+    "take_update": {
+      "name": "Update übernehmen",
+      "description": "Gibt das nächste fällige Update heraus, eines nach dem anderen: seine Update-Entität, Gerät, Name und Versionen. Wer es übernimmt, muss es installieren, etwa mit update.install; Dead Parrot installiert nichts. Ohne eines ist entity_id null und reason sagt warum: nothing_due, running, stopped oder starting. Für Administratoren."
     },
     "answer_battery_change": {
       "name": "Batteriewechsel beantworten",

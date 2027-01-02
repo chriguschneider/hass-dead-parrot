@@ -278,8 +278,10 @@ the house. A house with hundreds of update entities would otherwise hide what
 matters. The list of the updates is in Home Assistant under *Settings*.
 
 What would be updated next, once some group is set to `automatic`, shows
-`sensor.dead_parrot_next_update` (`idle`, `waiting`, `due`): the dry run.
-Nothing is installed ([settings.md](settings.md#updates)).
+`sensor.dead_parrot_next_update` (`idle`, `waiting`, `due`, `running`,
+`stopped`). `dead_parrot.take_update` hands out one update at a time to
+whoever installs it; Dead Parrot installs nothing itself
+([settings.md](settings.md#updates)).
 
 ## The system and other values
 

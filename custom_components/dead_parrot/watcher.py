@@ -242,6 +242,10 @@ class DeviceWatcher:
         """The main registry id of the device's group."""
         return self._main_of.get(device_id, device_id)
 
+    def grace_end(self) -> datetime:
+        """The end of the startup grace; far in the future until HA started."""
+        return self._grace_end()
+
     def _alone(self, device: Device) -> bool:
         """The only device of its config entry (#50)."""
         return self._per_entry[device.config_entry_id] == 1

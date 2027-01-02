@@ -48,6 +48,9 @@ _BUSY = "busy"
 FINISHED_AFTER = timedelta(minutes=5)
 FAILED_AFTER = timedelta(minutes=15)
 RETRY_AFTER = timedelta(hours=24)
+# An install started by hand holds the next one back this long at most
+# (section 4).
+BY_HAND = timedelta(hours=12)
 MAX_ATTEMPTS = 3
 KEEP_SEEN = timedelta(days=365)
 
@@ -196,8 +199,8 @@ def order(due: Iterable[Due]) -> list[Due]:
 IDLE = "idle"
 WAITING = "waiting"
 DUE = "due"
-# `running` and `stopped` come with handing out an update (section 4).
-STATES = (IDLE, WAITING, DUE, RUNNING, "stopped")
+STOPPED = "stopped"
+STATES = (IDLE, WAITING, DUE, RUNNING, STOPPED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -352,10 +355,13 @@ class Stop:
 @dataclass(frozen=True, slots=True)
 class Offer:
     """What is known now of an entity: the version offered (None when nothing
-    is, or it is skipped) and whether it is set to *Automatic*."""
+    is, or it is skipped) and whether it is set to *Automatic*. Not `known`
+    while the entity says nothing, e.g. `unavailable` while the device
+    restarts: that is no sign the owner did something."""
 
     latest: str | None
     automatic: bool
+    known: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -396,17 +402,23 @@ class Queue:
         nothing is offered any more (installed by hand, skipped, or the device
         has it), another version is offered, or it is set to *Manual*. The
         count of an entity starts again when it is gone or offered another
-        version; a *Manual* one keeps it until `reset`.
+        version; a *Manual* one keeps it until `reset`. An entity that says
+        nothing keeps both, unless it is *Manual*.
         """
         failures = {
             k: f
             for k, f in self.failures.items()
-            if (o := offers.get(k)) is not None and o.latest == f.version
+            if (o := offers.get(k)) is not None
+            and (not o.known or o.latest == f.version)
         }
         stop = self.stop
         if stop is not None:
             offer = offers.get(stop.entity_id)
-            if offer is None or offer.latest != stop.version or not offer.automatic:
+            if (
+                offer is None
+                or not offer.automatic
+                or (offer.known and offer.latest != stop.version)
+            ):
                 stop = None
         return Queue(stop, failures)
 

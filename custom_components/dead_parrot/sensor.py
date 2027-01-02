@@ -165,7 +165,8 @@ class NextUpdateSensor(
 ):
     """What would be updated next (ADR-0013 section 7), the dry run.
 
-    `running` and `stopped` are listed for later. It turns to `due` by the
+    `running` while an install handed out or started by hand runs, `stopped`
+    with its `reason` while the queue is stopped. It turns to `due` by the
     clock: the minute timer of the watcher sends `SIGNAL_HEALTH`, and a state
     is written only when what it shows changed. A change of settings reaches it
     through the coordinator's listeners.
@@ -183,6 +184,7 @@ class NextUpdateSensor(
             "installed_version",
             "latest_version",
             "due",
+            "since",
         }
     )
 
