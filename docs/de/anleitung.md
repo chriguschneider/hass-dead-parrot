@@ -938,8 +938,8 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 
 | Aktion | Was sie tut |
 |---|---|
-| `dead_parrot.accept` | «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). |
-| `dead_parrot.confirm` | «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. |
+| `dead_parrot.accept` | Administratoren: «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). Eine Automation hat keinen Benutzer und darf sie aufrufen. |
+| `dead_parrot.confirm` | Administratoren: «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. Eine Automation hat keinen Benutzer und darf sie aufrufen. |
 | `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted` (`true`, solange das ganze Gerät stumm ist), `muted_until` (null, wenn es nicht oder ohne Ende stumm ist) und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current`, `unit` (`dBm`, oder `lqi` bei Zigbee) und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
 | `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungs- oder Wertsensor (`entity_id`), ein Gerät (`device_id`), eine Gruppe (`group_id`, die ID ihres Untereintrags oder ihr Schlüssel; nur `offline`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`. Ersetzt nur die angegebenen Felder. |
 | `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät, eine Gruppe (`group_id`) oder alle entfernen. Mit `fields` (`level`, `after` oder beide) gehen nur diese auf den Standard zurück, der Rest der Einstellung bleibt. |
@@ -981,6 +981,8 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 | `say_when_over` | Abschnitt *Meldungen*: eine kritische Meldung durch eine ersetzen, die sagt, dass es vorbei ist und wie lange es dauerte. Aus: sie wird nur entfernt. | ein |
 | `language` | Abschnitt *Meldungen*: Sprache der Meldungen, `auto` (die von Home Assistant), `de` oder `en`. | `auto` |
 | `plain` | Die Seite: keine Ausdrücke mit Anspielung auf den Papagei, und schlichte Symbole in der Seitenleiste. Nicht im Formular der Optionen, aber es bleibt beim Speichern erhalten: ändern Sie es mit `dead_parrot.set_page`. Meldungen, Entitäten und die Karte sind in beiden Fällen schlicht. | aus |
+| `viewers` | Die Seite: die Benutzer, die keine Administratoren sind und die Seite lesen dürfen, einzeln eingeschaltet. Administratoren sehen sie immer. Siehe [Wer die Seite sieht](#wer-die-seite-sieht). Nicht im Formular der Optionen, aber es bleibt beim Speichern erhalten; eine Änderung lädt die Integration nicht neu. | niemand: nur Administratoren |
+| `show_in_sidebar` | Die Seite: `false` nimmt ihren Eintrag aus der Seitenleiste aller; ihre Adresse geht weiter. Nur gespeichert, wenn aus. Nicht im Formular der Optionen, aber es bleibt beim Speichern erhalten; eine Änderung lädt die Integration nicht neu. | an |
 | `setup_step` | Keine Option: eine neue Installation speichert den Schritt (1 bis 5) ihrer Einrichtung in den Daten des Eintrags, nicht in den Optionen, bis die Einrichtung zu Ende ist. Ohne ihn ist die Installation eingerichtet und sendet Meldungen. Ändern Sie ihn mit `dead_parrot.set_setup`; das Speichern der Optionen entfernt ihn. Nicht im Formular. | keiner |
 
 ## Meldungen
@@ -1072,7 +1074,8 @@ Wer eigene Meldungen bauen will: das Ereignis
 ## Die Seite in der Seitenleiste
 
 Administratoren haben in der Seitenleiste eine Seite von Dead Parrot mit drei
-Reitern. Andere Benutzer sehen sie nicht, und sie ruft nur Aktionen von
+Reitern. Andere Benutzer sehen sie nur, wenn sie eingeschaltet sind ([wer die
+Seite sieht](#wer-die-seite-sieht)), und sie ruft nur Aktionen von
 `dead_parrot` auf.
 
 ![Der Reiter Heute der Seite, mit dem, was jetzt und bald Sie braucht](../images/page.png)
@@ -1117,7 +1120,41 @@ der Seite ändern (`dead_parrot.set_watching`); das Zahnrad behält sie ebenfall
 
 Blenden Sie die Seite mit «Seitenleiste bearbeiten» in Home Assistant aus oder
 verschieben Sie sie. Die Zahl im Eintrag und das Symbol stehen im
-[nächsten Abschnitt](#der-eintrag-in-der-seitenleiste).
+Abschnitt [Der Eintrag in der Seitenleiste](#der-eintrag-in-der-seitenleiste).
+
+### Wer die Seite sieht
+
+Wer die Seite sieht, wird pro Person gewählt, aus den Benutzern von Home
+Assistant. **Administratoren sehen sie immer; am Anfang nur sie.** Wer
+eingeschaltet ist (Option `viewers`), darf nur lesen: *Heute* und *Haus*, ohne
+*Einrichten*, ohne Knöpfe, die etwas ändern, ohne Links auf Seiten von Home
+Assistant und ohne die Gründe, die eine Integration nennt, wenn sie nicht läuft
+(sie können eine Adresse oder ein Konto enthalten). Die Schalter dafür kommen
+in einer späteren Version auf die Seite selbst; das Zahnrad behält sie beim
+Speichern, und eine Änderung lädt Dead Parrot nicht neu.
+
+- **Das Schloss ist auf dem Server.** Alle anderen bekommen nichts von der
+  Seite, und wer ausgeschaltet wird, während die Seite offen ist, bekommt sofort
+  nichts mehr.
+- **Der Eintrag.** Solange niemand ausser Administratoren eingeschaltet ist,
+  ändert sich nichts. Ist jemand anderes eingeschaltet, wird der Eintrag aus der
+  Seitenleiste aller genommen, die die Seite nicht sehen dürfen, einmal: wer ihn
+  mit «Seitenleiste bearbeiten» zurückholt, behält ihn, die Reihenfolge und
+  andere ausgeblendete Seiten bleiben, und ein Eintrag, den der Benutzer vorher
+  selbst ausgeblendet hat, kommt nie zurück. Ist niemand mehr eingeschaltet, oder
+  wird Dead Parrot deaktiviert oder gelöscht, kommt das Ausgeblendete zurück.
+  Dazu dient die Liste, die «Seitenleiste bearbeiten» führt; sie ist keine
+  öffentliche Schnittstelle von Home Assistant, und das Schloss hängt nicht von
+  ihr ab. Wer Home Assistant seither nicht geöffnet hat, bekommt den Eintrag beim
+  nächsten Mal ausgeblendet, und die Seite, auf der ein Benutzer startet, bleibt
+  sichtbar.
+- Die Option `show_in_sidebar` aus nimmt den Eintrag aus jeder Seitenleiste; die
+  Adresse `/dead_parrot` geht weiter für alle, die die Seite sehen dürfen.
+- Das gilt nur für die Seite: Entitäten, das Ereignis, die Zustandssensoren,
+  `dead_parrot.get_devices` und die Karte folgen den Rechten von Home Assistant.
+  **Das ist jetzt normal** auf der Karte (`dead_parrot.accept`) und
+  `dead_parrot.confirm` sind für Administratoren; Automationen dürfen beide
+  aufrufen.
 
 ### Eigene Gruppen auf der Seite
 
@@ -1188,7 +1225,8 @@ Der Eintrag ändert sich höchstens einmal in zehn Sekunden: Bei jeder Änderung
 baut Home Assistant eine offene Seite neu auf, die dort weitermacht, wo Sie
 waren. Ein Name oder Symbol, das Sie dem Eintrag in Home Assistant gegeben
 haben, gewinnt: Mit einem eigenen Namen steht keine Zahl da, mit einem eigenen
-Symbol kein Zustand. Nur Administratoren sehen den Eintrag.
+Symbol kein Zustand. Den Eintrag hat nur, wer [die Seite
+sieht](#wer-die-seite-sieht).
 
 ### Ausdrücke des Papageis
 

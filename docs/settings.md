@@ -10,6 +10,7 @@ Change a check, mute what is known, and make checks of your own. Back to the
 - [Muting what is known](#muting-what-is-known)
 - [Own checks](#own-checks)
 - [The page in the sidebar](#the-page-in-the-sidebar)
+  ([who sees it](#who-sees-the-page))
 - [The entry in the sidebar](#the-entry-in-the-sidebar)
 
 The built-in defaults are in [checks.md](checks.md); every action and its
@@ -413,7 +414,8 @@ data:
 ## The page in the sidebar
 
 Administrators get a page of Dead Parrot in the sidebar, with three tabs. Other
-users do not see it, and it calls only actions of `dead_parrot`.
+users see it only when they are switched on ([who sees the
+page](#who-sees-the-page)), and it calls only actions of `dead_parrot`.
 
 ![The tab Today of the page, with what needs you now and soon](images/page.png)
 
@@ -452,6 +454,35 @@ radios and the devices left out can also be changed from the page
 
 Hide or move the page with *Edit sidebar* in Home Assistant. The number in its
 entry and the symbol are explained [below](#the-entry-in-the-sidebar).
+
+### Who sees the page
+
+Who sees the page is chosen per person, from the users of Home Assistant.
+**Administrators always see it; at first only they do.** Somebody who is switched
+on (option `viewers`) may only read: *Today* and *House*, without *Setup*,
+without a button that changes something, without links to pages of Home
+Assistant, and without the reasons an integration gives for not running (they
+can contain an address or an account). The switches come to the page itself in
+a later version; the options keep them when the gear saves, and a change does
+not reload Dead Parrot.
+
+- **The lock is on the server.** Everybody else gets nothing of the page, and
+  somebody switched off while the page is open gets nothing more at once.
+- **The entry.** As long as nobody but administrators is switched on, nothing
+  changes. With somebody else switched on, the entry is taken out of the sidebar
+  of everybody who may not see the page, once: whoever brings it back with *Edit
+  sidebar* keeps it, the order and other hidden pages stay, and an entry hidden
+  by the user before is never brought back. When nobody is switched on any more,
+  or Dead Parrot is disabled or deleted, what was hidden comes back. This uses
+  the list *Edit sidebar* keeps, which is no public interface of Home Assistant;
+  the lock does not depend on it. A user who has not opened Home Assistant since
+  gets it hidden the next time, and the page where a user starts stays visible.
+- Option `show_in_sidebar` off takes the entry out of every sidebar; the address
+  `/dead_parrot` still works for who may see it.
+- This is about the page only: entities, the event, the Health sensors,
+  `dead_parrot.get_devices` and the card follow Home Assistant's own rights. The
+  card's **This is normal now** (`dead_parrot.accept`) and
+  `dead_parrot.confirm` are for administrators; automations may call both.
 
 ### Groups of your own, on the page
 
@@ -524,8 +555,8 @@ a start. Reloading Dead Parrot changes nothing.
 The entry changes at most once in ten seconds: each change makes Home Assistant
 build an open page anew, which goes on where you were. A name or symbol you gave
 the entry in Home Assistant wins: with a name of your own the number is not
-shown, with a symbol of your own the state is not. Only administrators see the
-entry.
+shown, with a symbol of your own the state is not. Only who [sees the
+page](#who-sees-the-page) has the entry.
 
 ### Expressions of the parrot
 

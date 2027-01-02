@@ -12,10 +12,13 @@ release notes.
 ### Added
 
 - **Setup: a new installation is set up step by step.** Until the five steps are finished, or the options are saved once, Dead Parrot sends no message; at the end it looks at once. The new actions `dead_parrot.set_watching` (leave devices out, check them again, switch radios) and `dead_parrot.set_setup` come with it, and the tab *Setup* carries the devices, battery types and steps for the page. An installation that existed before is set up. *Requires restart.*
+- **Who sees the page is chosen per person.** Administrators always see it, and at first only they do. Somebody who is switched on may read *Today* and *House*, without *Setup*, buttons, links or the reasons an integration gives; everybody else gets nothing from the server, and the entry goes from their sidebar. The switches come to the page in a later version. Entities, the card's view and Home Assistant's own rights stay as they are. *Requires restart.*
 
 - **`dead_parrot.get_updates` lists every open update** of a device with its versions, when it was first seen and why it cannot be automatic; for administrators, only with a response. Everything is `manual` for now, nothing is installed. Diagnostics count the open updates by reason, without names. *Requires restart.*
 
 ### Changed
+
+- **"This is normal now" is for administrators.** The card shows the button only to them, and `dead_parrot.accept` and `dead_parrot.confirm` refuse other users; automations may still call both. *Requires restart.*
 
 - **Setup: five areas, and messages with switches.** The first view of *Setup* has *Devices*, *Groups*, *Battery types*, *Messages* and *Muted*, each with a line on what is set. *Devices* shows how many devices are checked, those left out (*Check again*), a switch for each radio and the form *Leave a device out*; *Battery types* lists each device with a battery and lets you choose its type. Under *Send to* every target is a switch that works at once, without *Save*. *Frontend only (browser reload).*
 - **Setup → Groups: every group has its own page.** The list only leads on; a press on a row opens the group with *When offline*, *Waiting time*, its devices and, for a group of your own, *Name and devices* and *Delete group*. Each setting works at once. A group of your own is made and renamed on a page of its own, and the pages have addresses that work with Back. *Frontend only (browser reload).*

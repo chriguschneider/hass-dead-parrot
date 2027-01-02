@@ -19,8 +19,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from . import groups, panel, websocket
-from .const import CONF_PLAIN, DOMAIN, SIGNAL_HEALTH, VERSION
+from . import groups, panel, viewers, websocket
+from .const import DOMAIN, PAGE_OPTIONS, SIGNAL_HEALTH, VERSION
 from .coordinator import (
     IntegrationConfigEntry,
     IntegrationCoordinator,
@@ -64,6 +64,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     while no entry is loaded."""
     async_setup_services(hass)
     websocket.async_setup(hass)
+    viewers.async_setup(hass)
     return True
 
 
@@ -126,8 +127,10 @@ async def async_remove_entry(
 ) -> None:
     """Delete the stored incidents, devices, settings, battery data, sent
     messages and measured statistics on removal, the repair issues of
-    targets and the page in the sidebar."""
+    targets and the page in the sidebar; the sidebars get back what was
+    hidden."""
     panel.async_remove(hass)
+    await viewers.async_remove(hass)
     await IncidentStore(hass).async_remove()
     await DeviceStore(hass).async_remove()
     await SettingsStore(hass).async_remove()
@@ -211,7 +214,11 @@ def _async_follow_groups(
 
 
 def _without_plain(options: Mapping[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in options.items() if key != CONF_PLAIN}
+    """The options without those of the page alone: `plain`, `viewers` and
+    `show_in_sidebar`."""
+    return {
+        key: value for key, value in options.items() if key not in PAGE_OPTIONS
+    }
 
 
 async def _async_update_listener(
@@ -225,11 +232,12 @@ async def _async_update_listener(
         data.coordinator.async_groups_changed()
         return
     if _without_plain(entry.options) == _without_plain(data.options):
-        # Only the expressions of the page: it and the sidebar work their
-        # content out anew, nothing else (ADR-0014 section 10). Reloading
-        # would stop the page for seconds. Changed together with another
-        # option it reloads, once.
+        # Only the options of the page: it and the sidebar work their content
+        # and who sees it out anew, nothing else (ADR-0014 section 10).
+        # Reloading would stop the page for seconds. Changed together with
+        # another option it reloads, once.
         data.options = dict(entry.options)
         async_dispatcher_send(hass, SIGNAL_HEALTH)
+        await viewers.async_sync(hass)
         return
     await hass.config_entries.async_reload(entry.entry_id)

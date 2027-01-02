@@ -500,6 +500,26 @@ def not_loaded(lang: str) -> dict[str, Any]:
     }
 
 
+# What one who may only read does not get (#224): what can be done, and the
+# ways to a page of Home Assistant, which is not theirs.
+_NOT_TO_READ = frozenset({"actions", "link"})
+
+
+def for_reader(content: Any) -> Any:
+    """A tab as one who is switched on but no administrator reads it: without
+    `actions` and `link` at any depth. The reasons of integrations are left
+    out before, where the house is built (ADR-0014 section 5)."""
+    if isinstance(content, Mapping):
+        return {
+            key: for_reader(value)
+            for key, value in content.items()
+            if key not in _NOT_TO_READ
+        }
+    if isinstance(content, list | tuple):
+        return [for_reader(value) for value in content]
+    return content
+
+
 def _alarm(house: House, plan: _Plan) -> bool:
     """One entry in *Now* or *Soon* with a `fault` that is critical, or from a
     moisture sensor at any level. Muted problems and those explained by a

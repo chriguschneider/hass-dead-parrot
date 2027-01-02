@@ -34,6 +34,8 @@ plain ES module without a build step, and loads it on every dashboard.
 - **The card decides nothing.** It shows what the sensor says and calls
   `dead_parrot.accept` and `dead_parrot.get_devices`. A rule that
   lives in the card would differ from what automations see.
+  *Amendment 2027-01-02: `accept` is for administrators; the card shows its
+  buttons only to them (ADR-0014 section 2, #224).*
 - Configuration has two optional keys: `entity` (the incidents sensor) and
   `expanded` (start open). Texts are in English and German, after the language
   of the user.

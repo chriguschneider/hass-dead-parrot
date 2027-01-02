@@ -1,11 +1,14 @@
 """The page subscribes to the content of a tab (ADR-0014 section 3, #144).
 
 One command, `dead_parrot/subscribe` with `tab` and `language`, for
-administrators only. It is internal: page and integration always come
+everybody who may see the page (`viewers.py`, #224): administrators get what
+they always got, one switched on who is no administrator reads only, without
+*Setup*, `actions`, links or the reasons of integrations. It is asked anew
+before every push. It is internal: page and integration always come
 together. The whole content is sent at once, then again only when it differs
 from what was sent last, at most once a second; the last change is never
-lost. Each tab is built once per language, whoever looks at it, and not at all
-while nobody does.
+lost. Each tab is built once per language and kind of reader, whoever looks
+at it, and not at all while nobody does.
 
 The content is built again when the coordinator tells its listeners or sends
 `SIGNAL_HEALTH`, when the state of a config entry, a device, an area or a
@@ -42,6 +45,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
+from homeassistant.auth.models import User
 from homeassistant.components import websocket_api
 from homeassistant.components.recorder import history
 from homeassistant.components.sensor import SensorDeviceClass
@@ -76,6 +80,7 @@ from . import (
     questions,
     settings,
     texts,
+    viewers,
 )
 from .checks import OFFLINE, dropouts
 from .checks.offline import WAITING
@@ -93,6 +98,7 @@ from .const import (
     LANGUAGE_AUTO,
     RADIOS,
     SIGNAL_HEALTH,
+    SIGNAL_VIEWERS,
 )
 from .defaults import GROUP_KEYS
 from .house import Area, Floor, Layout
@@ -123,6 +129,10 @@ TICK = timedelta(minutes=1)
 OVERVIEW = "overview"
 HOUSE = "house"
 SETTINGS = "settings"
+
+# The kinds of reader: an administrator, and one switched on who may only read.
+ADMIN = "admin"
+READER = "reader"
 
 _HUB = f"{DOMAIN}_page"
 
@@ -202,7 +212,21 @@ def async_setup(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_devices)
 
 
-@websocket_api.require_admin
+@callback
+def reader_kind(hass: HomeAssistant, user: User) -> str | None:
+    """`admin`, `reader` for one switched on who may only read, or None for
+    one who gets nothing (#224)."""
+    if user.is_admin:
+        return ADMIN
+    return READER if viewers.may_see(hass, user) else None
+
+
+def _unauthorized(connection: websocket_api.ActiveConnection, msg_id: int) -> None:
+    connection.send_error(
+        msg_id, websocket_api.ERR_UNAUTHORIZED, "Not allowed to see Dead Parrot"
+    )
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): SUBSCRIBE,
@@ -216,29 +240,45 @@ def ws_subscribe(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Send the content of a tab now and whenever it changes."""
+    """Send the content of a tab now and whenever it changes, to everybody
+    who may see the page; *Setup* to administrators only. Asked anew before
+    every push: one switched off gets an error and nothing more."""
     tab = msg["tab"]
+    msg_id = msg["id"]
+    user = connection.user
+    kind = reader_kind(hass, user)
+    if kind is None or (tab == SETTINGS and kind != ADMIN):
+        _unauthorized(connection, msg_id)
+        return
     if tab not in BUILDERS:
         connection.send_error(
-            msg["id"], websocket_api.ERR_NOT_FOUND, f"Unknown tab: {tab}"
+            msg_id, websocket_api.ERR_NOT_FOUND, f"Unknown tab: {tab}"
         )
         return
-    msg_id = msg["id"]
+
+    @callback
+    def _allowed() -> bool:
+        if reader_kind(hass, user) == kind:
+            return True
+        if (unsubscribe := connection.subscriptions.pop(msg_id, None)) is not None:
+            unsubscribe()
+        _unauthorized(connection, msg_id)
+        return False
 
     @callback
     def _send(content: Mapping[str, Any]) -> None:
-        connection.send_message(websocket_api.event_message(msg_id, content))
+        if _allowed():
+            connection.send_message(websocket_api.event_message(msg_id, content))
 
     connection.send_result(msg_id)
     hub: _Hub | None = hass.data.get(_HUB)
     if hub is None:
         hub = hass.data[_HUB] = _Hub(hass)
     connection.subscriptions[msg_id] = hub.subscribe(
-        tab, texts.language(msg["language"]), _send
+        tab, texts.language(msg["language"]), _send, kind, _allowed
     )
 
 
-@websocket_api.require_admin
 @websocket_api.websocket_command(
     {
         vol.Required("type"): HISTORY,
@@ -253,7 +293,11 @@ async def ws_history(
     msg: dict[str, Any],
 ) -> None:
     """The dropouts of the last 24 hours of one piece of network equipment,
-    with or without a problem, and the hint (ADR-0014 section 6)."""
+    with or without a problem, and the hint (ADR-0014 section 6); for
+    everybody who may see the page."""
+    if reader_kind(hass, connection.user) is None:
+        _unauthorized(connection, msg["id"])
+        return
     coordinator = loaded_coordinator(hass)
     device = None
     if coordinator is not None:
@@ -388,13 +432,17 @@ def loaded_coordinator(hass: HomeAssistant) -> IntegrationCoordinator | None:
 
 
 class _Feed:
-    """One tab in one language, with everyone who looks at it."""
+    """One tab in one language for one kind of reader, with everyone who
+    looks at it."""
 
-    def __init__(self, hub: _Hub, tab: str, lang: str) -> None:
+    def __init__(self, hub: _Hub, tab: str, lang: str, kind: str) -> None:
         self._hub = hub
         self.tab = tab
         self.lang = lang
+        self.kind = kind
         self.sends: list[Callable[[Mapping[str, Any]], None]] = []
+        # Of each send: whether it may still be sent to, and when not it ends.
+        self.allowed: dict[Callable[..., None], Callable[[], bool]] = {}
         self.sent: Mapping[str, Any] | None = None
         self._last: datetime | None = None
         self._dirty = False
@@ -431,7 +479,7 @@ class _Feed:
 
     async def _async_build(self) -> None:
         try:
-            content = await self._hub.async_build(self.tab, self.lang)
+            content = await self._hub.async_build(self.tab, self.lang, self.kind)
         except Exception:
             _LOGGER.exception("The tab %s could not be built", self.tab)
             content = None
@@ -449,6 +497,7 @@ class _Feed:
     @callback
     def cancel(self) -> None:
         self.sends.clear()
+        self.allowed.clear()
         if self._unsub_timer is not None:
             self._unsub_timer()
             self._unsub_timer = None
@@ -460,7 +509,7 @@ class _Hub:
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
-        self._feeds: dict[tuple[str, str], _Feed] = {}
+        self._feeds: dict[tuple[str, str, str], _Feed] = {}
         self._unsubs: list[CALLBACK_TYPE] = []
         self._coordinator: IntegrationCoordinator | None = None
         self._unsub_coordinator: CALLBACK_TYPE | None = None
@@ -472,23 +521,31 @@ class _Hub:
 
     @callback
     def subscribe(
-        self, tab: str, lang: str, send: Callable[[Mapping[str, Any]], None]
+        self,
+        tab: str,
+        lang: str,
+        send: Callable[[Mapping[str, Any]], None],
+        kind: str = ADMIN,
+        allowed: Callable[[], bool] = lambda: True,
     ) -> CALLBACK_TYPE:
         if not self._feeds:
             self._start()
-        key = (tab, lang)
+        key = (tab, lang, kind)
         feed = self._feeds.get(key)
         if feed is None:
-            feed = self._feeds[key] = _Feed(self, tab, lang)
+            feed = self._feeds[key] = _Feed(self, tab, lang, kind)
             feed.sends.append(send)
+            feed.allowed[send] = allowed
             feed.schedule()
         else:
             feed.sends.append(send)
+            feed.allowed[send] = allowed
             if feed.sent is not None:
                 send(feed.sent)
 
         @callback
         def _unsubscribe() -> None:
+            feed.allowed.pop(send, None)
             if send in feed.sends:
                 feed.sends.remove(send)
             if not feed.sends and self._feeds.get(key) is feed:
@@ -504,6 +561,7 @@ class _Hub:
         hass = self.hass
         self._unsubs = [
             async_dispatcher_connect(hass, SIGNAL_HEALTH, self._changed),
+            async_dispatcher_connect(hass, SIGNAL_VIEWERS, self._ask_again),
             async_dispatcher_connect(
                 hass, SIGNAL_CONFIG_ENTRY_CHANGED, self._entry_changed
             ),
@@ -601,9 +659,20 @@ class _Hub:
     @callback
     def _entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
         if entry.domain == DOMAIN:
-            self._follow()
+            self._ask_again()
+            # The last subscriber may have been cut off: then it is stopped.
+            if self._feeds:
+                self._follow()
         else:
             self._changed()
+
+    @callback
+    def _ask_again(self, *_: Any) -> None:
+        """Whether every subscriber may still see what it gets; one who may
+        not gets an error and nothing more, also when nothing changed."""
+        for feed in list(self._feeds.values()):
+            for allowed in list(feed.allowed.values()):
+                allowed()
 
     @callback
     def _changed(self, *_: Any) -> None:
@@ -611,20 +680,34 @@ class _Hub:
         for feed in list(self._feeds.values()):
             feed.schedule()
 
-    async def async_build(self, tab: str, lang: str) -> Mapping[str, Any] | None:
+    async def async_build(
+        self, tab: str, lang: str, kind: str = ADMIN
+    ) -> Mapping[str, Any] | None:
         """The content of a tab; None while nothing is to be sent."""
         coordinator = self._coordinator
         if coordinator is None:
-            return overview.not_loaded(lang) if self._down else None
-        return await async_content(self.hass, coordinator, tab, lang)
+            content = overview.not_loaded(lang) if self._down else None
+        else:
+            content = await async_content(
+                self.hass, coordinator, tab, lang, reasons=kind == ADMIN
+            )
+        if content is not None and kind != ADMIN:
+            content = overview.for_reader(content)
+        return content
 
 
 async def async_content(
-    hass: HomeAssistant, coordinator: IntegrationCoordinator, tab: str, lang: str
+    hass: HomeAssistant,
+    coordinator: IntegrationCoordinator,
+    tab: str,
+    lang: str,
+    *,
+    reasons: bool = True,
 ) -> dict[str, Any]:
-    """The content of a tab as it is now."""
+    """The content of a tab as it is now; without `reasons` none of an
+    integration is read (ADR-0014 section 5)."""
     now = dt_util.utcnow()
-    house, names = await _async_house(hass, coordinator, lang, now)
+    house, names = await _async_house(hass, coordinator, lang, now, reasons)
     content = dict(BUILDERS[tab](Page(house, now, lang, names, hass, coordinator)))
     # The tab *Today* shows the number also while another tab is open.
     content["needs_you"] = overview.attention(house)["needs_you"]
@@ -929,6 +1012,7 @@ async def _async_house(
     coordinator: IntegrationCoordinator,
     lang: str,
     now: datetime,
+    reasons: bool = True,
 ) -> tuple[overview.House, texts.Names]:
     """What the tabs are built from, and the names in it."""
     watcher = coordinator.devices
@@ -947,7 +1031,7 @@ async def _async_house(
             and found.reason == WAITING
             and found.since == grace_end
         )
-    integrations = await _async_integrations(hass, coordinator, lang)
+    integrations = await _async_integrations(hass, coordinator, lang, reasons)
     open_questions = questions.open_questions(watcher.batteries, now)
     device_ids = (
         health.keys()
@@ -993,10 +1077,14 @@ async def _async_house(
 
 
 async def _async_integrations(
-    hass: HomeAssistant, coordinator: IntegrationCoordinator, lang: str
+    hass: HomeAssistant,
+    coordinator: IntegrationCoordinator,
+    lang: str,
+    reasons: bool = True,
 ) -> list[overview.Integration]:
     """Every integration with a checked device whose entry is not loaded,
-    from the first minute (ADR-0014 section 5)."""
+    from the first minute (ADR-0014 section 5); without `reasons` for one who
+    may only read: a reason can contain an address or an account."""
     down = coordinator.devices.not_running()
     if not down:
         return []
@@ -1039,7 +1127,7 @@ async def _async_integrations(
                 reasons=tuple(
                     reason
                     for entry in entries
-                    if (reason := _reason(entry, translations)) is not None
+                    if reasons and (reason := _reason(entry, translations)) is not None
                 ),
                 devices=tuple(coordinator.devices.devices_of(item.entries)),
             )

@@ -497,6 +497,8 @@ async def test_only_administrators(
         ("mute", {"device_id": lamp.id, "until": "2027-01-01"}),
         ("unmute", {"device_id": lamp.id}),
         ("get_settings", {}),
+        # For administrators too since #224.
+        ("confirm", {}),
     ):
         with pytest.raises(Unauthorized):
             await hass.services.async_call(
@@ -507,10 +509,6 @@ async def test_only_administrators(
                 context=context,
                 return_response=service == "get_settings",
             )
-    # `confirm` stays as it is.
-    await hass.services.async_call(
-        DOMAIN, "confirm", {}, blocking=True, context=context
-    )
 
 
 async def test_diagnostics_without_names_or_ids(

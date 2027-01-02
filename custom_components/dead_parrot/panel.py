@@ -18,6 +18,9 @@ builds an open page anew. The last change is never lost; a change of the option
 `plain` shows at once, not after ten seconds. The panel is
 registered as not known, so a start never shows *in order*; not loaded for
 more than ten seconds is not known again.
+
+Who gets the panel, and whether it is in the sidebar at all, is for
+`viewers.py` to say (#224); a change of name or symbol keeps both.
 """
 
 from __future__ import annotations
@@ -50,15 +53,15 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.util import dt as dt_util
 
-from . import overview, texts, websocket
+from . import overview, texts, viewers, websocket
 from .const import CONF_PLAIN, DOMAIN, OWN_SYMBOLS, SIGNAL_HEALTH
+from .viewers import PANEL_PATH
 
 if TYPE_CHECKING:
     from .coordinator import IntegrationCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PANEL_PATH = DOMAIN
 ELEMENT = "dead-parrot-panel"
 MODULE = f"{ELEMENT}.js"
 ICONS_MODULE = "sidebar-icons.js"
@@ -116,6 +119,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             sidebar_icon=icon,
             module_url=f"{base}/{MODULE}",
             embed_iframe=False,
+            # Until `viewers` says that others see it too.
             require_admin=True,
         )
     if OWN_SYMBOLS:
@@ -127,13 +131,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if sidebar is None:
         sidebar = hass.data[_SIDEBAR] = _Sidebar(hass)
     sidebar.start()
+    await viewers.async_sync(hass)
 
     @callback
     def _unload() -> None:
         # A reload keeps the panel; disabling sets `disabled_by` before it
-        # unloads.
+        # unloads. The sidebars get back what was hidden.
         if entry.disabled_by is not None:
             async_remove(hass)
+            hass.async_create_task(viewers.async_sync(hass), f"{DOMAIN} viewers")
 
     entry.async_on_unload(_unload)
 
@@ -393,7 +399,8 @@ class _Sidebar:
             sidebar_default_visible=panel.sidebar_default_visible,
             frontend_url_path=panel.frontend_url_path,
             config=panel.config,
-            require_admin=True,
+            # Who gets it is for `viewers` to say.
+            require_admin=panel.require_admin,
             update=True,
             config_panel_domain=panel.config_panel_domain,
             show_in_sidebar=panel.show_in_sidebar,

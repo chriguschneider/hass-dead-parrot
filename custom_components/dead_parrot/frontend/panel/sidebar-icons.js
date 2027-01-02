@@ -3,6 +3,7 @@
 // `add_extra_js_url`, also for users who are not administrators: it has only
 // drawings and imports nothing. The paths are BIRD of
 // docs/adr/0014-page-draft.html; the second one is drawn at half strength.
+// It also tells the server once which pages this browser hides.
 
 export const SET = 'dead-parrot';
 export const ENTRY = '#sidebar-panel-dead_parrot';
@@ -58,5 +59,44 @@ export async function redraw(doc) {
   icon.icon = ours;
 }
 
+// Home Assistant's own key for the hidden pages of this browser
+// (docs/upstream.md, "Panels").
+const HIDDEN = 'sidebarHiddenPanels';
+export const TRIES = 10;
+export const WAIT_MS = 1000;
+
+/** The hidden pages this browser keeps; none when there is no valid list. */
+export function known(win) {
+  try {
+    const found = JSON.parse(win?.localStorage?.getItem(HIDDEN) ?? '[]');
+    return Array.isArray(found) ? found.filter((p) => typeof p === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Tell the server, once, which pages this browser hides: without a list of its
+ * own on the server, the entry of a user who may not see the page is hidden in
+ * that list (viewers.py). Waits a few times for Home Assistant, then gives up quietly;
+ * an error changes nothing here.
+ */
+export async function announce(win, tries = TRIES, wait = WAIT_MS) {
+  for (let i = 0; i < tries; i += 1) {
+    const hass = win?.document?.querySelector?.('home-assistant')?.hass;
+    if (typeof hass?.callWS === 'function') {
+      try {
+        await hass.callWS({ type: 'dead_parrot/entry', known: known(win) });
+      } catch {
+        // The server decides; the lock there does not depend on this.
+      }
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  return false;
+}
+
 install(globalThis.window);
 redraw(globalThis.document);
+announce(globalThis.window);
