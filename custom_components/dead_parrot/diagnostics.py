@@ -115,11 +115,7 @@ async def async_get_config_entry_diagnostics(
             # Integrations and counts only, as `devices_by_integration` (#100).
             "updates": updates_attributes(coordinator.devices.updates),
             # Counts by reason only, no names (ADR-0013 section 9).
-            "open_updates": dict(
-                Counter(
-                    u["why"] or "none" for u in coordinator.devices.rollout.listing()
-                )
-            ),
+            "open_updates": _open_updates(coordinator),
         },
         TO_REDACT,
     )
