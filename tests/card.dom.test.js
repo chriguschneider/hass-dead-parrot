@@ -307,6 +307,19 @@ describe('accept', () => {
     expect($(card, '.detail .error').textContent).toBe('No open incident');
   });
 
+  it('is for administrators only', () => {
+    const shared = attributes({ incidents: [incident({ id: '7', shared: true, devices: [device(), device()] })] });
+    const hass = makeHass(shared, { admin: false });
+    const card = mount(hass);
+    entry(card, '2 Wi-Fi devices together').click();
+    expect(button(card, 'All of these: normal now')).toBeUndefined();
+    card.hass = update(hass, one());
+    entry(card, 'Garden sensor').click();
+    expect(button(card, 'This is normal now')).toBeUndefined();
+    expect(button(card, 'Open device')).toBeDefined();
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+
   it('speaks German', () => {
     const card = mount(makeHass(one(), { language: 'de' }));
     entry(card, 'Garden sensor').click();

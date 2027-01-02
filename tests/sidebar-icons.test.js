@@ -113,6 +113,50 @@ describe('the set', () => {
   });
 });
 
+describe('the hidden pages of this browser', () => {
+  afterEach(() => localStorage.clear());
+
+  /** A window whose `home-assistant` has `hass` with `callWS`. */
+  function withHass(callWS = vi.fn(async () => null)) {
+    const app = document.createElement('home-assistant');
+    app.hass = { callWS };
+    document.body.append(app);
+    return callWS;
+  }
+
+  it('sends the list of this browser once', async () => {
+    localStorage.setItem('sidebarHiddenPanels', JSON.stringify(['energy', 'map']));
+    const callWS = withHass();
+    const { announce } = await load();
+    await expect(announce(window, 3, 0)).resolves.toBe(true);
+    expect(callWS).toHaveBeenCalledWith({ type: 'dead_parrot/entry', known: ['energy', 'map'] });
+  });
+
+  it('sends an empty list without one, or with one that is not valid', async () => {
+    const { known } = await load();
+    expect(known(window)).toEqual([]);
+    localStorage.setItem('sidebarHiddenPanels', '{not json');
+    expect(known(window)).toEqual([]);
+    localStorage.setItem('sidebarHiddenPanels', JSON.stringify({ energy: true }));
+    expect(known(window)).toEqual([]);
+    localStorage.setItem('sidebarHiddenPanels', JSON.stringify(['energy', 3]));
+    expect(known(window)).toEqual(['energy']);
+    expect(known(undefined)).toEqual([]);
+  });
+
+  it('waits for Home Assistant a few times, then gives up quietly', async () => {
+    const { announce } = await load();
+    await expect(announce(window, 3, 0)).resolves.toBe(false);
+    await expect(announce(undefined, 2, 0)).resolves.toBe(false);
+  });
+
+  it('ignores an error of the server', async () => {
+    withHass(vi.fn(async () => Promise.reject(new Error('unknown_command'))));
+    const { announce } = await load();
+    await expect(announce(window, 1, 0)).resolves.toBe(true);
+  });
+});
+
 describe('when the module comes after the sidebar', () => {
   it('sets our symbol once more, through the bird', async () => {
     const { icon, other } = sidebar('dead-parrot:notice');

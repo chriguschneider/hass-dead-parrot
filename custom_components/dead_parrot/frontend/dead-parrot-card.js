@@ -601,7 +601,8 @@ export class DeadParrotCard extends Base {
       const detail = el('div', 'detail');
       detail.append(el('div', 'secondary', levelsText(device, ctx)));
       const actions = el('div', 'actions');
-      if (entry.kind !== 'better' && device.device_id) {
+      // `accept` is for administrators: Home Assistant refuses it for others.
+      if (entry.kind !== 'better' && device.device_id && this._hass.user?.is_admin) {
         actions.append(this._acceptButton(entry.key, t.accept, { device_id: device.device_id }));
       }
       if (device.device_id || device.entity) {
@@ -637,9 +638,11 @@ export class DeadParrotCard extends Base {
     if (open) {
       const inner = el('div', 'inner');
       for (const d of entry.devices) inner.append(this._device(d, ctx, true));
-      const actions = el('div', 'actions');
-      actions.append(this._acceptButton(entry.key, t.acceptAll, { incident_id: String(incident.id) }));
-      inner.append(actions);
+      if (this._hass.user?.is_admin) {
+        const actions = el('div', 'actions');
+        actions.append(this._acceptButton(entry.key, t.acceptAll, { incident_id: String(incident.id) }));
+        inner.append(actions);
+      }
       this._appendError(inner, entry.key);
       wrap.append(inner);
     }
