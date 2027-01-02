@@ -12,6 +12,7 @@ import { errorLine, makeCalls } from './overview.js';
 import { ID_PARTS as GROUP_ID_PARTS, NEW_PART, focusAfter, groupsArea, groupsPage, groupsView, leaveView, viewName } from './groups.js';
 import { LEAVE_OUT_PART, batteriesArea, closeLeaveOut, devicesArea, leaveOutPage } from './setup-devices.js';
 import { SEERS_PART, seersPage, thisPageBox } from './setup-seers.js';
+import { OVERVIEW_PART, STEP_PARTS, firstStart, isPending, overviewWays, pendingStep, stepOfPart, stepsView } from './setup-steps.js';
 
 // The areas, in the order of the first view: key, symbol and the label of its name.
 export const AREAS = Object.freeze([
@@ -23,7 +24,7 @@ export const AREAS = Object.freeze([
 ]);
 
 /** The second parts of the address of the tab: one per area, the form of a new group and the one that leaves a device out. */
-export const PARTS = Object.freeze([...AREAS.map((area) => area.key), NEW_PART, LEAVE_OUT_PART, SEERS_PART]);
+export const PARTS = Object.freeze([...AREAS.map((area) => area.key), NEW_PART, LEAVE_OUT_PART, SEERS_PART, OVERVIEW_PART, ...STEP_PARTS]);
 
 /** The second parts that carry an id: one group, and the form of a group. */
 export const ID_PARTS = GROUP_ID_PARTS;
@@ -212,7 +213,7 @@ function languageRow(ctx) {
 // --- the areas ----------------------------------------------------------------
 
 /** Send to: one switch per target; each sends the full list of the targets that are on. */
-function targetsBox(ctx) {
+function targetRows(ctx) {
   const { words } = ctx;
   const key = fieldKey('targets');
   const offered = list(object(ctx.content.messages).targets).filter((target) => target && typeof target.target === 'string');
@@ -231,36 +232,36 @@ function targetsBox(ctx) {
     });
     return el('div', { cls: 'row', attrs: { 'data-target': target.target } }, el('div', { cls: 't' }, text('span', target.name ?? target.target, { attrs: { id } })), node);
   });
+  return [
+    offered.length ? rows : text('p', words.noTargets),
+    offered.length && on.size === 0 ? text('small', words.noPhone, { attrs: { style: 'display:block;padding:8px 0' } }) : null,
+  ];
+}
+
+/** The line below the targets: Saved, or why it was refused. */
+function targetsBelow(ctx) {
+  const key = fieldKey('targets');
+  return el('div', { attrs: { style: 'padding-top:8px' } }, kept.savedRow() === key ? savedMark(ctx.words.saved) : null, errorLine(kept.errorOf(key)));
+}
+
+function targetsBox(ctx) {
   return el(
     'div',
     {},
-    el(
-      'section',
-      { cls: 'box', attrs: { 'data-box': 'targets' } },
-      text('h2', words.sendTo),
-      offered.length ? rows : text('p', words.noTargets),
-      offered.length && on.size === 0 ? text('small', words.noPhone, { attrs: { style: 'display:block;padding:8px 0' } }) : null,
-    ),
-    el('div', { attrs: { style: 'padding-top:8px' } }, kept.savedRow() === key ? savedMark(words.saved) : null, errorLine(kept.errorOf(key))),
+    el('section', { cls: 'box', attrs: { 'data-box': 'targets' } }, text('h2', ctx.words.sendTo), targetRows(ctx)),
+    targetsBelow(ctx),
   );
+}
+
+/** When and how: the time, the two switches and the language. */
+function howRows(ctx) {
+  const { words } = ctx;
+  return [timeRow(ctx), switchRow(ctx, 'urgent', words.urgent, words.urgentMore), switchRow(ctx, 'over', words.over, words.overMore), languageRow(ctx)];
 }
 
 function messagesArea(ctx) {
   const { words } = ctx;
-  return el(
-    'div',
-    { cls: 'cols' },
-    targetsBox(ctx),
-    el(
-      'section',
-      { cls: 'box', attrs: { 'data-box': 'how' } },
-      text('h2', words.whenHow),
-      timeRow(ctx),
-      switchRow(ctx, 'urgent', words.urgent, words.urgentMore),
-      switchRow(ctx, 'over', words.over, words.overMore),
-      languageRow(ctx),
-    ),
-  );
+  return el('div', { cls: 'cols' }, targetsBox(ctx), el('section', { cls: 'box', attrs: { 'data-box': 'how' } }, text('h2', words.whenHow), howRows(ctx)));
 }
 
 // --- muted --------------------------------------------------------------------
@@ -444,11 +445,34 @@ function firstView(ctx) {
   });
   return el(
     'div',
-    { cls: 'cols' },
-    el('section', { cls: 'box', attrs: { 'data-box': 'areas' } }, text('h2', words.areas), rows),
-    thisPageBox(ctx, { seersPath: `${ctx.path}/${SEERS_PART}`, extra: [humourRow(ctx)] }),
+    { cls: 'gap' },
+    overviewWays(ctx),
+    el(
+      'div',
+      { cls: 'cols' },
+      el('section', { cls: 'box', attrs: { 'data-box': 'areas' } }, text('h2', words.areas), rows),
+      thisPageBox(ctx, { seersPath: `${ctx.path}/${SEERS_PART}`, extra: [humourRow(ctx)] }),
+    ),
   );
 }
+
+// --- what step by step draws again ------------------------------------------------
+
+/** What the summary says about the messages: as shown, what was just saved or what the server says. */
+function messageFacts(ctx) {
+  const offered = list(object(ctx.content.messages).targets).filter((target) => target && typeof target.target === 'string');
+  const on = new Set(ticked(ctx));
+  const language = shown(ctx, 'language');
+  return {
+    targets: offered.filter((target) => on.has(target.target)).map((target) => target.name ?? target.target),
+    time: shownTime(ctx),
+    language: LANGUAGE_NAMES[language] ?? null,
+    urgent: shown(ctx, 'urgent') === true,
+    over: shown(ctx, 'over') === true,
+  };
+}
+
+const STEP_ROWS = Object.freeze({ targetRows, targetsBelow, howRows, humourRow, messageFacts });
 
 /** An area over the full page: the way back and its name, then its content. */
 function areaView(area, ctx) {
@@ -466,8 +490,13 @@ function areaView(area, ctx) {
 }
 
 /** The content of the tab, drawn into a new element. `part` is the area of the address, or null. */
-export function renderSettings(content, lang, { settings = null, part = null, hass = () => null } = {}) {
+export function renderSettings(content, lang, { settings = null, part = null, hass = () => null, today = null } = {}) {
   const words = labels(lang);
+  const ctx = { lang, words, hass, content: object(content), path: settings ?? '', today };
+  // Step by step: at its own address, or, while a new installation is not finished, at the address of the tab.
+  const pending = part === null && isPending(ctx);
+  const wizard = stepOfPart(part) ?? (pending && pendingStep(ctx) > 1 ? pendingStep(ctx) : null);
+  const first = pending && wizard === null;
   const sub = groupsView(part);
   const leaveOut = part === LEAVE_OUT_PART;
   const seers = part === SEERS_PART;
@@ -475,7 +504,7 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
   const open = area?.key ?? null;
   const before = kept.areaDrawn();
   // The page of who sees the page stands directly below the first view: no area.
-  const view = seers ? SEERS_PART : area === null ? null : area.key === 'groups' ? viewName(sub) : leaveOut ? LEAVE_OUT_PART : area.key;
+  const view = seers ? SEERS_PART : wizard !== null ? `start-${wizard}` : first ? 'first' : area === null ? null : area.key === 'groups' ? viewName(sub) : leaveOut ? LEAVE_OUT_PART : area.key;
   const viewBefore = kept.viewDrawn();
   if (before !== open) {
     // What was done in an area lasts until it is left; the focus goes to the
@@ -490,7 +519,8 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
     // A form that is left forgets what was typed in it.
     leaveView(viewBefore);
     if (viewBefore === LEAVE_OUT_PART) closeLeaveOut();
-    if (open === null && seers) kept.keepFocus('area-name');
+    if (wizard !== null) kept.keepFocus('area-name');
+    else if (open === null && seers) kept.keepFocus('area-name');
     else if (open === null && viewBefore === SEERS_PART) kept.keepFocus('seers:open');
     if (before === open && open === 'groups') {
       const focus = focusAfter(viewBefore, view);
@@ -500,7 +530,8 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
       kept.keepFocus(leaveOut ? 'area-name' : 'leaveout:add');
     }
   }
-  const ctx = { lang, words, hass, content: object(content), path: settings ?? '' };
+  if (wizard !== null) return stepsView(ctx, wizard, STEP_ROWS);
+  if (first) return firstStart(ctx);
   if (sub && sub.kind !== 'list') return groupsPage(ctx, sub);
   if (leaveOut) return leaveOutPage(ctx);
   if (seers) return seersPage(ctx);

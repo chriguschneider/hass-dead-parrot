@@ -5,7 +5,7 @@
 // The functions that draw a box or a row are exported: step by step shows the
 // same rows.
 import * as kept from './state.js';
-import { SYMBOLS, el, goBackTo, goOn, mark, pressButton, reasonOf, savedMark, switchButton, symbol, text, wayBack } from './ui.js';
+import { FROM, SYMBOLS, el, goBackTo, goOn, mark, pressButton, reasonOf, savedMark, switchButton, symbol, text, wayBack } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';
 import { loadDevices } from './groups.js';
 
@@ -114,20 +114,36 @@ function leftOutRow(ctx, found, index) {
   );
 }
 
-/** The box Checked: how many, and the devices left out with *Check again*. */
-export function checkedBox(ctx) {
-  const { words } = ctx;
+/** How many devices are checked and how many there are, as shown. */
+export function checkedCounts(ctx) {
   const found = object(ctx.content.devices);
   const rows = leftOutRows(ctx);
   const all = (Number.isInteger(found.checked) ? found.checked : 0) + list(found.left_out).filter(named).length;
-  const checked = all - rows.filter((item) => !kept.isDimmed(backKey(item.device_id))).length;
+  return { rows, all, checked: all - rows.filter((item) => !kept.isDimmed(backKey(item.device_id))).length };
+}
+
+/** The devices left out with *Check again*, and the button that leaves one out; `from` is the page that Back leads to. */
+export function leftOutList(ctx, from = devicesPath(ctx)) {
+  const { words } = ctx;
+  const { rows } = checkedCounts(ctx);
   const add = pressButton({
     label: words.leaveOut,
     cls: 'btn plain',
     key: ADD,
     icon: SYMBOLS.plus,
-    onPress: () => goOn(leaveOutPath(ctx), devicesPath(ctx)),
+    onPress: () => goOn(leaveOutPath(ctx), from),
   });
+  return [
+    text('h3', words.notChecked),
+    rows.length ? rows.map((item, index) => leftOutRow(ctx, item, index)) : text('p', words.nothingLeftOut),
+    el('div', { cls: 'acts', attrs: { style: 'margin-top:8px' } }, add),
+  ];
+}
+
+/** The box Checked: how many, and the devices left out with *Check again*. */
+export function checkedBox(ctx) {
+  const { words } = ctx;
+  const { all, checked } = checkedCounts(ctx);
   return el(
     'div',
     {},
@@ -136,22 +152,20 @@ export function checkedBox(ctx) {
       { cls: 'box', attrs: { 'data-box': 'checked' } },
       text('h2', words.checkedBox),
       text('p', words.checkedOf(checked, all)),
-      text('h3', words.notChecked),
-      rows.length ? rows.map((item, index) => leftOutRow(ctx, item, index)) : text('p', words.nothingLeftOut),
-      el('div', { cls: 'acts', attrs: { style: 'margin-top:8px' } }, add),
+      leftOutList(ctx),
       small(words.notWatchedAnyway),
     ),
     belowBox(ctx, 'out'),
   );
 }
 
-/** The box of the radios: one switch each; every switch sends the full list of those that stay on. */
-export function radiosBox(ctx) {
+/** The rows of the radios: one switch each; every switch sends the full list of those that stay on. */
+export function radioRows(ctx) {
   const { words } = ctx;
   const radios = list(object(ctx.content.devices).radios).filter((item) => item && typeof item.radio === 'string');
   const key = (radio) => `radio:${radio}`;
   const on = (item) => (kept.sentOf(key(item.radio)) ?? item.on) === true;
-  const rows = radios.map((item) => {
+  return radios.map((item) => {
     const id = `l-radio-${item.radio}`;
     const busy = kept.isBusy(key(item.radio));
     const name = words.radioNames[item.radio] ?? item.radio;
@@ -170,10 +184,15 @@ export function radiosBox(ctx) {
     });
     return el('div', { cls: 'row', attrs: { 'data-radio': item.radio } }, el('div', { cls: 't' }, text('span', name, { attrs: { id } })), node);
   });
+}
+
+/** The box of the radios. */
+export function radiosBox(ctx) {
+  const { words } = ctx;
   return el(
     'div',
     {},
-    el('section', { cls: 'box', attrs: { 'data-box': 'radios' } }, text('h2', words.radiosBox), rows, small(words.radiosNote)),
+    el('section', { cls: 'box', attrs: { 'data-box': 'radios' } }, text('h2', words.radiosBox), radioRows(ctx), small(words.radiosNote)),
     belowBox(ctx, 'radios'),
   );
 }
@@ -202,6 +221,12 @@ export function closeLeaveOut(focus) {
   if (focus !== undefined) kept.keepFocus(focus);
 }
 
+/** Where the form leads back to: the step it was opened from, else the area. */
+function backPath(ctx) {
+  const from = history.state?.[FROM];
+  return typeof from === 'string' && from.startsWith(`${ctx.path}/start-`) ? from : devicesPath(ctx);
+}
+
 async function submit(ctx, state) {
   const chosen = picked();
   const items = state.list.filter((found) => chosen.has(found.device_id));
@@ -218,7 +243,7 @@ async function submit(ctx, state) {
     return;
   }
   closeLeaveOut(ADD);
-  goBackTo(devicesPath(ctx));
+  goBackTo(backPath(ctx));
 }
 
 function leaveOutForm(ctx) {
@@ -228,7 +253,7 @@ function leaveOutForm(ctx) {
   const busy = kept.isBusy(FORM);
   const cancel = () => {
     closeLeaveOut(ADD);
-    goBackTo(devicesPath(ctx));
+    goBackTo(backPath(ctx));
   };
   let body;
   const save = pressButton({

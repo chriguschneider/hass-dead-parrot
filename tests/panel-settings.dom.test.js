@@ -173,7 +173,7 @@ describe('the address', () => {
 
   it('knows only the areas that work', () => {
     expect(tabOfPath('/dead_parrot/setup/messages').key).toBe('settings');
-    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['devices', 'groups', 'batteries', 'messages', 'muted', 'newgroup', 'leaveout', 'seers']);
+    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['devices', 'groups', 'batteries', 'messages', 'muted', 'newgroup', 'leaveout', 'seers', 'overview', 'start-1', 'start-2', 'start-3', 'start-4', 'start-5', 'start-6']);
     expect(tabOfPath('/dead_parrot/setup').idParts).toEqual(['group', 'editgroup']);
   });
 
