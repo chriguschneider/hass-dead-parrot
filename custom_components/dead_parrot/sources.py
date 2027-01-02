@@ -187,7 +187,9 @@ def strongest_rssi(hass: HomeAssistant, address: str) -> float | None:
     # Imported only when loaded: without Bluetooth everything else must work.
     from homeassistant.components import bluetooth
 
-    heard = bluetooth.async_scanner_devices_by_address(hass, address, connectable=False)
+    heard = bluetooth.async_scanner_devices_by_address(
+        hass, address, connectable=False
+    )
     return max((float(d.advertisement.rssi) for d in heard), default=None)
 
 

@@ -461,7 +461,9 @@ VALUE_RULES: Mapping[tuple[str, str], tuple[str, value.Rule]] = {
     },
     ("dreame_vacuum", "detergent_status"): (
         "detergent",
-        value.Rule(value.EQUAL, (value.Step(Level.DAILY, ("low_detergent",), _HOUR),)),
+        value.Rule(
+            value.EQUAL, (value.Step(Level.DAILY, ("low_detergent",), _HOUR),)
+        ),
     ),
 }
 

@@ -36,7 +36,9 @@ from .test_entities import (
 )
 
 
-def _better_sensor(hass: HomeAssistant, name: str, run: int = 0) -> er.RegistryEntry:
+def _better_sensor(
+    hass: HomeAssistant, name: str, run: int = 0
+) -> er.RegistryEntry:
     """Usually -60 dBm, at -45 dBm since midnight and on the last `run` days.
 
     Days are local days; one row at 01:00 is older than the last 24 hours.
@@ -210,7 +212,9 @@ async def test_shared_incident_with_one_recovered_device(
         assert device["kind"] == "gone"
         assert device["recovered"] is False
         assert datetime.fromisoformat(device["since"]) == T0 + timedelta(minutes=6)
-    assert {d["device_id"] for d in opened["devices"]} == {s.device_id for s in sensors}
+    assert {d["device_id"] for d in opened["devices"]} == {
+        s.device_id for s in sensors
+    }
 
     hass.states.async_set(sensors[0].entity_id, "-50")
     await _check_at(hass, freezer, 10)
@@ -218,7 +222,9 @@ async def test_shared_incident_with_one_recovered_device(
     (incident,) = hass.states.get(SENSOR).attributes["incidents"]
     assert incident["shared"] is True
     recovered = {d["entity"]: d["recovered"] for d in incident["devices"]}
-    assert recovered == {s.entity_id: s is sensors[0] for s in sensors}
+    assert recovered == {
+        s.entity_id: s is sensors[0] for s in sensors
+    }
 
     # Closed, the devices that ended with the incident did not recover.
     for sensor in sensors[1:]:

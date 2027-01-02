@@ -283,7 +283,9 @@ class _Sidebar:
         if self._coordinator is None:
             self._found = None
             self._show(
-                overview.sidebar(overview.UNKNOWN, 0, OWN_SYMBOLS, _plain(self.hass))
+                overview.sidebar(
+                    overview.UNKNOWN, 0, OWN_SYMBOLS, _plain(self.hass)
+                )
             )
 
     @callback

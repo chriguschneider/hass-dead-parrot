@@ -143,7 +143,9 @@ async def test_a_removed_main_entry_hands_on_what_is_kept(
     await hass.async_block_till_done()
     assert _since(hass, main) == T0
     await _call(hass, "set_check", check="offline", device_id=main.id, after=2880)
-    await _call(hass, "mute", device_id=main.id, check="offline", until="2027-01-01")
+    await _call(
+        hass, "mute", device_id=main.id, check="offline", until="2027-01-01"
+    )
     assert _health_id(hass, other) is None
 
     def _remove() -> None:

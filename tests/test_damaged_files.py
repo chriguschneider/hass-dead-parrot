@@ -100,13 +100,8 @@ Read = Callable[[HomeAssistant], Awaitable[Any]]
 
 CASES: list[Any] = [
     # The incidents and accepted moments.
-    pytest.param(
-        STORAGE_KEY,
-        ["not", "an", "object"],
-        _incident_ids,
-        ([], []),
-        id="incidents-not-a-dict",
-    ),
+    pytest.param(STORAGE_KEY, ["not", "an", "object"], _incident_ids, ([], []),
+                 id="incidents-not-a-dict"),
     pytest.param(
         STORAGE_KEY,
         {
@@ -140,13 +135,8 @@ CASES: list[Any] = [
         id="incidents-parts-not-objects",
     ),
     # The devices: outages, battery, access points.
-    pytest.param(
-        DEVICES_KEY,
-        "not an object",
-        _device_records,
-        (True, [], {}, []),
-        id="devices-not-a-dict",
-    ),
+    pytest.param(DEVICES_KEY, "not an object", _device_records,
+                 (True, [], {}, []), id="devices-not-a-dict"),
     pytest.param(
         DEVICES_KEY,
         {
@@ -191,13 +181,8 @@ CASES: list[Any] = [
         id="devices-invalid-battery-level",
     ),
     # The settings and mutes.
-    pytest.param(
-        SETTINGS_KEY,
-        ["not", "an", "object"],
-        _settings,
-        ({}, []),
-        id="settings-not-a-dict",
-    ),
+    pytest.param(SETTINGS_KEY, ["not", "an", "object"], _settings, ({}, []),
+                 id="settings-not-a-dict"),
     pytest.param(
         SETTINGS_KEY,
         {
@@ -242,13 +227,8 @@ CASES: list[Any] = [
         id="settings-invalid-level",
     ),
     # What was sent.
-    pytest.param(
-        MESSAGES_KEY,
-        "not an object",
-        _messages,
-        ([], [], None),
-        id="messages-not-a-dict",
-    ),
+    pytest.param(MESSAGES_KEY, "not an object", _messages, ([], [], None),
+                 id="messages-not-a-dict"),
     pytest.param(
         MESSAGES_KEY,
         {

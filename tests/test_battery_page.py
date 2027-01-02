@@ -759,8 +759,7 @@ async def test_the_data_of_beta_2_need_no_migration(
 
     # The text is gone from the registry; the select and number took over.
     assert [
-        e
-        for e in er.async_entries_for_config_entry(registry, config_entry.entry_id)
+        e for e in er.async_entries_for_config_entry(registry, config_entry.entry_id)
         if e.domain == "text"
     ] == []
     assert _shown(hass, sensor) == ("AAA", "2")

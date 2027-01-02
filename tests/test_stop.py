@@ -91,7 +91,9 @@ async def test_a_stop_without_unload_writes_everything(
         hass.bus.async_fire(EVENT_HOMEASSISTANT_FINAL_WRITE)
         await hass.async_block_till_done()
     else:
-        await _at(hass, freezer, timedelta(minutes=6, seconds=31 + SAVE_DELAY + 1))
+        await _at(
+            hass, freezer, timedelta(minutes=6, seconds=31 + SAVE_DELAY + 1)
+        )
 
     stored = hass_storage[STORAGE_KEY]["data"]
     assert sensor.id in stored["accepted"]
@@ -113,6 +115,8 @@ async def test_a_stop_without_unload_writes_everything(
     assert datetime.fromisoformat(found["mutes"][0]["until"]) == until
 
     sent = hass_storage[MESSAGES_KEY]["data"]["sent"]
-    assert [p["device"] for problems in sent.values() for p in problems] == [smoke.id]
+    assert [p["device"] for problems in sent.values() for p in problems] == [
+        smoke.id
+    ]
     # Nothing was unloaded on the way.
     assert config_entry.runtime_data.coordinator is coordinator

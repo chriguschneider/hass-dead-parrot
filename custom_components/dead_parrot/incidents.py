@@ -89,7 +89,9 @@ class Incident:
 
     def snapshot(self) -> Incident:
         """An independent copy, so a step does not change with the state."""
-        return replace(self, members={d: replace(m) for d, m in self.members.items()})
+        return replace(
+            self, members={d: replace(m) for d, m in self.members.items()}
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +150,9 @@ def update(
         incident = state.open_problem(device_id)
         if incident is None:
             if info.status in PROBLEM_KINDS:
-                new_by_radio.setdefault(info.radio, []).append((device_id, info.status))
+                new_by_radio.setdefault(info.radio, []).append(
+                    (device_id, info.status)
+                )
             continue
         member = incident.members[device_id]
         if info.status in PROBLEM_KINDS:
@@ -183,7 +187,9 @@ def update(
 
 
 def _may_grow(incident: Incident, now: datetime) -> bool:
-    return incident.last_grown is None or now - incident.last_grown >= GROWN_INTERVAL
+    return (
+        incident.last_grown is None or now - incident.last_grown >= GROWN_INTERVAL
+    )
 
 
 def _grow(incident: Incident, now: datetime, merged: tuple[str, ...] = ()) -> Step:
@@ -228,7 +234,9 @@ def _place(
         (
             i
             for i in state.incidents
-            if not i.shared and i.radio == radio and now - i.start <= SHARED_WINDOW
+            if not i.shared
+            and i.radio == radio
+            and now - i.start <= SHARED_WINDOW
         ),
         key=lambda i: i.start,
     )

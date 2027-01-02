@@ -93,7 +93,9 @@ class BatteryChangeYesButton(BatteryEntity, ButtonEntity):
     @property
     def available(self) -> bool:
         return super().available and (
-            questions.open_question(self._batteries, self._device_id, dt_util.utcnow())
+            questions.open_question(
+                self._batteries, self._device_id, dt_util.utcnow()
+            )
             is not None
         )
 

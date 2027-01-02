@@ -767,7 +767,9 @@ async def test_changed_waiting_rule_restarts_from_the_change(
     freezer.move_to(t1000)
     device = _loaded(
         hass,
-        add_device(hass, "zha", (("sensor", None, "temperature"), LIGHT), state="88"),
+        add_device(
+            hass, "zha", (("sensor", None, "temperature"), LIGHT), state="88"
+        ),
     )
     sensor = _ids(hass, device)[0]
     await _setup(hass, config_entry)

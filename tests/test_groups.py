@@ -143,14 +143,9 @@ async def test_a_page_for_every_group_with_a_device(
     # Dead Parrot's own devices are neither watched nor counted.
     for key in ids:
         assert _state(hass, "sensor", key, "devices").state == "1"
-    assert (
-        set(coordinator.devices.raw)
-        & {
-            d.id
-            for d in dr.async_entries_for_config_entry(dev_reg, config_entry.entry_id)
-        }
-        == set()
-    )
+    assert set(coordinator.devices.raw) & {
+        d.id for d in dr.async_entries_for_config_entry(dev_reg, config_entry.entry_id)
+    } == set()
 
     # No deprecation, also not for `via_device`.
     assert not [

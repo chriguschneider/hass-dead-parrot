@@ -89,7 +89,9 @@ async def test_three_devices_muted_with_one_check(
     coordinator = await _setup(hass, config_entry)
     found = coordinator.devices.settings
 
-    await _call(hass, "mute", device_id=[d.id for d in devices[:3]], check="battery")
+    await _call(
+        hass, "mute", device_id=[d.id for d in devices[:3]], check="battery"
+    )
     assert found.mutes == {(d.id, "battery"): settings.FOREVER for d in devices[:3]}
 
     # One device as before, as a text.
@@ -98,7 +100,9 @@ async def test_three_devices_muted_with_one_check(
     assert len(found.mutes) == 4
 
     # Unmuted in one go, the other check stays.
-    await _call(hass, "unmute", device_id=[d.id for d in devices[:3]], check="battery")
+    await _call(
+        hass, "unmute", device_id=[d.id for d in devices[:3]], check="battery"
+    )
     assert found.mutes == {(devices[3].id, "offline"): settings.FOREVER}
     await _call(hass, "unmute", device_id=[devices[3].id, "gone"])
     assert found.mutes == {}
@@ -214,7 +218,9 @@ async def test_reset_only_the_level(
     )
 
     await _call(hass, "reset_check", check="offline", device_id=lamp.id, fields="level")
-    await _call(hass, "reset_check", check="offline", group_id=group, fields=["level"])
+    await _call(
+        hass, "reset_check", check="offline", group_id=group, fields=["level"]
+    )
     found = coordinator.devices.settings
     assert found.checks[device_key] == Setting(after=two_days)
     assert found.checks[group_key] == Setting(after=timedelta(minutes=60))
@@ -268,10 +274,14 @@ async def test_the_answer_is_that_of_the_buttons_and_the_phone(
     await _at(hass, freezer, RUN)
     asked = _asked(phone)
     assert len(asked) == 3
-    by_device = {c.data["data"]["clickAction"].rsplit("/", 1)[1]: c for c in asked}
+    by_device = {
+        c.data["data"]["clickAction"].rsplit("/", 1)[1]: c for c in asked
+    }
     action, button, tapped = devices
 
-    await _call(hass, "answer_battery_change", device_id=action.id, changed=changed)
+    await _call(
+        hass, "answer_battery_change", device_id=action.id, changed=changed
+    )
     await _press(hass, button, YES if changed else NO)
     word = "yes" if changed else "no"
     await _tap(hass, f"dead_parrot_{word}_{_id_of(by_device[tapped.id])}")
@@ -290,7 +300,9 @@ async def test_the_answer_is_that_of_the_buttons_and_the_phone(
     assert kind.endswith(f"_{word}")
     assert count == 3
     # Taken off the phone, each question.
-    assert sorted(_cleared(phone)) == sorted(c.data["data"]["tag"] for c in asked)
+    assert sorted(_cleared(phone)) == sorted(
+        c.data["data"]["tag"] for c in asked
+    )
 
 
 async def test_refused_without_a_question_or_a_device(

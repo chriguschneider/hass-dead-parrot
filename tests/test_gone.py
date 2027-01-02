@@ -342,11 +342,7 @@ def test_frozen_and_accepted_days() -> None:
     assert _day_index(series, today, T0 - timedelta(days=30)) == 0
     # Accepted three days ago: that day and the ones before it are left out.
     assert _history_after(series, today, T0 - timedelta(days=3)) == [
-        None,
-        None,
-        None,
-        4.0,
-        5.0,
+        None, None, None, 4.0, 5.0
     ]
     assert _history_after(series, today, T0) == [None] * 5
     assert _history_after(series, today, T0 - timedelta(days=30)) == series

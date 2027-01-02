@@ -1170,7 +1170,8 @@ WHY: Mapping[str, tuple[str, str]] = {
         "Not back since the restart.",
     ),
     WHY_SILENT: (
-        "Hat nur Ereignisse, Tasten oder Updates, und die sagen nicht, ob es da ist.",
+        "Hat nur Ereignisse, Tasten oder Updates, und die sagen nicht, ob es "
+        "da ist.",
         "Has only events, buttons or updates, and they do not tell whether it "
         "is there.",
     ),
@@ -1235,7 +1236,9 @@ def muted_sentence(text: str, lang: str) -> str:
     return f"{'Stumm' if lang == DE else 'Muted'}: {text}"
 
 
-def room_words(now: int, soon: int, know: int, ok: int, unknown: int, lang: str) -> str:
+def room_words(
+    now: int, soon: int, know: int, ok: int, unknown: int, lang: str
+) -> str:
     """What the colours of a tile say: "1 jetzt, 3 bald, 2 zu wissen"."""
     de = lang == DE
     parts = [

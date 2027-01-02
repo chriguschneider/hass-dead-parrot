@@ -417,7 +417,9 @@ class DeviceWatcher:
         if models <= self._library_for:
             return False
         wanted = self._library_for | models
-        self._library = await self.hass.async_add_executor_job(library.read_all, wanted)
+        self._library = await self.hass.async_add_executor_job(
+            library.read_all, wanted
+        )
         self._library_for = wanted
         self.async_update_devices()
         return True
@@ -515,17 +517,13 @@ class DeviceWatcher:
     def followed(self) -> set[str]:
         """The entity ids whose state changes are followed."""
         own = self.settings.own
-        return (
-            self._by_entity.keys()
-            | self._update_of.keys()
-            | {
-                entity_id
-                for key, (_, entity_ids) in self._own.items()
-                if key in own and own[key].rule.condition != value.NOT_REPORTED
-                for entity_id in entity_ids
-                if entity_id is not None
-            }
-        )
+        return self._by_entity.keys() | self._update_of.keys() | {
+            entity_id
+            for key, (_, entity_ids) in self._own.items()
+            if key in own and own[key].rule.condition != value.NOT_REPORTED
+            for entity_id in entity_ids
+            if entity_id is not None
+        }
 
     @callback
     def _is_not_ours(self, event_data: er.EventEntityRegistryUpdatedData) -> bool:
@@ -631,8 +629,7 @@ class DeviceWatcher:
         for key, check in self.settings.own.items():
             entries = [ent_reg.async_get(ref) for ref in check.sensors]
             entity_ids = tuple(
-                ref
-                if entry is None and "." in ref and self._has_state(ref)
+                ref if entry is None and "." in ref and self._has_state(ref)
                 else (None if entry is None else entry.entity_id)
                 for ref, entry in zip(check.sensors, entries, strict=True)
             )
@@ -710,7 +707,9 @@ class DeviceWatcher:
         """The own results with those of `keys` evaluated again."""
         results: dict[str, dict[str, CheckResult]] = {}
         for key, (home, _) in self._own.items():
-            old = next((r[key] for r in self.own_results.values() if key in r), None)
+            old = next(
+                (r[key] for r in self.own_results.values() if key in r), None
+            )
             result = self._evaluate_own(key, now) if key in keys or old is None else old
             results.setdefault(home, {})[key] = result
         return results
@@ -1226,7 +1225,9 @@ class DeviceWatcher:
             # Also the entity of a check, e.g. behind `offline`.
             self._update_changed(entity_id, event.data["new_state"])
         own = {
-            key for key, (_, entity_ids) in self._own.items() if entity_id in entity_ids
+            key
+            for key, (_, entity_ids) in self._own.items()
+            if entity_id in entity_ids
         }
         if own:
             self._judge_own(own)
@@ -1672,7 +1673,11 @@ class DeviceWatcher:
                 since = None
                 del records.offline_since[device.id]
                 self._store.async_delay_save(records)
-        elif since is None and self._alone(device) and self._entry_not_loaded(device):
+        elif (
+            since is None
+            and self._alone(device)
+            and self._entry_not_loaded(device)
+        ):
             # The only device of an entry that is not loaded: its outage
             # starts when the entry was first seen not loaded, after the
             # startup grace (#50).

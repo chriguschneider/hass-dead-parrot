@@ -185,7 +185,9 @@ async def test_excluded_devices_apply_to_every_device(
     freezer.move_to(T0)
     left = add_device(hass, "hue", (("light", None),))
     kept = add_device(hass, "hue", (("light", None),))
-    entry = MockConfigEntry(domain=DOMAIN, options={CONF_EXCLUDED_DEVICES: [left.id]})
+    entry = MockConfigEntry(
+        domain=DOMAIN, options={CONF_EXCLUDED_DEVICES: [left.id]}
+    )
     entry.add_to_hass(hass)
     await _setup(hass, entry)
     assert _health_id(hass, left) is None

@@ -301,7 +301,9 @@ async def test_accept_by_the_main_device_finds_the_sensor_on_another_entry(
     assert coordinator.incidents.incidents
 
     # Whichever registry entry carries the sensor with the open incident.
-    await hass.services.async_call(DOMAIN, "accept", {"device_id": main}, blocking=True)
+    await hass.services.async_call(
+        DOMAIN, "accept", {"device_id": main}, blocking=True
+    )
     await hass.async_block_till_done()
     assert coordinator.incidents.incidents == []
     assert coordinator.data[sensors[dropped].id].status == "learning"

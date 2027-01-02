@@ -301,18 +301,15 @@ def test_words(lang: str, words: str, fine: str, not_judged: str) -> None:
         "lamp": {OFFLINE: explained("fire")},
         "ok": {OFFLINE: OK},
     }
-    assert (
-        room(build(health, dict.fromkeys(health, "kitchen"), lang), "kitchen")["words"]
-        == words
-    )
-    assert (
-        room(build({"ok": {OFFLINE: OK}}, {"ok": "hall"}, lang), "hall")["words"]
-        == fine
-    )
-    assert (
-        room(build({"u": {OFFLINE: UNKNOWN}}, {"u": "hall"}, lang), "hall")["words"]
-        == not_judged
-    )
+    assert room(build(health, dict.fromkeys(health, "kitchen"), lang), "kitchen")[
+        "words"
+    ] == words
+    assert room(build({"ok": {OFFLINE: OK}}, {"ok": "hall"}, lang), "hall")[
+        "words"
+    ] == fine
+    assert room(build({"u": {OFFLINE: UNKNOWN}}, {"u": "hall"}, lang), "hall")[
+        "words"
+    ] == not_judged
 
 
 def test_a_bridge_that_is_down_with_50_devices() -> None:
@@ -320,9 +317,9 @@ def test_a_bridge_that_is_down_with_50_devices() -> None:
     health |= {f"lamp{i:02}": {OFFLINE: explained("bridge")} for i in range(50)}
     content = build(health, dict.fromkeys(health, "kitchen"))
     kitchen = room(content, "kitchen")
-    assert kitchen["counts"] | {"affected": 0} == dict.fromkeys(house_tab.COUNTS, 0) | {
-        "critical": 1
-    }
+    assert kitchen["counts"] | {"affected": 0} == dict.fromkeys(
+        house_tab.COUNTS, 0
+    ) | {"critical": 1}
     assert kitchen["counts"]["affected"] == 50
     assert kitchen["tone"] == "problem"
     first = kitchen["devices"][0]
@@ -479,7 +476,9 @@ CONNECTION = CheckResult(Answer.UNKNOWN, reason=OFFLINE, entity="binary_sensor.s
         ({}, Facts(), texts.WHY_NO_STATE),
     ],
 )
-def test_why(results: dict[str, CheckResult], facts: Facts, expected: str) -> None:
+def test_why(
+    results: dict[str, CheckResult], facts: Facts, expected: str
+) -> None:
     assert house_tab.why(results, facts) == expected
 
 
@@ -711,10 +710,12 @@ async def test_only_events_buttons_or_updates(
     coordinator = await _setup(hass, config_entry)
     content = await _content(hass, coordinator)
     assert _why(content, device) == (
-        "Has only events, buttons or updates, and they do not tell whether it is there."
+        "Has only events, buttons or updates, and they do not tell whether it "
+        "is there."
     )
     assert _why(await _content(hass, coordinator, DE), device) == (
-        "Hat nur Ereignisse, Tasten oder Updates, und die sagen nicht, ob es da ist."
+        "Hat nur Ereignisse, Tasten oder Updates, und die sagen nicht, ob es da "
+        "ist."
     )
 
 
@@ -832,7 +833,6 @@ async def test_switched_off_and_left_out_have_different_reasons(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer
 ) -> None:
     freezer.move_to(T0)
-
     def lamp(name: str) -> dr.DeviceEntry:
         return _named(hass, _loaded(hass, add_device(hass, "shelly", (LIGHT,))), name)
 

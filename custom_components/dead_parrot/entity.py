@@ -276,7 +276,9 @@ def better_attributes(
     return [attributes for _, attributes in better]
 
 
-def group(registry_id: str, check: DeviceCheck, state: incidents.State) -> str:
+def group(
+    registry_id: str, check: DeviceCheck, state: incidents.State
+) -> str:
     """The one group a watched device counts in; together they are `watched`.
 
     A device with an open problem counts as that, even without a value.
@@ -290,7 +292,9 @@ def group(registry_id: str, check: DeviceCheck, state: incidents.State) -> str:
     return incidents.NORMAL
 
 
-def signal_status(registry_id: str, check: DeviceCheck, state: incidents.State) -> str:
+def signal_status(
+    registry_id: str, check: DeviceCheck, state: incidents.State
+) -> str:
     """`weaker` or `gone` while the device has an open problem, otherwise its
     group: the same as the incidents sensor counts it (#62)."""
     if (incident := state.open_problem(registry_id)) is not None:
@@ -452,7 +456,9 @@ class GroupEntity(CoordinatorEntity[IntegrationCoordinator]):
         # The same in every language (#62); only suggested. A group of one's
         # own by its name, as the user wrote it.
         name = (
-            slugify(subentry.title) if row is groups.OWN else subentry.data[groups.KEY]
+            slugify(subentry.title)
+            if row is groups.OWN
+            else subentry.data[groups.KEY]
         )
         self.entity_id = f"{platform}.{DOMAIN}_{name}_{key}"
         # `via_device` by identifier is deprecated: identifiers are unique
