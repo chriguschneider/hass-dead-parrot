@@ -111,6 +111,43 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('a setup that is not finished', () => {
+  const pending = content({ setup: { pending: true, step: 2 } });
+  const notice = (page) => $(page, '[data-box="pending"]');
+
+  it.each(['/setup/overview', '/setup/messages'])('says at %s that no message is sent, and finishes there', async (path) => {
+    const { page, made } = await open(path, { first: pending });
+    expect(notice(page).textContent).toContain('No messages yet');
+    expect(notice(page).textContent).toContain('Dead Parrot sends nothing, not even what is critical.');
+    keyed(page, 'pending:finish').click();
+    await tick();
+    expect(made.map((call) => [call.action, call.data])).toEqual([['dead_parrot.set_setup', { done: true }]]);
+    made[0].resolve();
+    await tick();
+    expect(notice(page)).toBeNull();
+    expect(location.pathname).toBe(`/dead_parrot${path}`);
+  });
+
+  it('keeps the notice and says why when finishing is refused', async () => {
+    const { page, made } = await open('/setup/overview', { first: pending });
+    keyed(page, 'pending:finish').click();
+    await tick();
+    made[0].reject({ message: 'Not loaded' });
+    await tick();
+    expect(notice(page).textContent).toContain('Not loaded');
+  });
+
+  it('says it in German', async () => {
+    const { page } = await open('/setup/overview', { first: pending, language: 'de' });
+    expect(notice(page).textContent).toContain('Noch keine Meldungen');
+  });
+
+  it('says nothing once the setup is done', async () => {
+    const { page } = await open('/setup/overview');
+    expect(notice(page)).toBeNull();
+  });
+});
+
 describe('deleting a group', () => {
   it('goes back one entry only, although the group is gone before the action answers', async () => {
     const { page, made, send, go } = await open('/setup/groups');

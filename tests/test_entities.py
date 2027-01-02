@@ -10,11 +10,13 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from homeassistant.auth.const import GROUP_ID_USER
+from homeassistant.auth.models import User
 from homeassistant.components.recorder.history import get_significant_states
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, STATE_UNAVAILABLE
-from homeassistant.core import CoreState, Event, HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import Context, CoreState, Event, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -22,6 +24,7 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
+    MockUser,
     async_mock_service,
 )
 from pytest_homeassistant_custom_component.components.recorder.common import (
@@ -244,6 +247,38 @@ async def test_accept_closes_and_relearns(
     assert coordinator.incidents.incidents == []
     assert coordinator.data[sensor.id].status == "learning"
     assert hass.states.get(SENSOR).state == "0"
+
+
+async def test_accept_all_button_is_for_administrators(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer,
+    hass_admin_user: User,
+) -> None:
+    freezer.move_to(T0)
+    # An ordinary user: Home Assistant lets this one control every entity.
+    group = await hass.auth.async_get_group(GROUP_ID_USER)
+    ordinary = MockUser(groups=[group]).add_to_hass(hass)
+    sensor = _sensor(hass, "wifi_drop_1")
+    coordinator = await _setup(hass, config_entry, [sensor])
+    _drop(hass, [sensor])
+    await _check_at(hass, freezer, 6)
+
+    async def _press(user: User) -> None:
+        await hass.services.async_call(
+            "button",
+            "press",
+            {"entity_id": BUTTON},
+            blocking=True,
+            context=Context(user_id=user.id),
+        )
+
+    with pytest.raises(Unauthorized):
+        await _press(ordinary)
+    assert len(coordinator.incidents.incidents) == 1
+
+    await _press(hass_admin_user)
+    assert coordinator.incidents.incidents == []
 
 
 @pytest.mark.parametrize(

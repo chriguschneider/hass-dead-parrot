@@ -12,7 +12,7 @@ import { errorLine, makeCalls } from './overview.js';
 import { ID_PARTS as GROUP_ID_PARTS, NEW_PART, focusAfter, groupsArea, groupsPage, groupsView, leaveView, viewName } from './groups.js';
 import { LEAVE_OUT_PART, batteriesArea, closeLeaveOut, devicesArea, leaveOutPage } from './setup-devices.js';
 import { SEERS_PART, seersPage, thisPageBox } from './setup-seers.js';
-import { OVERVIEW_PART, STEP_PARTS, firstStart, isPending, overviewWays, pendingStep, stepOfPart, stepsView } from './setup-steps.js';
+import { OVERVIEW_PART, STEP_PARTS, firstStart, isPending, overviewWays, pendingNotice, pendingStep, stepOfPart, stepsView } from './setup-steps.js';
 
 // The areas, in the order of the first view: key, symbol and the label of its name.
 export const AREAS = Object.freeze([
@@ -447,6 +447,7 @@ function firstView(ctx) {
     'div',
     { cls: 'gap' },
     overviewWays(ctx),
+    pendingNotice(ctx),
     el(
       'div',
       { cls: 'cols' },
@@ -485,6 +486,7 @@ function areaView(area, ctx) {
     'div',
     { cls: 'gap' },
     wayBack({ label: words.back, title: words[area.name], onBack: back }),
+    area.key === 'messages' ? pendingNotice(ctx) : null,
     { devices: devicesArea, groups: groupsArea, batteries: batteriesArea, messages: messagesArea, muted: mutedArea }[area.key](ctx),
   );
 }
