@@ -194,6 +194,7 @@ custom_components/dead_parrot/
 ├── house.py             # floors, rooms, and why a device is not checked (pure)
 ├── websocket.py         # the page subscribes to a tab; internal, administrators only
 ├── panel.py             # the page in the sidebar: registers it, its name and symbol
+├── viewers.py           # who sees the page: the lock, the entry in each sidebar
 ├── coordinator.py       # runs the check, typed ConfigEntry + runtime_data
 ├── sensor.py / event.py / button.py   # entities (Health on each device)
 ├── services.py / services.yaml        # actions
