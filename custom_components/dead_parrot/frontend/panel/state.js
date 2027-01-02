@@ -37,6 +37,8 @@ const kept = {
   // The devices a group of one's own can be chosen from (`dead_parrot/devices`):
   // null, or { status: 'loading' | 'done' | 'error', list, error }.
   devices: null,
+  // Who sees the page (`dead_parrot/viewers`): null, or the same shape as devices with `data`.
+  viewers: null,
   // How far the page was scrolled, and the `data-keep` of the control with the focus.
   scroll: 0,
   focus: null,
@@ -80,6 +82,7 @@ export function forget() {
   kept.savedRow = null;
   kept.sent.clear();
   kept.devices = null;
+  kept.viewers = null;
   kept.scroll = 0;
   kept.focus = null;
   kept.lostAt = null;
@@ -202,6 +205,12 @@ export const setSent = (field, value) => kept.sent.set(field, value);
 export const devicesState = () => kept.devices;
 export const setDevicesState = (state) => {
   kept.devices = state ?? null;
+};
+
+/** Who sees the page, as it is being loaded or was; null before. */
+export const viewersState = () => kept.viewers;
+export const setViewersState = (state) => {
+  kept.viewers = state ?? null;
 };
 
 // Every element draws anew when something here changes that it cannot see:

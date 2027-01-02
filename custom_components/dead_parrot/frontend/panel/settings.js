@@ -7,10 +7,11 @@
 // `set_watching` and `set_battery`.
 import * as kept from './state.js';
 import { labels } from './texts.js';
-import { FROM, SYMBOLS, el, goBackTo, jokeSheet, linkTo, mark, navigate, pressButton, quipped, reasonOf, savedMark, switchButton, symbol, text, wayBack } from './ui.js';
+import { FROM, SYMBOLS, el, goBackTo, jokeSheet, mark, navigate, pressButton, quipped, reasonOf, savedMark, switchButton, symbol, text, wayBack } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';
 import { ID_PARTS as GROUP_ID_PARTS, NEW_PART, focusAfter, groupsArea, groupsPage, groupsView, leaveView, viewName } from './groups.js';
 import { LEAVE_OUT_PART, batteriesArea, closeLeaveOut, devicesArea, leaveOutPage } from './setup-devices.js';
+import { SEERS_PART, forgetViewers, seersPage, thisPageBox } from './setup-seers.js';
 
 // The areas, in the order of the first view: key, symbol and the label of its name.
 export const AREAS = Object.freeze([
@@ -22,12 +23,11 @@ export const AREAS = Object.freeze([
 ]);
 
 /** The second parts of the address of the tab: one per area, the form of a new group and the one that leaves a device out. */
-export const PARTS = Object.freeze([...AREAS.map((area) => area.key), NEW_PART, LEAVE_OUT_PART]);
+export const PARTS = Object.freeze([...AREAS.map((area) => area.key), NEW_PART, LEAVE_OUT_PART, SEERS_PART]);
 
 /** The second parts that carry an id: one group, and the form of a group. */
 export const ID_PARTS = GROUP_ID_PARTS;
 
-const INTEGRATION = '/config/integrations/integration/dead_parrot';
 export const SET_MESSAGES = 'dead_parrot.set_messages';
 export const UNMUTE = 'dead_parrot.unmute';
 
@@ -446,20 +446,7 @@ function firstView(ctx) {
     'div',
     { cls: 'cols' },
     el('section', { cls: 'box', attrs: { 'data-box': 'areas' } }, text('h2', words.areas), rows),
-    el(
-      'section',
-      { cls: 'box', attrs: { 'data-box': 'page' } },
-      text('h2', words.thisPage),
-      el('div', { cls: 'row' }, el('div', { cls: 't' }, words.onlyAdmins, text('small', words.onlyAdminsMore))),
-      el('div', { cls: 'row' }, el('div', { cls: 't' }, words.hideMove, text('small', words.hideMoveHow))),
-      linkTo(
-        INTEGRATION,
-        { cls: 'row', attrs: { 'data-keep': 'other-options' } },
-        el('span', { cls: 't' }, words.otherOptions, text('small', words.otherOptionsMore)),
-        el('span', { cls: 'sym', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS.go, 20)),
-      ),
-      humourRow(ctx),
-    ),
+    thisPageBox(ctx, { seersPath: `${ctx.path}/${SEERS_PART}`, extra: [humourRow(ctx)] }),
   );
 }
 
@@ -483,10 +470,12 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
   const words = labels(lang);
   const sub = groupsView(part);
   const leaveOut = part === LEAVE_OUT_PART;
+  const seers = part === SEERS_PART;
   const area = AREAS.find((found) => found.key === (sub ? 'groups' : leaveOut ? 'devices' : part)) ?? null;
   const open = area?.key ?? null;
   const before = kept.areaDrawn();
-  const view = area === null ? null : area.key === 'groups' ? viewName(sub) : leaveOut ? LEAVE_OUT_PART : area.key;
+  // The page of who sees the page stands directly below the first view: no area.
+  const view = seers ? SEERS_PART : area === null ? null : area.key === 'groups' ? viewName(sub) : leaveOut ? LEAVE_OUT_PART : area.key;
   const viewBefore = kept.viewDrawn();
   if (before !== open) {
     // What was done in an area lasts until it is left; the focus goes to the
@@ -501,6 +490,10 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
     // A form that is left forgets what was typed in it.
     leaveView(viewBefore);
     if (viewBefore === LEAVE_OUT_PART) closeLeaveOut();
+    // The first view and its page ask anew who sees the page.
+    if (open === null) forgetViewers();
+    if (open === null && seers) kept.keepFocus('area-name');
+    else if (open === null && viewBefore === SEERS_PART) kept.keepFocus('seers:open');
     if (before === open && open === 'groups') {
       const focus = focusAfter(viewBefore, view);
       if (focus !== undefined) kept.keepFocus(focus);
@@ -512,5 +505,6 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
   const ctx = { lang, words, hass, content: object(content), path: settings ?? '' };
   if (sub && sub.kind !== 'list') return groupsPage(ctx, sub);
   if (leaveOut) return leaveOutPage(ctx);
+  if (seers) return seersPage(ctx);
   return area ? areaView(area, ctx) : firstView(ctx);
 }

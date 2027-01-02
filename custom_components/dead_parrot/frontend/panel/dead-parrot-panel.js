@@ -2,7 +2,7 @@
 // subscription. Plain ES module, no build step, no `ha-*` element, and no
 // top-level await: Home Assistant creates the element as soon as this module
 // has loaded. It decides nothing; what a tab says comes from Python.
-import { BASE, available, knownPath, partOfPath, tabFor } from './tabs.js';
+import { BASE, available, knownPath, partOfPath, tabFor, tabsFor } from './tabs.js';
 import { labels, languageOf } from './texts.js';
 import * as kept from './state.js';
 import { internal } from './overview.js';
@@ -170,6 +170,9 @@ i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
 .select option{background:var(--card-background-color)}
 .select .symbol{position:absolute;right:12px;pointer-events:none}
 .row.pale>:not(.btn){opacity:.6}
+/* A round letter for a person (.person of design.css); --person is set per person. */
+.person{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#fff;font-size:15px;font-weight:600;background:var(--person)}
+.always{flex:none;color:var(--secondary-text-color)}
 `;
 
 /** The menu button is there when narrow or the sidebar is always hidden, never in kiosk mode. */
@@ -194,6 +197,8 @@ class DeadParrotPanel extends HTMLElement {
     this._sub = null;
     this._drawn = null;
     this._replaced = null;
+    // The address of Setup that was left for somebody who only reads.
+    this._kicked = null;
     this._slow = false;
     this._slowTimer = null;
     // Set once the kept position was given back to a new element.
@@ -337,7 +342,7 @@ class DeadParrotPanel extends HTMLElement {
   _update() {
     const hass = this._hass;
     const path = pathOf(this._route);
-    const tab = tabFor(path);
+    let tab = tabFor(path);
     // Without or with an unknown path (or an unknown second part): the tab's
     // own address, in the browser too.
     if (knownPath(path)) {
@@ -348,18 +353,28 @@ class DeadParrotPanel extends HTMLElement {
       navigate(tab.path, { replace: true });
     }
     const admin = Boolean(hass?.user?.is_admin);
+    // Somebody who is no administrator only reads: no Setup, its address leads to the first tab.
+    const away = Boolean(hass) && !admin && Boolean(tab.adminOnly) && tabsFor(false).length > 0;
+    if (away) {
+      tab = tabsFor(false)[0];
+      if (this._connected && this._kicked !== path) {
+        this._kicked = path;
+        navigate(tab.path, { replace: true });
+      }
+    }
     const lang = languageOf(hass);
     // Only a false `connected` is a lost connection; without it nothing is known.
     if (hass?.connected === false && kept.lostAt() === null) kept.keepLostAt(Date.now());
-    if (this._connected && hass && admin) this._subscribe(tab.key, lang);
+    // Everybody subscribes and the server decides who may see what.
+    if (this._connected && hass) this._subscribe(tab.key, lang);
     else this._unsubscribe();
-    this._draw(tab, lang, admin, knownPath(path) ? partOfPath(path) : null);
+    this._draw(tab, lang, admin, !away && knownPath(path) ? partOfPath(path) : null);
   }
 
   _subscribe(key, lang) {
     if (this._sub && this._sub.key === key && this._sub.lang === lang) return;
     this._unsubscribe();
-    const sub = { key, lang, error: null, unsub: null };
+    const sub = { key, lang, error: null, denied: false, unsub: null };
     this._sub = sub;
     if (kept.contentOf(key) === null) this._startSlow();
     const onContent = (content, force = false) => {
@@ -387,6 +402,8 @@ class DeadParrotPanel extends HTMLElement {
     sub.unsub.catch((error) => {
       if (this._sub !== sub) return;
       sub.error = reasonOf(error);
+      // The server does not share the page with this user.
+      sub.denied = error?.code === 'unauthorized';
       this._stopSlow();
       this._update();
     });
@@ -423,14 +440,15 @@ class DeadParrotPanel extends HTMLElement {
 
   _draw(tab, lang, admin, part) {
     const hass = this._hass;
-    const tabs = available();
-    // Without a second tab there is no bar.
-    const bar = admin && tabs.length > 1;
+    const tabs = tabsFor(admin);
+    const denied = this._sub?.denied === true;
+    // Without a second tab there is no bar, and none for whom the page is not shared with.
+    const bar = Boolean(hass) && !denied && tabs.length > 1;
     const needs = bar ? (kept.needsYou() ?? 0) : 0;
     const dark = Boolean(hass?.themes?.darkMode);
     const menu = showsMenu(hass, this._narrow);
     // What was there stays until the new content comes, in a new element too.
-    const content = admin ? kept.contentOf(tab.key) : null;
+    const content = hass && !denied ? kept.contentOf(tab.key) : null;
     const error = this._sub?.error ?? null;
     const lostAt = kept.lostAt();
     const state = {
@@ -440,6 +458,7 @@ class DeadParrotPanel extends HTMLElement {
       needs,
       lang,
       admin,
+      denied,
       dark,
       narrow: this._narrow,
       menu,
@@ -549,9 +568,9 @@ class DeadParrotPanel extends HTMLElement {
     this._header.replaceChildren(...[button, el('div', { cls: 'name' }, logo(34), text('h2', TITLE))].filter(Boolean));
   }
 
-  _body(tab, { lang, admin, content, known, error, lostAt, slow, part }) {
+  _body(tab, { lang, admin, denied, content, known, error, lostAt, slow, part }) {
     if (!known) return [];
-    if (!admin) return [el('div', { cls: 'empty' }, logo(72), text('p', labels(lang).adminOnly))];
+    if (denied) return [el('div', { cls: 'empty' }, logo(72), text('p', labels(lang).notShared))];
     const again = () => this._again();
     if (content === null) {
       if (error !== null) return [failed(lang, error, again)];
@@ -559,11 +578,12 @@ class DeadParrotPanel extends HTMLElement {
     }
     // Every tab gets the same content while the integration is not loaded.
     if (content.state === 'not_loaded') {
-      return [emptyTab(content.title, content.subtitle, labels(lang).openIntegration, internal(content.link))];
+      return [emptyTab(content.title, content.subtitle, labels(lang).openIntegration, admin ? internal(content.link) : null)];
     }
     const stale = lostAt === null ? null : staleNotice(lang, lostAt, this._hass);
-    const settings = available().find((found) => found.key === 'settings')?.path ?? null;
-    const drawn = tab.render(content, lang, { stale, settings, part, hass: () => this._hass });
+    // Somebody who only reads has no Setup, and no page of Home Assistant is linked for them.
+    const settings = admin ? (available().find((found) => found.key === 'settings')?.path ?? null) : null;
+    const drawn = tab.render(content, lang, { stale, settings, part, reader: !admin, hass: () => this._hass });
     return [
       error === null ? null : failedLine(lang, error, again),
       // A tab without a status field has the words of old data above its content.

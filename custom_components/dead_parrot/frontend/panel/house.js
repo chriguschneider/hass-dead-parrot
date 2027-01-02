@@ -64,15 +64,16 @@ function tile(room, wide, ctx) {
   return node;
 }
 
-function deviceRow(found) {
+const deviceRow = (ctx) => (found) => {
   const id = typeof found?.device_id === 'string' && found.device_id ? found.device_id : null;
   const said = [found?.name ?? '', ...list(found?.sentences).map((sentence) => text('small', sentence))];
-  const head = id
+  // Somebody who only reads gets no link to a page below /config.
+  const head = id && !ctx.reader
     ? linkTo(`/config/devices/device/${encodeURIComponent(id)}`, { cls: 'dev', attrs: { 'data-keep': `dev:${id}` } }, ...said)
     : el('div', { cls: 'dev' }, ...said);
   const quip = typeof found?.quip === 'string' && found.quip ? text('span', found.quip, { cls: 'quip' }) : null;
   return el('li', {}, head, quip);
-}
+};
 
 function details(room, ctx) {
   const devices = list(room.devices);
@@ -81,7 +82,7 @@ function details(room, ctx) {
     'div',
     { cls: 'here', attrs: { id: `here:${keyOf(room)}` } },
     text('h2', room.name),
-    devices.length ? el('ul', {}, ...devices.map(deviceRow)) : null,
+    devices.length ? el('ul', {}, ...devices.map(deviceRow(ctx))) : null,
     more ? text('small', ctx.words.moreDevices(more)) : null,
     !devices.length && !more ? text('small', ctx.words.allFineHere) : null,
   );
@@ -130,17 +131,17 @@ function notChecked(content, words) {
 }
 
 /** The content of the tab, drawn into a new element. */
-export function renderHouse(content, lang) {
+export function renderHouse(content, lang, { reader = false } = {}) {
   const words = labels(lang);
   const floors = list(content?.floors).filter((floor) => floor && list(floor.rooms).length);
   const lone = content?.no_room && typeof content.no_room === 'object' ? content.no_room : null;
   if (!floors.length && !lone) {
-    return emptyTab(words.noHouseTitle, words.noHouseSentence, words.openDevices, DEVICES);
+    return emptyTab(words.noHouseTitle, words.noHouseSentence, words.openDevices, reader ? null : DEVICES);
   }
-  const ctx = { words };
+  const ctx = { words, reader };
   const onlyOne = floors.length === 1 && floors[0].floor_id === null;
   const parts = [];
-  if (content?.has_rooms === false) {
+  if (content?.has_rooms === false && !reader) {
     parts.push(box(words.noRoomsTitle, text('p', words.noRoomsSentence, { attrs: { style: 'margin-bottom:12px' } }), link(words.openAreas, AREAS)));
   }
   for (const floor of floors) {
