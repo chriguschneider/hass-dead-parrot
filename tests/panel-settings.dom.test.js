@@ -34,7 +34,7 @@ const content = (over = {}) => ({
   messages: messages(),
   groups: [],
   muted: [ICE, LAMP],
-  areas: { messages: '1 phone, summary at 08:00', groups: '8 groups', muted: '2 problems' },
+  areas: { devices: '40 checked, 2 left out', groups: '8 groups', batteries: '1 type missing', messages: '1 phone, summary at 08:00', muted: '2 problems' },
   needs_you: 0,
   ...over,
 });
@@ -114,16 +114,18 @@ describe('the first view', () => {
     expect(areas.querySelector('h2').textContent).toBe('Areas');
     const rows = [...areas.querySelectorAll('button.row')];
     expect(rows.map((row) => [...row.querySelector('.t').childNodes].map((n) => n.textContent))).toEqual([
-      ['Messages', '1 phone, summary at 08:00'],
+      ['Devices', '40 checked, 2 left out'],
       ['Groups', '8 groups'],
+      ['Battery types', '1 type missing'],
+      ['Messages', '1 phone, summary at 08:00'],
       ['Muted', '2 problems'],
     ]);
-    expect(rows.map((row) => row.querySelector('.round svg path').getAttribute('d').slice(0, 4))).toEqual(['M21,', 'M12,', 'M12,']);
+    expect(rows.map((row) => row.querySelector('.round svg path').getAttribute('d').slice(0, 4))).toEqual(['M11,', 'M12,', 'M16,', 'M21,', 'M12,']);
     expect(own.querySelector('h2').textContent).toBe('This page');
     expect([...own.querySelectorAll('.row .t')].map((t) => t.textContent)).toEqual([
       'Only administrators see itand its entry and number in the sidebar',
       'Hide or move itin Home Assistant, with “Edit sidebar”',
-      'All other optionsRadios, devices left out and more, on the page of the integration',
+      'All other optionsMinutes until a device counts as gone and more, on the page of the integration',
       'I have no sense of humourPlain words only, and no dead birds.',
     ]);
     expect(own.querySelector('a.row').getAttribute('href')).toBe('/config/integrations/integration/dead_parrot');
@@ -134,7 +136,7 @@ describe('the first view', () => {
   it('says it in German', async () => {
     const { page } = await open('/setup', content(), { language: 'de' });
     expect($$(page, 'section.box h2').map((h) => h.textContent)).toEqual(['Bereiche', 'Diese Seite']);
-    expect($$(page, 'button.row .t').map((t) => t.firstChild.textContent)).toEqual(['Meldungen', 'Gruppen', 'Stumm']);
+    expect($$(page, 'button.row .t').map((t) => t.firstChild.textContent)).toEqual(['Geräte', 'Gruppen', 'Batterietypen', 'Meldungen', 'Stumm']);
   });
 
   it('opens an area by a press on its row, and the whole row is the button', async () => {
@@ -167,7 +169,7 @@ describe('the address', () => {
 
   it('knows only the areas that work', () => {
     expect(tabOfPath('/dead_parrot/setup/messages').key).toBe('settings');
-    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['messages', 'groups', 'muted', 'newgroup']);
+    expect(tabOfPath('/dead_parrot/setup').parts).toEqual(['devices', 'groups', 'batteries', 'messages', 'muted', 'newgroup', 'leaveout']);
     expect(tabOfPath('/dead_parrot/setup').idParts).toEqual(['group', 'editgroup']);
   });
 
@@ -203,63 +205,61 @@ describe('the address', () => {
 });
 
 describe('Messages: send to', () => {
-  it('is a form: nothing is sent before Save, and a new element gets the list back', async () => {
-    const { page, calls } = await open('/setup/messages');
-    const save = keyed(page, 'save:targets');
-    expect(save.getAttribute('aria-disabled')).toBe('true');
-    const tablet = keyed(page, 'target:notify.example_tablet');
-    tablet.checked = true;
-    tablet.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(save.hasAttribute('aria-disabled')).toBe(false);
-    expect(calls.made).toHaveLength(0);
-    // Home Assistant builds the page anew: the ticked list stays.
-    page.remove();
-    const again = await open('/setup/messages');
-    expect(keyed(again.page, 'target:notify.example_tablet').checked).toBe(true);
-    expect(keyed(again.page, 'target:notify.example_phone').checked).toBe(true);
-    keyed(again.page, 'save:targets').click();
-    expect(made(again.calls)).toEqual([
-      { action: 'dead_parrot.set_messages', data: { targets: ['notify.example_phone', 'notify.example_tablet'] } },
-    ]);
+  const on = (page, target) => keyed(page, `target:${target}`).getAttribute('aria-checked');
+
+  it('is one switch per target, and no checkbox and no Save', async () => {
+    const { page } = await open('/setup/messages');
+    const rows = $$(page, '[data-box="targets"] .row');
+    expect(rows.map((row) => row.querySelector('.t').textContent)).toEqual(['Example phone', 'Example tablet']);
+    expect(rows.map((row) => row.querySelector('[role=switch]').getAttribute('aria-checked'))).toEqual(['true', 'false']);
+    expect($(page, '[data-box="targets"] input')).toBeNull();
+    expect(keyed(page, 'save:targets')).toBeUndefined();
+    expect($(page, '[data-box="targets"] small')).toBeNull();
   });
 
-  it('turns the button into Saving, then says Saved beside it', async () => {
+  it('sends the full list of the targets that are on, at once, and says Saved below the box', async () => {
     const { page, calls } = await open('/setup/messages');
-    const tablet = keyed(page, 'target:notify.example_tablet');
-    tablet.checked = true;
-    tablet.dispatchEvent(new Event('change', { bubbles: true }));
-    keyed(page, 'save:targets').click();
-    expect(keyed(page, 'save:targets').textContent).toBe('Saving');
-    expect(keyed(page, 'save:targets').getAttribute('aria-disabled')).toBe('true');
-    expect(keyed(page, 'target:notify.example_phone').disabled).toBe(true);
-    // Pressed twice: one call.
-    keyed(page, 'save:targets').click();
+    keyed(page, 'target:notify.example_tablet').click();
+    expect(made(calls)).toEqual([
+      { action: 'dead_parrot.set_messages', data: { targets: ['notify.example_phone', 'notify.example_tablet'] } },
+    ]);
+    // Busy meanwhile, with the old value; pressed twice: one call.
+    expect(keyed(page, 'target:notify.example_tablet').getAttribute('aria-disabled')).toBe('true');
+    expect(on(page, 'notify.example_tablet')).toBe('false');
+    keyed(page, 'target:notify.example_phone').click();
     expect(calls.made).toHaveLength(1);
     calls.made[0].resolve();
     await tick();
-    expect(keyed(page, 'save:targets').textContent).toBe('Save');
-    expect($(page, '[data-box="targets"] .saved').textContent).toBe('Saved');
-    expect(keyed(page, 'target:notify.example_tablet').checked).toBe(true);
-    expect(kept.draft('settings:targets')).toBeNull();
+    expect(on(page, 'notify.example_tablet')).toBe('true');
+    expect($(page, '[data-box="targets"]').nextElementSibling.querySelector('.saved').textContent).toBe('Saved');
+    // Turning one off sends the list without it.
+    keyed(page, 'target:notify.example_phone').click();
+    expect(calls.made[1].data).toEqual({ targets: ['notify.example_tablet'] });
   });
 
-  it('keeps the list and says why when it is refused', async () => {
+  it('says so when no phone is on, and sends the empty list when the last one is switched off', async () => {
     const { page, calls } = await open('/setup/messages');
-    const tablet = keyed(page, 'target:notify.example_tablet');
-    tablet.checked = true;
-    tablet.dispatchEvent(new Event('change', { bubbles: true }));
-    keyed(page, 'save:targets').click();
+    keyed(page, 'target:notify.example_phone').click();
+    expect(made(calls)[0].data).toEqual({ targets: [] });
+    calls.made[0].resolve();
+    await tick();
+    expect($(page, '[data-box="targets"] small').textContent).toBe('No phone chosen: no message is sent.');
+  });
+
+  it('puts the old value back and says why below the box when it is refused', async () => {
+    const { page, calls } = await open('/setup/messages');
+    keyed(page, 'target:notify.example_tablet').click();
     calls.made[0].reject(new Error('Unknown target'));
     await tick();
-    expect($(page, '[data-box="targets"] .error').textContent).toContain('Unknown target');
+    expect(on(page, 'notify.example_tablet')).toBe('false');
+    expect($(page, '[data-box="targets"]').nextElementSibling.querySelector('.error').textContent).toContain('Unknown target');
     expect($(page, '.saved')).toBeNull();
-    expect(keyed(page, 'save:targets').textContent).toBe('Save');
   });
 
   it('says so when Home Assistant offers no target', async () => {
     const { page } = await open('/setup/messages', content({ messages: messages({ targets: [] }) }));
     expect($(page, '[data-box="targets"] p').textContent).toBe('Home Assistant offers no target for messages yet.');
-    expect(keyed(page, 'save:targets')).toBeUndefined();
+    expect($(page, '[data-box="targets"] small')).toBeNull();
   });
 });
 
@@ -278,7 +278,7 @@ describe('Messages: when and how', () => {
     expect(keyed(page, 'field:urgent').getAttribute('aria-checked')).toBe('true');
     keyed(page, 'field:urgent').click();
     expect(calls.made).toHaveLength(1);
-    expect($$(page, 'button').filter((b) => b.textContent === 'Save')).toHaveLength(1);
+    expect($$(page, 'button').filter((b) => b.textContent === 'Save')).toHaveLength(0);
     calls.made[0].resolve();
     await tick();
     expect(keyed(page, 'field:urgent').getAttribute('aria-checked')).toBe('false');
@@ -441,7 +441,9 @@ describe('Muted', () => {
 
   it('says so when nothing is muted', async () => {
     const { page } = await open('/setup/muted', content({ muted: [] }));
-    expect($(page, '[data-box="muted"] p').textContent).toBe('Nothing is muted.');
+    expect($(page, '[data-box="muted"] p').textContent).toBe(
+      'Nothing is muted. Here stands what you have muted: it stays quiet until you let it report again.',
+    );
   });
 
   it('Report again calls unmute with exactly the check and the device', async () => {
