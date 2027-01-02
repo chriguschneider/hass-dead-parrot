@@ -28,6 +28,9 @@ export const SYMBOLS = Object.freeze({
     'M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21',
   groups:
     'M12,5.5A3.5,3.5 0 0,1 15.5,9A3.5,3.5 0 0,1 12,12.5A3.5,3.5 0 0,1 8.5,9A3.5,3.5 0 0,1 12,5.5M5,8C5.56,8 6.08,8.15 6.53,8.42C6.38,9.85 6.8,11.27 7.66,12.38C7.16,13.34 6.16,14 5,14A3,3 0 0,1 2,11A3,3 0 0,1 5,8M19,8A3,3 0 0,1 22,11A3,3 0 0,1 19,14C17.84,14 16.84,13.34 16.34,12.38C17.2,11.27 17.62,9.85 17.47,8.42C17.92,8.15 18.44,8 19,8M5.5,18.25C5.5,16.18 8.41,14.5 12,14.5C15.59,14.5 18.5,16.18 18.5,18.25V20H5.5V18.25M0,20V18.5C0,17.11 1.89,15.94 4.45,15.6C3.86,16.28 3.5,17.22 3.5,18.25V20H0M24,20H20.5V18.25C20.5,17.22 20.14,16.28 19.55,15.6C22.11,15.94 24,17.11 24,18.5V20Z',
+  // mdi:plus, mdi:chevron-down
+  plus: 'M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z',
+  'chevron-down': 'M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z',
   muted:
     'M12,9A3,3 0 0,0 9,12A3,3 0 0,0 12,15A3,3 0 0,0 15,12A3,3 0 0,0 12,9M12,17A5,5 0 0,1 7,12A5,5 0 0,1 12,7A5,5 0 0,1 17,12A5,5 0 0,1 12,17M12,4.5C7,4.5 2.73,7.61 1,12C2.73,16.39 7,19.5 12,19.5C17,19.5 21.27,16.39 23,12C21.27,7.61 17,4.5 12,4.5Z',
 });
@@ -126,6 +129,33 @@ export function navigate(path, { replace = false, state = null } = {}) {
   if (replace) history.replaceState(state ?? history.state, '', path);
   else history.pushState(state, '', path);
   window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace } }));
+}
+
+// What the history entry of a page behind a tab remembers: the address it was opened from.
+export const FROM = 'deadParrotFrom';
+
+/** Open a page behind a tab from the page `from`: Back leads there again. */
+export const goOn = (path, from) => navigate(path, { state: { [FROM]: from } });
+
+/**
+ * Go back to `to`: one step when the page was opened from there, so that Back
+ * does not lead into it again. Opened by its address there is nothing to go
+ * back to: replace.
+ */
+export function goBackTo(to) {
+  if (history.state?.[FROM] === to) history.back();
+  else navigate(to, { replace: true });
+}
+
+/** The shared way back of a page behind a tab: the round button, then its title as `h1`. */
+export function wayBack({ label, title, onBack }) {
+  const back = el(
+    'button',
+    { cls: 'btn icon', attrs: { type: 'button', 'aria-label': label, title: label, 'data-keep': 'area-back' } },
+    symbol(SYMBOLS.back, 24),
+  );
+  back.addEventListener('click', onBack);
+  return el('div', { cls: 'way-back' }, back, text('h1', title, { attrs: { tabindex: '-1', 'data-keep': 'area-name' } }));
 }
 
 /** A link inside Home Assistant with children; a plain click does not load the page anew. */

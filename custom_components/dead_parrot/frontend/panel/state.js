@@ -31,6 +31,7 @@ const kept = {
   // none yet), the one row that says Saved, and what was sent and saved and
   // that no content has confirmed yet, by field.
   area: undefined,
+  view: undefined,
   savedRow: null,
   sent: new Map(),
   // The devices a group of one's own can be chosen from (`dead_parrot/devices`):
@@ -75,6 +76,7 @@ export function forget() {
   kept.asking = null;
   kept.bars.clear();
   kept.area = undefined;
+  kept.view = undefined;
   kept.savedRow = null;
   kept.sent.clear();
   kept.devices = null;
@@ -178,6 +180,12 @@ export function leave() {
 export const areaDrawn = () => kept.area;
 export const setAreaDrawn = (area) => {
   kept.area = area;
+};
+
+/** The page of an area that was drawn last (`group/<id>`, ...), or null; undefined before the first. */
+export const viewDrawn = () => kept.view;
+export const setViewDrawn = (view) => {
+  kept.view = view;
 };
 
 /** The key of the one row that says Saved, or null. */

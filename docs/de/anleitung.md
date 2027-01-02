@@ -1097,21 +1097,36 @@ verschieben Sie sie. Die Zahl im Eintrag und das Symbol stehen im
 
 ### Eigene Gruppen auf der Seite
 
-*Einrichten → Gruppen* listet jede Gruppe mit Stufe, Wartezeit und Zahl der
-Geräte; *Ändern* öffnet Stufe und Wartezeit. Unter der Liste öffnet **Eigene
-Gruppe hinzufügen** an ihrer Stelle ein Formular: ein Name, ein Suchfeld und
+*Einrichten → Gruppen* hat drei Ebenen. Die Liste führt nur weiter: eine Zeile
+pro Gruppe (Name, darunter Stufe, Wartezeit und Zahl der Geräte), als Ganzes
+drückbar. Gruppen, die nicht geprüft werden, stehen am Ende unter *Nicht
+geprüft*, blass. Zuletzt, leise, **Eigene Gruppe hinzufügen**; solange es keine
+gibt, sagt ein Satz, wofür sie da ist.
+
+Jede Gruppe hat eine eigene Seite (`/dead_parrot/setup/group/<id>`). Jede
+Einstellung ist eine Zeile, die sofort wirkt und unter dem Kasten *Gespeichert*
+sagt, oder warum sie abgelehnt wurde: *Wenn offline* (eine automatische Gruppe
+hat die Option *Standard: …*) und *Wartezeit* (nicht gezeigt, wenn die Gruppe
+nicht geprüft wird). Darunter nennt der Kasten *Geräte* die Geräte der Gruppe
+mit ihrem Raum, höchstens 20, dann *und N weitere*. Eine Gruppe, die es nicht
+mehr gibt, führt zurück zur Liste.
+
+Eine eigene Gruppe hat zuerst *Name und Geräte* und zuletzt **Gruppe löschen**.
+Das Formular auf einer eigenen Seite (`…/setup/newgroup`,
+`…/setup/editgroup/<id>`) hat einen Namen, ein Suchfeld und
 eine Liste von Geräten, jedes mit seinem Raum und der Gruppe, in der es jetzt
 ist. Die Suche schaut in Name und Raum und ignoriert Gross- und Kleinschreibung;
 was Sie gewählt haben, bleibt gewählt, während Sie suchen, und die Zahl der
 gewählten wird angezeigt. Ein Gerät, das in einer anderen eigenen Gruppe ist,
-sagt *zieht um von* dieser Gruppe. **Speichern** legt die Gruppe an, das
-Formular schliesst, und die Zeile der neuen Gruppe sagt *Gespeichert*.
+sagt *zieht um von* dieser Gruppe. **Speichern** legt die Gruppe an oder ändert
+sie und führt zurück: eine neue zur Liste, deren Zeile *Gespeichert* sagt, eine
+bestehende zu ihrer Seite. **Abbrechen** und der Pfeil vergessen, was Sie
+getippt haben.
 
 ![Einrichten, Gruppen: eine eigene Gruppe mit der Frage vor dem Löschen](../images/page-groups.png)
 
-Eine eigene Gruppe hat unter *Ändern* zwei Knöpfe mehr: **Name und Geräte**,
-dasselbe Formular, und **Gruppe löschen**. Löschen lässt sich nicht rückgängig
-machen und fragt darum vorher, an der Stelle der Knöpfe: Ihre Geräte gehen
+Löschen lässt sich nicht rückgängig machen und **Gruppe löschen** fragt darum
+vorher, an der Stelle des Knopfs: Ihre Geräte gehen
 zurück in ihre automatischen Gruppen, und was dafür eingestellt ist, ist weg.
 *Behalten* und Escape senden nichts. Ein Fehler, etwa ein Name, den eine andere
 Gruppe hat, steht unter dem Feld, um das es geht, und was Sie in die anderen

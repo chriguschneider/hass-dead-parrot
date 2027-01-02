@@ -438,20 +438,33 @@ entry and the symbol are explained [below](#the-entry-in-the-sidebar).
 
 ### Groups of your own, on the page
 
-*Setup → Groups* lists every group with its level, waiting time and number of
-devices; *Change* opens level and waiting time. Below the list, **Add a group
-of your own** opens a form in its place: a name, a search field and a list of
+*Setup → Groups* has three levels. The list only leads on: one row per group
+(name, and below it level, waiting time and number of devices), pressed as a
+whole. Groups that are not checked stand at the end under *Not checked*, pale.
+At the end, quiet, **Add a group of your own**; until there is one, a sentence
+says what it is for.
+
+Every group has a page of its own (`/dead_parrot/setup/group/<id>`). Each
+setting is one row that works at once and says *Saved* below the box, or why it
+was refused: *When offline* (an automatic group has the option *Default: …*) and
+*Waiting time* (not shown when the group is not checked). Below, the box
+*Devices* names the devices of the group with their room, at most 20, then *and
+N more*. A group that is not there any more leads back to the list.
+
+A group of your own has *Name and devices* first and **Delete group** last. The
+form, on a page of its own (`…/setup/newgroup`, `…/setup/editgroup/<id>`), has a
+name, a search field and a list of
 devices, each with its room and the group it is in now. The search looks in
 name and room and ignores case; what you chose stays chosen while you search,
 and the number chosen is shown. A device that is in another group of your own
-says *moves from* that group. **Save** makes the group, the form closes and the
-row of the new group says *Saved*.
+says *moves from* that group. **Save** makes or changes the group and leads
+back: a new group to the list, whose row says *Saved*, an existing one to its
+page. **Cancel** and the arrow forget what was typed.
 
 ![Setup, Groups: a group of your own with the question before it is deleted](images/page-groups.png)
 
-A group of your own has two more buttons under *Change*: **Name and devices**,
-the same form, and **Delete group**. Deleting cannot be undone, so it asks
-first, in place of the buttons: its devices go back to their automatic groups,
+Deleting a group of your own cannot be undone, so **Delete group** asks
+first, in place of the button: its devices go back to their automatic groups,
 and what is set for it is gone. *Keep* and Escape send nothing. An error, such
 as a name another group has, stands below the field it is about, and what you
 typed in the other fields stays. The form calls `dead_parrot.set_group`, the
