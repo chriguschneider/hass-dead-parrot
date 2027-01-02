@@ -9,20 +9,12 @@ release notes.
 
 ## [Unreleased]
 
-## [v0.1.0-beta.4] — 2027-01-02
+### Fixed
 
 - **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*
-- **A daily summary missed late in the evening is still sent after midnight.** With the summary at 22:00 and a restart at 00:30, the summary was lost although it may be up to 4 hours late. *Requires restart.*
-- **A message on the phone is no longer lost while the companion app reloads.** Taking back a notification is tried again until the app answers, and a question keeps its Yes and No buttons. *Requires restart.*
-- **A summary of integrations alone is no longer titled "0 new problems".** It now says, for example, "1 integration is not running". *Requires restart.*
-- **The page says so on every tab when Dead Parrot is not loaded, and no click is lost in the forms.** *House* and *Setup* showed an empty house or forms whose actions all failed; they now show the same note as *Today*, with the link to the integration. A click on Save, Cancel or a device in the form of a group no longer does nothing when new content arrived while a field had the focus, and the summary time is not replaced while you set it. *Frontend only (browser reload).*
-- **No false "fine again" when a check is switched off and on.** Two locks offline for 30 hours were set to *Do not check* and back; Dead Parrot reported them as fine again and, 15 minutes later, as a new problem. Switching a check off now ends nothing and says nothing; when it is on again during the same outage, the outage keeps its start and a critical message already sent is not sent again. If the device came back meanwhile, the outage starts anew. *Requires restart.*
-- ***This is normal now* works for a device whose signal sensor sits on another entry of the device.** `dead_parrot.accept` with the device failed with "unknown device"; with several signal sensors it now accepts the one that has an open incident. *Requires restart.*
-- **A battery question goes away with its device.** The question about a device that was deleted or left out stayed under *Good to know* for 14 days, could not be answered and kept its phone notification. It is closed when the device is no longer checked. *Requires restart.*
-- **A press on *battery replaced now* is no longer dropped after you corrected the date of a detected change.** The old date still counted as a change within 3 days, and a change corrected to an existing date was listed twice. *Requires restart.*
-- **Devices that fail together are one entry on *Today*.** Five or more of one radio that went weak or offline at the same time were listed one by one. *Requires restart.*
-- **An integration that does not come up is listed again.** Home Assistant tries a failed integration again every few minutes; each attempt started Dead Parrot's 15 minutes anew, so an integration with slow attempts was never listed in `integrations`. An integration that fails to *migrate* counts as not loaded too. *Requires restart.*
-- **Three or more devices of one integration that all fail are one problem.** When every entry of an integration with one device each is not loaded, such as vacuums whose maker's cloud does not answer, the integration is listed once after 15 minutes instead of each device being reported on its own after 12 hours. A device set to *critical*, such as a lock, is still reported at once. *Requires restart.*
+
+## [v0.1.0-beta.4] — 2027-01-02
+
 ![On the left the Home Assistant sidebar with the entry "Ex-parrot (9)", in the middle the tab Today with two devices that need you now and four entries for soon, on the right the tab House on a phone with a square for every device in every room.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page-sidebar.png)
 
 **Dead Parrot now has its own page in the sidebar.** One look in the morning tells you that the front door lock is offline and that the letterbox battery can wait until later today. *Today* lists what needs you, *House* shows every room, *Setup* changes messages and groups. The page is for administrators.
