@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from . import settings, updates
 from .checks import UPDATE
+from .levels import Level, device_level
 from .store import UpdateRecords, UpdatesStore
 from .updates import OpenUpdate
 
@@ -186,26 +187,95 @@ class Rollout:
             for entity_id in self._watcher.update_entities
         )
 
-    def _mode(self, update: OpenUpdate, why: str | None) -> str:
-        """`automatic` only when the settings say so and the rules of section 2
-        allow it: a reason why not is a rule, no setting goes past it."""
-        if why is not None:
-            return MANUAL
+    def _rule(self, update: OpenUpdate) -> settings.UpdateRule:
         device_id = update.device_id
         rule = self._watcher.settings.resolve(
             UPDATE,
             device_id,
             group_id=None if device_id is None else self._watcher.group_id(device_id),
         )
-        return settings.update_rule(rule).install
+        return settings.update_rule(rule)
+
+    def _mode(self, update: OpenUpdate, why: str | None) -> str:
+        """`automatic` only when the settings say so and the rules of section 2
+        allow it: a reason why not is a rule, no setting goes past it."""
+        if why is not None:
+            return MANUAL
+        return self._rule(update).install
+
+    def _has_problem(self, update: OpenUpdate) -> bool:
+        """A `daily` or `critical` problem of the device (section 4)."""
+        if update.device_id is None:
+            return False
+        level = device_level(self._watcher.results.get(update.device_id, {}).values())
+        return isinstance(level, Level) and level >= Level.DAILY
+
+    @callback
+    def plan(self, now: datetime | None = None) -> updates.Plan:
+        """What would be done next, from the open updates (section 7): those
+        that may be automatic and are set to *Automatic*, ordered."""
+        now = dt_util.utcnow() if now is None else now
+        candidates = []
+        for update in self.open_updates():
+            if updates.why_not(update) is not None:
+                continue
+            rule = self._rule(update)
+            if rule.install != settings.AUTOMATIC:
+                continue
+            first_seen = self.seen.get(updates.seen_key(update))
+            limit = updates.time_limit(update)
+            if limit is None:
+                continue
+            candidates.append(
+                updates.Candidate(
+                    update,
+                    limit,
+                    None
+                    if first_seen is None
+                    else updates.due_at(first_seen, rule.wait.days),
+                    self._has_problem(update),
+                )
+            )
+        return updates.plan(candidates, now)
+
+    @callback
+    def next_update(self) -> tuple[str, dict[str, Any]]:
+        """The state of `sensor.dead_parrot_next_update` and its attributes
+        (section 7): the update that is next, or else the one that is due
+        soonest. `due` is the moment it has waited for, null before it is seen."""
+        plan = self.plan()
+        if plan.ordered:
+            chosen: OpenUpdate | None = plan.ordered[0].update
+            due: datetime | None = plan.ordered[0].due_at
+        elif plan.waiting:
+            chosen, due = plan.waiting[0].update, plan.waiting[0].due_at
+        else:
+            chosen, due = None, None
+        entry = (
+            None
+            if chosen is None
+            else er.async_get(self.hass).async_get(chosen.entity_id)
+        )
+        return plan.state, {
+            "device_id": None if chosen is None else chosen.device_id,
+            "name": None if chosen is None else chosen.name,
+            "entity_id": None if entry is None else entry.entity_id,
+            "installed_version": None if chosen is None else chosen.installed,
+            "latest_version": None if chosen is None else chosen.latest,
+            "due": None if due is None else due.isoformat(),
+        }
 
     @callback
     def listing(self) -> list[dict[str, Any]]:
         """Every open update as `get_updates` shows it (ADR-0013 section 7).
 
-        Everything is `manual` until the settings exist. `why` is the reason of
-        `why_not`, None when it could be automatic.
+        `why` is the reason of `why_not`, None when it could be automatic.
+        `due` says the update may be handed out now, `position` its place in
+        the order of section 4 (1 is the next one); a device with a `daily` or
+        `critical` problem is passed over and has neither.
         """
+        plan = self.plan()
+        positions = {d.update.entity_id: i for i, d in enumerate(plan.ordered, 1)}
         registries = _Registries.read(self.hass)
         area_reg = ar.async_get(self.hass)
         found = []
@@ -240,6 +310,8 @@ class Rollout:
                     else first_seen.isoformat(),
                     "mode": self._mode(update, why),
                     "why": why,
+                    "due": update.entity_id in positions,
+                    "position": positions.get(update.entity_id),
                 }
             )
         found.sort(key=lambda u: (u["name"], u["entity_id"]))

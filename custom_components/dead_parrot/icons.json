@@ -44,6 +44,16 @@
       },
       "incidents": {
         "default": "mdi:wifi-alert"
+      },
+      "next_update": {
+        "default": "mdi:update",
+        "state": {
+          "idle": "mdi:sleep",
+          "waiting": "mdi:timer-sand",
+          "due": "mdi:update",
+          "running": "mdi:progress-clock",
+          "stopped": "mdi:pause-octagon-outline"
+        }
       }
     },
     "number": {

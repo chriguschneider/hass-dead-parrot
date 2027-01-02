@@ -218,6 +218,24 @@
       "incidents": {
         "name": "Vorfälle"
       },
+      "next_update": {
+        "name": "Nächstes Update",
+        "state": {
+          "idle": "Ruhig",
+          "waiting": "Wartet",
+          "due": "Fällig",
+          "running": "Läuft",
+          "stopped": "Gestoppt"
+        },
+        "state_attributes": {
+          "device_id": { "name": "Gerät" },
+          "name": { "name": "Name" },
+          "entity_id": { "name": "Update-Entität" },
+          "installed_version": { "name": "Installierte Version" },
+          "latest_version": { "name": "Neueste Version" },
+          "due": { "name": "Fällig" }
+        }
+      },
       "devices": {
         "name": "Geräte"
       }
@@ -671,7 +689,7 @@
     },
     "get_updates": {
       "name": "Updates abrufen",
-      "description": "Liefert jedes offene Update eines Geräts mit Versionen, dem Zeitpunkt, an dem es zuerst gesehen wurde, seiner Betriebsart (vorerst manuell) und dem Grund, warum es nicht automatisch sein kann. Für Administratoren."
+      "description": "Liefert jedes offene Update eines Geräts mit Versionen, dem Zeitpunkt, an dem es zuerst gesehen wurde, seiner Betriebsart, dem Grund, warum es nicht automatisch sein kann, ob es fällig ist und seinem Platz in der Reihenfolge. Für Administratoren."
     },
     "answer_battery_change": {
       "name": "Batteriewechsel beantworten",

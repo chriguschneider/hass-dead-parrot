@@ -25,7 +25,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import incidents
+from . import incidents, updates
 from .const import SIGNAL_HEALTH, signal_device_health
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
@@ -61,6 +61,7 @@ VALUE_WRITE_INTERVAL = timedelta(hours=1)
 
 HEALTH = "health"
 _HEALTH_SUFFIX = f"_{HEALTH}"
+NEXT_UPDATE = "next_update"
 
 
 async def async_setup_entry(
@@ -74,7 +75,9 @@ async def async_setup_entry(
     that is no longer watched loses it from the registry.
     """
     coordinator = entry.runtime_data.coordinator
-    async_add_entities([IncidentsSensor(entry), HouseHealthSensor(entry)])
+    async_add_entities(
+        [IncidentsSensor(entry), HouseHealthSensor(entry), NextUpdateSensor(entry)]
+    )
     async_follow_devices(
         hass,
         entry,
@@ -155,6 +158,70 @@ class IncidentsSensor(
             "normal": groups[incidents.NORMAL],
             "learning": groups[incidents.LEARNING],
         }
+
+
+class NextUpdateSensor(
+    DeadParrotEntity, CoordinatorEntity[IntegrationCoordinator], SensorEntity
+):
+    """What would be updated next (ADR-0013 section 7), the dry run.
+
+    `running` and `stopped` are listed for later. It turns to `due` by the
+    clock: the minute timer of the watcher sends `SIGNAL_HEALTH`, and a state
+    is written only when what it shows changed. A change of settings reaches it
+    through the coordinator's listeners.
+    """
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = [*updates.STATES]
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Only useful as they are now.
+    _unrecorded_attributes = frozenset(
+        {
+            "device_id",
+            "name",
+            "entity_id",
+            "installed_version",
+            "latest_version",
+            "due",
+        }
+    )
+
+    def __init__(self, entry: IntegrationConfigEntry) -> None:
+        CoordinatorEntity.__init__(self, entry.runtime_data.coordinator)
+        DeadParrotEntity.__init__(self, entry, SENSOR_DOMAIN, NEXT_UPDATE)
+        self._shown: tuple[str, dict[str, Any]] = (updates.IDLE, {})
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.data is not None
+
+    def _read(self) -> tuple[str, dict[str, Any]]:
+        return self.coordinator.devices.rollout.next_update()
+
+    @property
+    def native_value(self) -> str:
+        return self._shown[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._shown[1]
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._shown = self._read()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, SIGNAL_HEALTH, self._handle_coordinator_update
+            )
+        )
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        shown = self._read()
+        if shown == self._shown:
+            return
+        self._shown = shown
+        self.async_write_ha_state()
 
 
 class _HealthBase(CoordinatorEntity[IntegrationCoordinator], SensorEntity):

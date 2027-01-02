@@ -392,6 +392,8 @@ async def test_get_updates(
         "first_seen": T0.isoformat(),
         "mode": "manual",
         "why": None,
+        "due": False,
+        "position": None,
     }
     assert found[lock_entity]["why"] == updates.KIND
     assert found[network_entity]["why"] == updates.INTEGRATION
