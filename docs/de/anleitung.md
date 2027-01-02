@@ -583,8 +583,9 @@ Jede eingebaute Prüfung lässt sich für einen Störungs- oder Wertsensor, ein
 Gerät oder alle Geräte ändern, mit `dead_parrot.set_check` (nur
 Administratoren); `offline` auch für eine Gruppe (`group_id`). Es zählt die
 genauste Einstellung, Feld für Feld: Sensor, dann Gerät, dann Gruppe, dann
-alle, dann der eingebaute Standard. Ein Gerät, das nur seine Wartezeit ändert, behält die
-Stufe, die für alle Geräte gesetzt ist.
+alle, dann für `offline` die Gerätebibliothek, dann der eingebaute Standard.
+Ein Gerät, das nur seine Wartezeit ändert, behält die Stufe, die für alle
+Geräte gesetzt ist.
 
 | Feld | Für | Bedeutung |
 |---|---|---|
@@ -608,7 +609,11 @@ Stufe, die für alle Geräte gesetzt ist.
   haben, erscheint gar nicht. `offline`
   eines Geräts, das standardmässig nicht geprüft wird, braucht eine Stufe und
   wartet dann so lange wie seine Gruppe (12 Stunden), ausser `after` ist
-  gesetzt.
+  gesetzt. Dasselbe gilt, wo die Bibliothek `offline` für ein Modell
+  ausschaltet; wo sie eine Stufe nennt, ist die Prüfung eingeschaltet. Ein
+  Dienst hat kein `offline`: Eine Stufe für seine Gruppe oder für alle Geräte
+  erreicht ihn nicht, erst eine mit seiner `device_id` schaltet die Prüfung
+  ein.
 - **Kritisch ist schnell.** Wo `offline` die Stufe `critical` ohne `after` in
   derselben Einstellung (oder einer genaueren) erhält, gelten höchstens 15
   Minuten: Ein Gerät, das 12 Stunden warten würde, wartet 15 Minuten, eines
@@ -1070,8 +1075,9 @@ Reitern. Andere Benutzer sehen sie nicht, und sie ruft nur Aktionen von
 
 - **Heute** sagt in einem Satz, wie es im Haus steht, dann was Sie jetzt und
   bald braucht und was gut zu wissen ist. Eine Integration, die nicht läuft, ist
-  ein Eintrag mit den Geräten, die an ihr hängen; sie steht nach 15 Minuten da,
-  mit dem Grund, den Home Assistant nennt. Aussetzer von Netzwerkgeräten, die
+  ein Eintrag mit den Geräten, die an ihr hängen, mit dem Grund, den Home
+  Assistant nennt: von der ersten Minute an unter *Gut zu wissen*, nach 15
+  Minuten unter *Bald*. Aussetzer von Netzwerkgeräten, die
   vorbei sind, stehen weiter unter *Gut zu wissen*, auch mit ihren Balken.
   Geräte, die seit einem Neustart von Home Assistant nicht
   zurück sind, sind ein Eintrag mit der Zeit, zu der Home Assistant gestartet
