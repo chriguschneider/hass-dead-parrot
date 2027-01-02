@@ -11,29 +11,38 @@ release notes.
 
 ### Added
 
-- **Setup: a new installation is set up step by step.** Until the five steps are finished, or the options are saved once, Dead Parrot sends no message; at the end it looks at once. The new actions `dead_parrot.set_watching` (leave devices out, check them again, switch radios) and `dead_parrot.set_setup` come with it, and the tab *Setup* carries the devices, battery types and steps for the page. An installation that existed before is set up. *Requires restart.*
-- **Who sees the page is chosen per person.** Administrators always see it, and at first only they do. Somebody who is switched on may read *Today* and *House*, without *Setup*, buttons, links or the reasons an integration gives; everybody else gets nothing from the server, and the entry goes from their sidebar. The switches are on the page, in *Setup* under *This page* → *Who sees the page*: one row per person, saved at once. Somebody who only reads sees *Today* and *House*, with no button that changes anything and no link to a page of Home Assistant; somebody who is switched off is told the page is not shared with them. Entities, the card's view and Home Assistant's own rights stay as they are. *Requires restart.*
-
-- **`dead_parrot.get_updates` lists every open update** of a device with its versions, when it was first seen and why it cannot be automatic; for administrators, only with a response. Everything is `manual` for now, nothing is installed. Diagnostics count the open updates by reason, without names. *Requires restart.*
-- **Updates can be set to automatic or manual, with a waiting time.** `dead_parrot.set_check` and `dead_parrot.reset_check` take the new check `update` with `install` (`automatic` or `manual`) and `wait` (0 to 60 days) for a device, a group or all devices; `dead_parrot.get_settings` lists it and `get_updates` shows the real `mode`. Everything stays `manual` until you change it, and locks, garage doors, gates, valves and thermostats are never automatic. Nothing is installed yet. *Requires restart.*
-- **`sensor.dead_parrot_next_update` shows what would be updated next.** It is `idle`, `waiting` or `due`, with the device, its versions and the moment it is due; `dead_parrot.get_updates` gains `due` and `position`. A device with a `daily` or `critical` problem is passed over. This is the dry run: nothing is installed. *Requires restart.*
-
 - **Updates on the device page.** A group has `select.dead_parrot_<group>_updates` and `number.dead_parrot_<group>_update_waiting_time` (0 to 60 days), a device that could be installed automatically `select.<device>_updates`: *Automatic* or *Manual*, everything starts as *Manual*. They show the same as `dead_parrot.set_check` with `check: update`, for administrators only. Locks, garage doors and gates, valves, thermostats, bridges and network equipment have none. Nothing is installed by Dead Parrot itself. *Requires restart.*
 
-### Changed
+## [v0.1.0-beta.5] — 2027-01-02
 
-- **Setup can be done step by step.** *Setup* has two views of the same settings, *Overview* and *Step by step*: five steps (devices, groups, batteries, messages, this page), each saved at once, then a summary with *Change* and *Catch up* for each setting. A new installation starts with it, and *Do it myself* leads to the overview. *Frontend only (browser reload).*
-- **Setup → This page has a switch for the sidebar and *Who sees the page*.** The rows *Only administrators see it* and *Hide or move it* are gone; the entry in the sidebar is shown or hidden with *Show in the sidebar*, and the names of the people who are switched on stand in the row *Who sees the page*. *Frontend only (browser reload).*
-- **"This is normal now" is for administrators.** The card shows the button only to them, and `dead_parrot.accept` and `dead_parrot.confirm` refuse other users; automations may still call both. *Requires restart.*
+![On the left the overview of Setup on a computer, with its five areas and the box on the page itself; on the right the first of the five steps of Step by step on a phone, asking which devices Dead Parrot should not check.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page-setup.png)
 
-- **Setup: five areas, and messages with switches.** The first view of *Setup* has *Devices*, *Groups*, *Battery types*, *Messages* and *Muted*, each with a line on what is set. *Devices* shows how many devices are checked, those left out (*Check again*), a switch for each radio and the form *Leave a device out*; *Battery types* lists each device with a battery and lets you choose its type. Under *Send to* every target is a switch that works at once, without *Save*. *Frontend only (browser reload).*
-- **Setup → Groups: every group has its own page.** The list only leads on; a press on a row opens the group with *When offline*, *Waiting time*, its devices and, for a group of your own, *Name and devices* and *Delete group*. Each setting works at once. A group of your own is made and renamed on a page of its own, and the pages have addresses that work with Back. *Frontend only (browser reload).*
+**Dead Parrot is now set up on its own page.** Use the overview or go step by step: leave out the guest plug, pick which phone gets messages, and choose who else may read the page. Every setting works at once.
 
-### Fixed
+**This is a beta**, for people who like to test: choose *Include pre-releases* in the ⋮ menu of Dead Parrot.
 
-- **A very large limit or waiting time is refused instead of breaking the checks.** `older_than` takes at most 10 years (87,600 hours); a larger value already stored is dropped at the next start, with a warning in the log. *Requires restart.*
-- **A changed rule no longer reports a newly reached level at once.** A level that the change reaches for the first time, or a changed limit that was still waiting, waits its full time from the change; a level that was already due keeps running. *Requires restart.*
-- **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*
+**What you need to do:** restart Home Assistant after updating, then reload the browser or the app. *This is normal now* is now for administrators only.
+
+### Details
+
+#### Added
+
+- **Setup has five areas and two views.** *Devices*, *Groups*, *Battery types*, *Messages* and *Muted* each say what is set. *Step by step* asks the same in five steps, with a summary at the end. A new installation starts there and sends no message until it is finished, or the options are saved once; an installation that existed before counts as set up. *Requires restart.*
+- **Who sees the page is chosen per person.** At first only administrators do. Somebody you switch on may read *Today* and *House*, without *Setup*, buttons, links or the reasons an integration gives. *Requires restart.*
+- **Dead Parrot shows which updates are waiting, and installs nothing.** This prepares automatic updates of devices: `dead_parrot.get_updates` lists the open updates, each device, group or all devices can be set to `automatic` or `manual` with a waiting time, and `sensor.dead_parrot_next_update` shows what would be next. Even when set to `automatic`, **no update is installed** in this version. Locks, garage doors, gates, valves and thermostats are never automatic. *Requires restart.*
+- **New actions for automations:** `dead_parrot.set_watching` (leave devices out, check them again, switch radios) and `dead_parrot.set_setup`. *Requires restart.*
+
+#### Changed
+
+- **Every switch and list works at once**, without *Save*, and every group has its own page with *When offline*, *Waiting time* and its devices. Forms, such as a group of your own, still have *Save*. *Frontend only (browser reload).*
+- **This is normal now is for administrators.** The card shows the button only to them, and `dead_parrot.accept` and `dead_parrot.confirm` refuse other users; automations may still call both. *Requires restart.*
+
+#### Fixed
+
+- **`button.dead_parrot_accept_all` is for administrators**, like `dead_parrot.accept` and the other buttons: any other user could accept every open incident with it. Automations may still press it. *Requires restart.*
+- **A very large limit or waiting time is refused instead of breaking the checks.** `older_than` takes at most 10 years; a larger value already stored is dropped at the next start, with a warning in the log. *Requires restart.*
+- **A changed rule no longer reports a newly reached level at once.** It waits its full time from the change. *Requires restart.*
+- **Downloaded diagnostics no longer contain the IDs of devices left out.** *Requires restart.*
 
 ## [v0.1.0-beta.4] — 2027-01-02
 
@@ -184,7 +193,8 @@ release notes.
 - **Guides** in English (README and the pages under `docs/`) and German (`docs/de/anleitung.md`), plus `examples/dashboard.yaml`, a Markdown card listing open incidents. `dead_parrot.get_devices` returns every watched device with its health and checks. Entity ids are English in every language, so the guides fit a German Home Assistant too.
 - **Diagnostics** show counts and numbers per radio, without any name.
 
-[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.4...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.5...HEAD
+[v0.1.0-beta.5]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.5
 [v0.1.0-beta.4]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.4
 [v0.1.0-beta.3]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.3
 [v0.1.0-beta.2]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.2

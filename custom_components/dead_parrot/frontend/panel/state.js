@@ -91,6 +91,13 @@ export function forget() {
 }
 
 export const contentOf = (tab) => kept.contents.get(tab) ?? null;
+/** Somebody who may no longer see the page keeps nothing of what was read. */
+export function forgetContents() {
+  kept.contents.clear();
+  kept.needs = null;
+  kept.bars.clear();
+}
+
 export function keepContent(tab, content) {
   kept.contents.set(tab, content);
   // What the server says now is what is shown, not what was sent.

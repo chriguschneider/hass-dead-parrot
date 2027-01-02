@@ -107,7 +107,7 @@ li>.quip{display:block;overflow-wrap:anywhere}
 .box h2 span{font-variant-numeric:tabular-nums}
 .box h3{padding:8px 0 0}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%;min-height:44px;padding:8px 0;border:0;border-top:1px solid var(--divider-color);background:none;color:inherit;text-align:start;text-decoration:none}
-h2+.row,h3+.row{border-top:0}
+h2+.row,h3+.row,.box>.row:first-child{border-top:0}
 button.row,a.row{flex-wrap:nowrap;cursor:pointer}
 .row>.t{flex:1;min-width:130px;overflow-wrap:anywhere}
 .row>.sym{flex:none;color:var(--secondary-text-color)}
@@ -169,7 +169,7 @@ i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
 .select select{appearance:none;font:inherit;color:inherit;min-height:var(--tap);max-width:100%;padding:0 40px 0 16px;border:0;border-radius:99px;background:none}
 .select option{background:var(--card-background-color)}
 .select .symbol{position:absolute;right:12px;pointer-events:none}
-.row.pale>:not(.btn){opacity:.6}
+.row.pale>:not(.btn,.acts){opacity:.6}
 /* A round letter for a person (.person of design.css); --person is set per person. */
 .person{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#fff;font-size:15px;font-weight:600;background:var(--person)}
 .always{flex:none;color:var(--secondary-text-color)}
@@ -394,6 +394,15 @@ class DeadParrotPanel extends HTMLElement {
     if (kept.contentOf(key) === null) this._startSlow();
     const onContent = (content, force = false) => {
       if (this._sub !== sub) return;
+      // The server has dropped this reader. The frontend library ignores an error
+      // on a subscription that has answered, so it says so as content. Nothing of
+      // what was read stays, and asking again tells why.
+      if (content?.state === 'revoked') {
+        kept.forgetContents();
+        this._held = null;
+        this._again();
+        return;
+      }
       // Drawing anew would close a select the user has open: the content waits
       // until the choice is made or the select loses the focus.
       if (!force && this._selectHasFocus()) {
