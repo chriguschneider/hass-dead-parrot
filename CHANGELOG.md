@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Setup: a new installation is set up step by step.** Until the five steps are finished, or the options are saved once, Dead Parrot sends no message; at the end it looks at once. The new actions `dead_parrot.set_watching` (leave devices out, check them again, switch radios) and `dead_parrot.set_setup` come with it, and the tab *Setup* carries the devices, battery types and steps for the page. An installation that existed before is set up. *Requires restart.*
+
 ### Fixed
 
 - **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*

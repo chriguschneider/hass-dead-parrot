@@ -343,6 +343,9 @@ JavaScript draws, translates fixed labels and calls actions.
   ("1 Empfänger", "1 recipient"), as a target is not always a phone. A group of one's own
   cannot take the name an automatic group has on the page in German or English, whatever
   the case.
+- **Amendment 2027-01-02: radios and devices left out are also changed on the page (the
+  gear keeps them). A new installation is pending until the five steps are finished;
+  until then no message is sent.**
 
 ### 9. New and wider actions, for administrators
 
@@ -359,6 +362,7 @@ JavaScript draws, translates fixed labels and calls actions.
   **Amendment 2027-01-01 (#201):** `set_page` does not reload the entry: the content of
   the page and the entry in the sidebar are worked out anew, nothing else. Any other
   option still reloads, once, also when it changes together with `plain`.
+- **Amendment 2027-01-02:** `set_watching` and `set_setup`.
 
 ### 10. Language, look, states
 

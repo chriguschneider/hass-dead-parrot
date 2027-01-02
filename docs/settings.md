@@ -431,6 +431,13 @@ users do not see it, and it calls only actions of `dead_parrot`.
   choose there works at once and says *Saved* in its row; what is a form has
   *Save*. *All other options* leads to the page of the integration.
 
+A new installation is not set up until its five steps are finished: until then
+Dead Parrot sends no message, and at the end it looks at once, so a problem that
+is open then is reported then (`dead_parrot.set_setup`). Saving the options (the
+gear) also ends it, and an installation that existed before is set up. The
+radios and the devices left out can also be changed from the page
+(`dead_parrot.set_watching`); the gear keeps them too.
+
 Hide or move the page with *Edit sidebar* in Home Assistant. The number in its
 entry and the symbol are explained [below](#the-entry-in-the-sidebar).
 

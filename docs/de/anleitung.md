@@ -953,6 +953,8 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 | `dead_parrot.answer_battery_change` | Administratoren: die offene Frage zu einem Batteriewechsel eines Geräts (`device_id`) mit `changed` beantworten (`true` trägt den Wechsel zum gefundenen Zeitpunkt ein, `false` trägt nichts ein), wie *Batteriewechsel: ja* und *nein* und das Telefon. Ohne offene Frage abgelehnt; anders als *Batteriewechsel: nein* nimmt sie nie einen ohne Frage eingetragenen Wechsel zurück. |
 | `dead_parrot.set_page` | Administratoren: die Option `plain` der Seite ändern (`true` oder `false`); alle anderen Optionen bleiben. Die Integration wird nicht neu geladen: die Seite und die Seitenleiste zeigen die Änderung sofort. |
 | `dead_parrot.set_messages` | Administratoren: die Optionen des Abschnitts *Meldungen* ändern, mit `targets` (eine Liste; leer heisst keine Meldungen), `summary_time`, `urgent_breaks_through`, `say_when_over` und `language` (`auto`, `de`, `en`), jedes davon nach Wahl. Nur die angegebenen Felder ändern sich; alle anderen Optionen bleiben. Eine Änderung lädt die Integration neu wie das Speichern der Optionen, dieselben Werte nicht. Abgelehnt ohne Feld und für ein Ziel, das weder eine notify-Aktion oder -Entität noch schon gewählt ist. |
+| `dead_parrot.set_watching` | Administratoren: ändern, was überwacht wird, mit `leave_out` (eine Liste von Geräte-IDs, jedes ein Gerät, das Dead Parrot überwacht), `check_again` (eine Liste von Geräte-IDs; jeder Eintrag der Optionen, der zum Gerät gehört, wird entfernt) und `radios` (die ganze Liste der Funkarten, die eingeschaltet bleiben: `wifi`, `bluetooth`, `zwave`, `zigbee`), jedes davon nach Wahl. Es schreibt `excluded_devices` und `radios_off`; alle anderen Optionen bleiben. Eine Änderung lädt die Integration neu wie das Speichern der Optionen, dieselben Werte nicht. Abgelehnt, und nichts geschrieben: ohne Feld, für ein Gerät in `leave_out`, das nicht überwacht wird, und für leere `radios`. |
+| `dead_parrot.set_setup` | Administratoren: nur für eine neue Installation, die noch nicht eingerichtet ist: mit `step` (1 bis 5) den Schritt speichern, an dem sie ist, oder mit `done: true` die Einrichtung beenden; genau eines. Bis dahin wird keine Meldung gesendet; am Ende schaut Dead Parrot sofort nach, ein dann offenes Problem wird also dann gemeldet. Das Speichern der Optionen (das Zahnrad) beendet sie auch. Eine Installation, die es schon vorher gab, ist eingerichtet: beide tun nichts. Die Integration wird nicht neu geladen. |
 | `dead_parrot.set_group` | Administratoren: eine eigene Gruppe mit `name` und `devices` (eine Liste) anlegen, oder eine mit `group_id` ändern: dann ändern sich nur die angegebenen Felder. Die Antwort hat ihre `group_id`. Ein hier gewähltes Gerät verlässt die eigene Gruppe, in der es war; zwei Registereinträge eines Geräts zählen einmal. Nach den Regeln des Formulars: abgelehnt für einen leeren Namen, den Namen einer anderen Gruppe, ein unbekanntes Gerät, eine unbekannte Gruppe und eine automatische Gruppe. Stufe und Wartezeit: `set_check` mit `group_id`. Nichts davon lädt die Integration neu. |
 | `dead_parrot.remove_group` | Administratoren: eine eigene Gruppe (`group_id`) löschen, wie Home Assistant es tut: ihre Geräte sind wieder in ihrer automatischen Gruppe, ihre Einstellungen sind gelöscht. Abgelehnt für eine unbekannte oder automatische Gruppe. |
 
@@ -977,6 +979,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 | `say_when_over` | Abschnitt *Meldungen*: eine kritische Meldung durch eine ersetzen, die sagt, dass es vorbei ist und wie lange es dauerte. Aus: sie wird nur entfernt. | ein |
 | `language` | Abschnitt *Meldungen*: Sprache der Meldungen, `auto` (die von Home Assistant), `de` oder `en`. | `auto` |
 | `plain` | Die Seite: keine Ausdrücke mit Anspielung auf den Papagei, und schlichte Symbole in der Seitenleiste. Nicht im Formular der Optionen, aber es bleibt beim Speichern erhalten: ändern Sie es mit `dead_parrot.set_page`. Meldungen, Entitäten und die Karte sind in beiden Fällen schlicht. | aus |
+| `setup_step` | Keine Option: eine neue Installation speichert den Schritt (1 bis 5) ihrer Einrichtung in den Daten des Eintrags, nicht in den Optionen, bis die Einrichtung zu Ende ist. Ohne ihn ist die Installation eingerichtet und sendet Meldungen. Ändern Sie ihn mit `dead_parrot.set_setup`; das Speichern der Optionen entfernt ihn. Nicht im Formular. | keiner |
 
 ## Meldungen
 
@@ -1089,6 +1092,14 @@ Reitern. Andere Benutzer sehen sie nicht, und sie ruft nur Aktionen von
   dort schalten oder wählen, gilt sofort und sagt *Gespeichert* in seiner Zeile;
   ein Formular hat *Speichern*. *Alle anderen Optionen* führt zur Seite der
   Integration.
+
+Eine neue Installation ist erst eingerichtet, wenn ihre fünf Schritte zu Ende
+sind: bis dahin sendet Dead Parrot keine Meldung, und am Ende schaut es sofort
+nach, ein dann offenes Problem wird also dann gemeldet
+(`dead_parrot.set_setup`). Auch das Speichern der Optionen (das Zahnrad) beendet
+die Einrichtung, und eine Installation, die es schon vorher gab, ist
+eingerichtet. Die Funkarten und die ausgelassenen Geräte lassen sich auch auf
+der Seite ändern (`dead_parrot.set_watching`); das Zahnrad behält sie ebenfalls.
 
 Blenden Sie die Seite mit «Seitenleiste bearbeiten» in Home Assistant aus oder
 verschieben Sie sie. Die Zahl im Eintrag und das Symbol stehen im
