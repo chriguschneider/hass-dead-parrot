@@ -60,6 +60,7 @@ class AcceptAllButton(DeadParrotEntity, ButtonEntity):
         self._coordinator: IntegrationCoordinator = entry.runtime_data.coordinator
 
     async def async_press(self) -> None:
+        await async_require_admin(self.hass, self._context)
         await self._coordinator.async_accept_all()
 
 

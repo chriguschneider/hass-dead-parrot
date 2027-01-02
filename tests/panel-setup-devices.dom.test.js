@@ -154,7 +154,7 @@ describe('the first view', () => {
     expect($(page, 'h1').textContent).toBe('Geräte');
     expect($$(page, 'section.box h2').map((h) => h.textContent)).toEqual(['Geprüft', 'Funkbereiche, deren Empfang verglichen wird']);
     expect($(page, '[data-box="checked"] p').textContent).toBe('40 von 42 Geräten werden geprüft.');
-    expect($$(page, '[data-radio] .t').map((t) => t.textContent)).toEqual(['WLAN', 'Bluetooth', 'Z-Wave', 'Zigbee']);
+    expect($$(page, '[data-radio] .t').map((t) => t.textContent)).toEqual(['Zigbee', 'WLAN', 'Bluetooth', 'Z-Wave']);
   });
 });
 
@@ -203,8 +203,8 @@ describe('Devices', () => {
   it('has one switch per radio and a note', async () => {
     const { page } = await open();
     const rows = $$(page, '[data-radio]');
-    expect(rows.map((row) => row.querySelector('.t').textContent)).toEqual(['Wi-Fi', 'Bluetooth', 'Z-Wave', 'Zigbee']);
-    expect(rows.map((row) => row.querySelector('[role=switch]').getAttribute('aria-checked'))).toEqual(['true', 'true', 'false', 'true']);
+    expect(rows.map((row) => row.querySelector('.t').textContent)).toEqual(['Zigbee', 'Wi-Fi', 'Bluetooth', 'Z-Wave']);
+    expect(rows.map((row) => row.querySelector('[role=switch]').getAttribute('aria-checked'))).toEqual(['true', 'true', 'true', 'false']);
     expect($(page, '[data-box="radios"] small').textContent).toContain('Switched off means');
   });
 
