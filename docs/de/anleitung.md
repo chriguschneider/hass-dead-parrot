@@ -1151,6 +1151,21 @@ Seite sieht](#wer-die-seite-sieht)), und sie ruft nur Aktionen von
   - *Meldungen* hat unter *Senden an* einen Schalter für jedes Ziel. Ohne ein
     Ziel, das an ist, kommt keine Meldung, und die Seite sagt es.
 
+*Einrichten* hat zwei Ansichten derselben Einstellungen, oben gewählt:
+*Übersicht* und *Schritt für Schritt*. Was in der einen eingestellt wird, gilt in
+der anderen. *Schritt für Schritt* hat fünf Schritte mit je einer Frage: *Geräte*
+(soll Dead Parrot etwas nicht prüfen?), *Gruppen* (was ist dringend, was hat
+Zeit?), *Batterien* (welche Batterien fehlen? mit *Auslassen*), *Meldungen* (wer
+bekommt sie, und wann?) und *Diese Seite* (wer soll sie sehen?), danach eine
+Zusammenfassung unter `…/setup/start-1` bis `…/setup/start-6`. Die Zeilen sind
+die der Bereiche: Ein Schalter in einem Schritt tut, was er in seinem Bereich
+tut, und jeder Schritt wird gleich gespeichert. Wer aufhört, kommt zum selben
+Schritt zurück. Die Zusammenfassung sagt, wohin Meldungen gehen, hat eine Zeile
+pro Einstellung mit *Ändern* (*Nachholen* für Batterietypen, die noch fehlen) und
+einen Knopf *Zu Heute*. Eine neue Installation beginnt mit dem ersten Start, der
+*Schritt für Schritt* oder *Selber einrichten* anbietet; eine fertige öffnet die
+Übersicht, und die Schritte nochmals durchzugehen ändert von selbst nichts.
+
 Eine neue Installation ist erst eingerichtet, wenn ihre fünf Schritte zu Ende
 sind: bis dahin sendet Dead Parrot keine Meldung, und am Ende schaut es sofort
 nach, ein dann offenes Problem wird also dann gemeldet

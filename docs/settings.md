@@ -485,6 +485,20 @@ page](#who-sees-the-page)), and it calls only actions of `dead_parrot`.
   - *Messages* has one switch for each target under *Send to*. Without a target
     that is on, no message is sent, and the page says so.
 
+*Setup* has two views of the same settings, chosen at the top: *Overview* and
+*Step by step*. What is set in one is set in the other. *Step by step* has five
+steps, each with one question: *Devices* (is there anything Dead Parrot should not
+check?), *Groups* (what is urgent, what can wait?), *Batteries* (which batteries
+are missing? with *Leave out*), *Messages* (who gets them, and when?) and *This
+page* (who should see it?), then a summary at `…/setup/start-1` to `…/setup/start-6`.
+The rows are those of the areas, so a switch in a step does what it does in its
+area, and every step is saved at once: whoever stops comes back to the same step.
+The summary says where messages go, has one row per setting with *Change*
+(*Catch up* for battery types that are still missing) and a button to *Today*. A new
+installation opens with the first start, which offers *Step by step* or *Do it
+myself*; a finished one opens with the overview, and going through the steps again
+changes nothing by itself.
+
 A new installation is not set up until its five steps are finished: until then
 Dead Parrot sends no message, and at the end it looks at once, so a problem that
 is open then is reported then (`dead_parrot.set_setup`). Saving the options (the
