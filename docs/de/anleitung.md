@@ -301,7 +301,42 @@ Es ist nur eine Information: keine Meldung, kein Ereignis, keine Zeile in einer
 Zusammenfassung, keine Prüfung auf einem Gerät, und es ändert weder den
 Health-Zustand eines Geräts noch den Zustand des Hauses. Ein Haus mit Hunderten
 von Update-Entitäten würde sonst verdecken, was zählt. Die Liste der Updates
-steht in Home Assistant unter *Einstellungen*.
+steht in Home Assistant unter *Einstellungen*. Die Zahl bleibt eine
+Information; ein Update, das fehlgeschlagen ist, ist die Prüfung
+[unten](#fehlgeschlagene-updates).
+
+#### Fehlgeschlagene Updates
+
+Die Prüfung `update` meldet ein **automatisches** Update, das nicht geklappt hat
+([ADR-0013](../adr/0013-updates-one-after-the-other.md) Abschnitt 6). Sie ist
+ein Problem, standardmässig `daily`: Es steht in der nächsten
+Zusammenfassung, sofort wird nichts gesendet.
+
+| `reason` | Wann | `value` | `since` |
+|---|---|---|---|
+| `failed` | der dritte fehlgeschlagene Versuch in Folge mit einer Version | die Versuche | der erste fehlgeschlagene Versuch |
+| `not_back` | das Gerät ist nicht innerhalb der Zeit seiner Integration zurück | | der Moment, in dem es herausgegeben wurde |
+| `hangs` | es sagt danach noch `in_progress` | | der Moment, in dem es herausgegeben wurde |
+
+Ein oder zwei fehlgeschlagene Versuche halten die Warteschlange an, sind aber
+noch kein Problem. Die Meldung sagt *3-mal beim Update fehlgeschlagen* oder
+*nach einem Update nicht zurück, kein weiteres Gerät wird aktualisiert, bis es
+wieder da ist* (und dasselbe für eines, das hängt).
+
+- **Nur solange es ein Problem ist,** nie als `ok` oder `unknown`, auch auf
+  einem Gerät ohne andere Prüfung (`offline` aus, noch kein Health). Wenn es
+  endet, hat ein solches Gerät wieder kein Health, statt eines `ok`, von dem
+  sonst nichts bekannt ist.
+- **Es endet** mit einer Installation (auch von Hand), einer neueren Version,
+  einer übersprungenen Version oder wenn das Gerät auf *Von Hand* gestellt
+  wird. Ein Update, das wartet, fällig ist oder von Hand geht, ist nie ein
+  Problem.
+- **Stufe:** `dead_parrot.set_check` mit `check: update` und `level`
+  (`critical` sendet sofort, `off` blendet es aus und ändert nichts an
+  Installieren und Anhalten). `dead_parrot.mute` und `unmute` nehmen `update`
+  an.
+- Die Seite in der Seitenleiste zeigt es wie jedes andere Problem, mit denselben
+  Worten und *Stumm*; es hat keinen Ausdruck des Papageis.
 
 ### Das System und andere Werte
 
@@ -701,7 +736,7 @@ Update an eine Automation heraus, die es installiert.
 |---|---|
 | `install` | `automatic` oder `manual`. |
 | `wait` | Ganze Tage, die eine Version wartet, bevor sie installiert werden darf, 0 bis 60. |
-| `level` | `critical`, `daily`, `info` oder `off`: die Stufe eines fehlgeschlagenen Updates (später). |
+| `level` | `critical`, `daily`, `info` oder `off`: die Stufe eines fehlgeschlagenen Updates ([Fehlgeschlagene Updates](#fehlgeschlagene-updates)). |
 
 - Sie lässt sich für ein Gerät, eine Gruppe (eine automatische mit ihrem
   Schlüssel, eine eigene mit ihrer ID) oder alle Geräte setzen. Jedes Feld

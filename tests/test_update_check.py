@@ -7,13 +7,13 @@ harness is that of `test_take_update.py`: time is frozen and moved.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dead_parrot import overview, texts
+from custom_components.dead_parrot import messages, overview, texts
 from custom_components.dead_parrot.checks import update
 from custom_components.dead_parrot.levels import Answer, Level
 from custom_components.dead_parrot.messages import Problem
@@ -92,6 +92,31 @@ def test_the_words_in_both_languages() -> None:
     assert "bis es wieder da ist" in phrase(back, DE)
     assert phrase(hangs, EN).startswith("hangs on an update")
     assert phrase(hangs, DE).startswith("hängt bei einem Update")
+
+
+def _decide(state, health, now):
+    return messages.decide(state, health, (), now, UTC, messages.Options())
+
+
+def test_daily_is_in_one_summary_and_never_sent_at_once() -> None:
+    state = messages.State()
+    health = {"plug": {update.UPDATE: _check(update.NOT_BACK)}}
+    found = [
+        _decide(state, health, SINCE + timedelta(minutes=10 * n))
+        for n in range(3 * 24 * 6)
+    ]
+    sent = [m for d in found for m in d.messages]
+    assert [m.kind for m in sent] == [messages.SUMMARY]
+    assert [p.key for p in sent[0].problems] == [("plug", update.UPDATE)]
+
+
+def test_critical_is_sent_at_once_and_once() -> None:
+    state = messages.State()
+    health = {"plug": {update.UPDATE: _check(update.NOT_BACK, level="critical")}}
+    _decide(state, health, SINCE)
+    sent = _decide(state, health, SINCE + timedelta(seconds=30))
+    assert [m.kind for m in sent.messages] == [messages.CRITICAL]
+    assert _decide(state, health, SINCE + timedelta(hours=1)).messages == []
 
 
 def _today(result) -> dict:

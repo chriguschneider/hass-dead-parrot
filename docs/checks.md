@@ -9,6 +9,7 @@ What Dead Parrot looks at, and when a check becomes a problem. Back to the
 - [Dropouts](#dropouts)
 - [Battery](#battery)
 - [Faults](#faults)
+- [Failed updates](#failed-updates)
 - [The system and other values](#the-system-and-other-values)
 - [What a device hangs on](#what-a-device-hangs-on)
 - [New devices](#new-devices)
@@ -275,13 +276,48 @@ not count, nor does `unavailable` or a device you left out.
 It is information only: no message, no event, no line in a summary, no check
 on any device, and it changes neither the Health of a device nor the state of
 the house. A house with hundreds of update entities would otherwise hide what
-matters. The list of the updates is in Home Assistant under *Settings*.
+matters. The list of the updates is in Home Assistant under *Settings*. The
+number stays information only; an update that failed is the check
+[below](#failed-updates).
 
 What would be updated next, once some group is set to `automatic`, shows
 `sensor.dead_parrot_next_update` (`idle`, `waiting`, `due`, `running`,
 `stopped`). `dead_parrot.take_update` hands out one update at a time to
 whoever installs it; Dead Parrot installs nothing itself
 ([settings.md](settings.md#updates)).
+
+### Failed updates
+
+The check `update` reports an **automatic** update that did not work
+([ADR-0013](adr/0013-updates-one-after-the-other.md) section 6). It is a
+problem, by default `daily`, so it is in the next summary and nothing is sent
+at once:
+
+| `reason` | When | `value` | `since` |
+|---|---|---|---|
+| `failed` | the third failed attempt in a row with one version | the attempts | the first failed attempt |
+| `not_back` | the device is not back within the time of its integration | | the moment it was taken |
+| `hangs` | it still says `in_progress` after that time | | the moment it was taken |
+
+One or two failed attempts stop the queue but are no problem yet. The message
+says *failed 3 times to update*, or *not back after an update, no further
+device is updated until it is* (and the same for one that hangs).
+
+- **Listed only while it is a problem,** never as `ok` or `unknown`, also on a
+  device that has no other check (`offline` off, no Health yet). When it ends,
+  such a device has no Health again rather than an `ok` of which nothing else
+  is known.
+- **It ends** with an install (also by hand), a newer version, a skipped
+  version, or when the device is set to *Manual*. An update that waits, is due
+  or is *Manual* is never a problem.
+- **Level:** `dead_parrot.set_check` with `check: update` and `level`
+  (`critical` sends at once, `off` hides it and changes nothing about
+  installing or stopping). `dead_parrot.mute` and `unmute` accept `update`.
+- The page in the sidebar shows it as any other problem, with the same words
+  and *Mute*; it has no expression of the parrot.
+
+The levels and the three attempts are decisions of the owner; the rest is in
+the ADR.
 
 ## The system and other values
 
