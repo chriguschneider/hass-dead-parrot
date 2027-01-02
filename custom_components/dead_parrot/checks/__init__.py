@@ -12,6 +12,9 @@ DROPOUTS = "dropouts"
 FAULT = "fault"
 OFFLINE = "offline"
 SIGNAL = "signal"
+# Updates of a device, one after the other; a setting only, no result yet
+# (ADR-0013).
+UPDATE = "update"
 # One result per value sensor of the built-in table: `value:<key>` (#54).
 VALUE = "value"
 # One result per own check, `own:<id>` (#54).

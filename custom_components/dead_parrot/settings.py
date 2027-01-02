@@ -27,6 +27,7 @@ from .checks import (
     OFFLINE,
     OWN,
     SIGNAL,
+    UPDATE,
     VALUE,
     battery,
     dropouts,
@@ -72,6 +73,16 @@ AFTER = "after"
 LIMITS = "limits"
 COUNT = "count"
 URGENT = "urgent"
+INSTALL = "install"
+WAIT = "wait"
+
+# ADR-0013 section 1: `automatic` or `manual`, and the waiting time in whole
+# days; everything starts as `manual`, 7 days, `daily`.
+AUTOMATIC = "automatic"
+MANUAL = "manual"
+INSTALLS = (AUTOMATIC, MANUAL)
+MAX_WAIT_DAYS = 60
+DEFAULT_WAIT_DAYS = 7
 
 # The fields each check takes; `signal` only `level: off` (ADR-0003).
 CHECK_FIELDS: Mapping[str, frozenset[str]] = {
@@ -81,12 +92,13 @@ CHECK_FIELDS: Mapping[str, frozenset[str]] = {
     DROPOUTS: frozenset({LEVEL, COUNT, URGENT}),
     SIGNAL: frozenset({LEVEL}),
     VALUE: frozenset({LEVEL, LIMITS, URGENT}),
+    UPDATE: frozenset({LEVEL, INSTALL, WAIT}),
 }
 # The checks a setting may belong to one sensor of.
 PER_SENSOR = frozenset({FAULT, VALUE})
 # The checks a setting may belong to a group of; more need an amendment of
-# ADR-0010 (section 5).
-PER_GROUP = frozenset({OFFLINE})
+# ADR-0010 (section 5). `update`: ADR-0013 section 1.
+PER_GROUP = frozenset({OFFLINE, UPDATE})
 
 # Translation keys and device classes: lower case, digits and underscores.
 _FAULT_NAME = re.compile(rf"^{FAULT}:[a-z0-9_]+$")
@@ -104,7 +116,7 @@ class Invalid(ValueError):
 
 
 def kind(check: str) -> str:
-    """`offline`, `dropouts`, `battery`, `signal`, `fault` or `value`.
+    """`offline`, `dropouts`, `battery`, `signal`, `update`, `fault` or `value`.
 
     Raises `Invalid` for anything else; `fault:<key>` and `value:<key>` take
     no registry id. Own checks have no setting: they are changed as a whole.
@@ -139,6 +151,8 @@ class Setting:
     limits: tuple[tuple[float, Level], ...] | None = None
     count: int | None = None
     urgent: bool | None = None
+    install: str | None = None
+    wait: int | None = None
 
     def given(self) -> set[str]:
         """The names of the fields that are set."""
@@ -183,6 +197,10 @@ def validate(check: str, scope: str, setting: Setting) -> None:
             raise Invalid("signal_only_off")
         if setting.level not in (*LEVELS, OFF):
             raise Invalid("unknown_level", level=str(setting.level))
+    if setting.install is not None and setting.install not in INSTALLS:
+        raise Invalid("unknown_install", install=str(setting.install))
+    if setting.wait is not None and not 0 <= setting.wait <= MAX_WAIT_DAYS:
+        raise Invalid("wait_out_of_range")
     if setting.after is not None and not timedelta(0) <= setting.after <= MAX_AFTER:
         raise Invalid("after_out_of_range")
     if setting.count is not None and not (
@@ -673,6 +691,10 @@ def setting_to_json(setting: Setting) -> dict[str, Any]:
         data[COUNT] = setting.count
     if setting.urgent is not None:
         data[URGENT] = setting.urgent
+    if setting.install is not None:
+        data[INSTALL] = setting.install
+    if setting.wait is not None:
+        data[WAIT] = setting.wait
     return data
 
 
@@ -684,8 +706,12 @@ def setting_from_json(data: Mapping[str, Any]) -> Setting:
         count = data.get(COUNT)
         urgent = data.get(URGENT)
         level = data.get(LEVEL)
+        install = data.get(INSTALL)
+        wait = data.get(WAIT)
         if (
-            (level is not None and not isinstance(level, str))
+            (install is not None and not isinstance(install, str))
+            or (wait is not None and not _is_int(wait))
+            or (level is not None and not isinstance(level, str))
             or (after is not None and not _is_int(after))
             or (count is not None and not _is_int(count))
             or (urgent is not None and not isinstance(urgent, bool))
@@ -698,6 +724,8 @@ def setting_from_json(data: Mapping[str, Any]) -> Setting:
             limits=None if limits is None else limits_from(limits),
             count=count,
             urgent=urgent,
+            install=install,
+            wait=wait,
         )
     except (TypeError, ValueError, OverflowError) as err:
         if isinstance(err, Invalid):
@@ -865,6 +893,29 @@ def value_rule(default: value.Rule, setting: Setting) -> value.Rule | None:
     if setting.urgent is not None:
         rule = replace(rule, urgent=setting.urgent)
     return rule
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateRule:
+    """What the settings make of *Updates* for a device (ADR-0013 section 1).
+
+    `level` is a level or `off`.
+    """
+
+    install: str = MANUAL
+    wait: timedelta = timedelta(days=DEFAULT_WAIT_DAYS)
+    level: str = Level.DAILY.value
+
+
+def update_rule(setting: Setting) -> UpdateRule:
+    """The rule of `update` after its setting; a field not set is the default:
+    `manual`, 7 days, `daily`."""
+    rule = UpdateRule()
+    return UpdateRule(
+        rule.install if setting.install is None else setting.install,
+        rule.wait if setting.wait is None else timedelta(days=setting.wait),
+        rule.level if setting.level is None else setting.level,
+    )
 
 
 def dropouts_rule(setting: Setting) -> dropouts.Rule | None:

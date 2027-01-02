@@ -291,6 +291,12 @@
     "count_out_of_range": {
       "message": "count must be between 2 and 100."
     },
+    "unknown_install": {
+      "message": "There is no install {install}. Use automatic or manual."
+    },
+    "wait_out_of_range": {
+      "message": "wait must be between 0 and 60 days."
+    },
     "limits_out_of_range": {
       "message": "limits needs at least one level with a percentage above 0 and up to 100."
     },
@@ -298,13 +304,13 @@
       "message": "limits already carry their levels: give level only as off, or reset it first."
     },
     "no_field": {
-      "message": "Give at least one of level, after, limits, count or urgent."
+      "message": "Give at least one of level, after, limits, count, urgent, install or wait."
     },
     "sensor_only_for_fault": {
       "message": "A sensor can be given only for a fault or value check, not for {check}."
     },
     "group_only_for_offline": {
-      "message": "Only `offline` can be set for a group, not {check}."
+      "message": "Only `offline` and `update` can be set for a group, not {check}."
     },
     "unknown_sensor": {
       "message": "{entity_id} is not a fault or value sensor watched by Dead Parrot."
@@ -465,7 +471,7 @@
       "fields": {
         "check": {
           "name": "Check",
-          "description": "offline, dropouts, battery, signal, a fault check such as fault:smoke or a value check such as value:disk, as listed on the Health sensor."
+          "description": "offline, dropouts, battery, signal, update, a fault check such as fault:smoke or a value check such as value:disk, as listed on the Health sensor."
         },
         "device_id": {
           "name": "Device",
@@ -477,7 +483,7 @@
         },
         "group_id": {
           "name": "Group",
-          "description": "A group: the id of its config subentry or the key of an automatic group, such as `locks`. Only for `offline`."
+          "description": "A group: the id of its config subentry or the key of an automatic group, such as `locks`. Only for `offline` and `update`."
         },
         "level": {
           "name": "Level",
@@ -498,6 +504,14 @@
         "urgent": {
           "name": "Urgent",
           "description": "A critical problem breaks through a silent phone (companion app), when the option of the messages allows it."
+        },
+        "install": {
+          "name": "Install",
+          "description": "Only for `update`: automatic or manual. Locks, garage doors, gates, valves and thermostats are never automatic, whatever is set."
+        },
+        "wait": {
+          "name": "Update waiting time",
+          "description": "Only for `update`: whole days a new version waits before it may be installed automatically (0 to 60)."
         }
       }
     },
@@ -523,7 +537,7 @@
         },
         "fields": {
           "name": "Fields",
-          "description": "Only these go back to the default: level, after (the waiting time) or both. Leave empty to remove the whole setting."
+          "description": "Only these go back to the default: level, after (the waiting time), install or wait (the waiting time of updates), one or more. Leave empty to remove the whole setting."
         }
       }
     },

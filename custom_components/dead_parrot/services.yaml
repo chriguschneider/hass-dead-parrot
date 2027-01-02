@@ -57,6 +57,20 @@ set_check:
     urgent:
       selector:
         boolean:
+    install:
+      example: "automatic"
+      selector:
+        select:
+          options:
+            - automatic
+            - manual
+    wait:
+      example: 7
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: d
 reset_check:
   fields:
     check:
@@ -82,6 +96,8 @@ reset_check:
           options:
             - level
             - after
+            - install
+            - wait
 mute:
   fields:
     device_id:

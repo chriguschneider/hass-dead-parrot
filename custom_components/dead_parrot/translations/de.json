@@ -291,6 +291,12 @@
     "count_out_of_range": {
       "message": "count muss zwischen 2 und 100 liegen."
     },
+    "unknown_install": {
+      "message": "Es gibt kein install {install}. automatic oder manual verwenden."
+    },
+    "wait_out_of_range": {
+      "message": "wait muss zwischen 0 und 60 Tagen liegen."
+    },
     "limits_out_of_range": {
       "message": "limits braucht mindestens eine Stufe mit einem Prozentwert über 0 und bis 100."
     },
@@ -298,13 +304,13 @@
       "message": "limits bringen ihre Stufen schon mit: level nur als off angeben oder zuerst zurücksetzen."
     },
     "no_field": {
-      "message": "Mindestens eines von level, after, limits, count oder urgent angeben."
+      "message": "Mindestens eines von level, after, limits, count, urgent, install oder wait angeben."
     },
     "sensor_only_for_fault": {
       "message": "Ein Sensor lässt sich nur für eine Störungs- oder Wertprüfung angeben, nicht für {check}."
     },
     "group_only_for_offline": {
-      "message": "Für eine Gruppe lässt sich nur `offline` einstellen, nicht {check}."
+      "message": "Für eine Gruppe lassen sich nur `offline` und `update` einstellen, nicht {check}."
     },
     "unknown_sensor": {
       "message": "{entity_id} ist kein Störungs- oder Wertsensor, den Dead Parrot beobachtet."
@@ -465,7 +471,7 @@
       "fields": {
         "check": {
           "name": "Prüfung",
-          "description": "offline, dropouts, battery, signal, eine Störungsprüfung wie fault:smoke oder eine Wertprüfung wie value:disk, wie im Health-Sensor aufgeführt."
+          "description": "offline, dropouts, battery, signal, update, eine Störungsprüfung wie fault:smoke oder eine Wertprüfung wie value:disk, wie im Health-Sensor aufgeführt."
         },
         "device_id": {
           "name": "Gerät",
@@ -477,7 +483,7 @@
         },
         "group_id": {
           "name": "Gruppe",
-          "description": "Eine Gruppe: die ID ihres Untereintrags oder der Schlüssel einer automatischen Gruppe, etwa `locks`. Nur für `offline`."
+          "description": "Eine Gruppe: die ID ihres Untereintrags oder der Schlüssel einer automatischen Gruppe, etwa `locks`. Nur für `offline` und `update`."
         },
         "level": {
           "name": "Stufe",
@@ -498,6 +504,14 @@
         "urgent": {
           "name": "Dringend",
           "description": "Ein kritisches Problem durchbricht ein stummes Telefon (Companion-App), wenn die Option der Meldungen es erlaubt."
+        },
+        "install": {
+          "name": "Installieren",
+          "description": "Nur für `update`: automatic oder manual. Schlösser, Garagentore, Tore, Ventile und Thermostate sind nie automatisch, was auch eingestellt ist."
+        },
+        "wait": {
+          "name": "Wartezeit der Updates",
+          "description": "Nur für `update`: ganze Tage, die eine neue Version wartet, bevor sie automatisch installiert werden darf (0 bis 60)."
         }
       }
     },
@@ -523,7 +537,7 @@
         },
         "fields": {
           "name": "Felder",
-          "description": "Nur diese gehen auf den Standard zurück: level, after (die Wartezeit) oder beide. Leer lassen, um die ganze Einstellung zu entfernen."
+          "description": "Nur diese gehen auf den Standard zurück: level, after (die Wartezeit), install oder wait (die Wartezeit der Updates), eines oder mehrere. Leer lassen, um die ganze Einstellung zu entfernen."
         }
       }
     },
