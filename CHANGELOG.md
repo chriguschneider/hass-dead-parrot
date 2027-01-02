@@ -11,6 +11,8 @@ release notes.
 
 ### Fixed
 
+- **A very large limit or waiting time is refused instead of breaking the checks.** `older_than` takes at most 10 years (87,600 hours); a larger value already stored is dropped at the next start, with a warning in the log. *Requires restart.*
+- **A changed rule no longer reports a newly reached level at once.** A level that the change reaches for the first time, or a changed limit that was still waiting, waits its full time from the change; a level that was already due keeps running. *Requires restart.*
 - **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*
 
 ## [v0.1.0-beta.4] — 2027-01-02

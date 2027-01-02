@@ -808,7 +808,7 @@ class DeviceWatcher:
         kept = self._records.values.get(key, {})
         now = dt_util.utcnow()
         fresh: dict[Level, datetime] = {}
-        if kept and old.sensors == new.sensors and key in self._own:
+        if old.sensors == new.sensors and old.rule != new.rule and key in self._own:
             _, fresh = self._own_rule(key, new.rule, {}, now)
         self._keep_starts(
             key, kept, settings.starts_after_edit(old, new, kept, fresh, now)
@@ -831,7 +831,7 @@ class DeviceWatcher:
             for sensor in device.values:
                 was = rules.get(sensor.registry_id)
                 kept = records.values.get(sensor.registry_id, {})
-                if was is None or was == sensor.rule or not kept:
+                if was is None or was == sensor.rule:
                     continue
                 state = self.hass.states.get(sensor.entity_id)
                 _, fresh = value.evaluate(

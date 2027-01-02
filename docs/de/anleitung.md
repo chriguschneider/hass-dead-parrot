@@ -629,7 +629,8 @@ Geräte gesetzt ist.
   oder 5 Punkte der alten: Eine Festplatte mit 86 % ist mit der Grenze 87 in
   Ordnung, mit der Grenze 80 geht ihr Problem mit dem alten Beginn weiter;
   eine Wartezeit, die erst läuft, beginnt mit einer neuen Grenze von vorn.
-  Dasselbe gilt für `dead_parrot.reset_check` und für eine geänderte eigene
+  Auch eine Stufe, die erst die neue Grenze erreicht, wartet ihre Zeit ab der
+  Änderung, selbst wenn schon eine andere Stufe läuft. Dasselbe gilt für `dead_parrot.reset_check` und für eine geänderte eigene
   Prüfung.
 - `dead_parrot.reset_check` entfernt die Einstellung für einen Sensor, ein
   Gerät, eine Gruppe oder alle: Was darunter liegt, gilt wieder.

@@ -370,7 +370,7 @@
       "message": "{condition} needs a number as value."
     },
     "value_needs_positive": {
-      "message": "{condition} needs a number above 0 as value: hours for older_than, minutes up to 20160 for not_reported."
+      "message": "{condition} needs a number above 0 as value: hours up to 87600 for older_than, minutes up to 20160 for not_reported."
     },
     "same_level_twice": {
       "message": "Every step needs a level of its own."

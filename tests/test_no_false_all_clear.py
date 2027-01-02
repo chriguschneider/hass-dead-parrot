@@ -272,12 +272,15 @@ def test_a_step_keeps_its_start_by_its_value() -> None:
     assert value.starts_after_change(old, new, starts, fresh, later) == starts
     new = _disk((87, DAILY), (95, CRITICAL))
     assert value.starts_after_change(old, new, starts, {}, later) == {}
-    # A new limit while only waiting starts that step again.
+    # A new limit while only waiting starts that step again at the change.
     soon = T0 + timedelta(minutes=2)
-    assert value.starts_after_change(old, _disk((80, DAILY)), starts, fresh, soon) == {}
-    # A new condition starts every step again.
+    assert value.starts_after_change(old, _disk((80, DAILY)), starts, fresh, soon) == {
+        DAILY: soon
+    }
+    # A new condition starts every holding step again at the change.
     below = value.Rule(value.BELOW, old.steps)
-    assert value.starts_after_change(old, below, starts, fresh, later) == {}
+    assert value.starts_after_change(old, below, starts, fresh, later) == {DAILY: later}
+    assert value.starts_after_change(old, below, starts, {}, later) == {}
 
 
 def test_without_its_hold_86_is_no_problem_above_87() -> None:

@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from types import MappingProxyType
@@ -141,20 +141,34 @@ def _limits_in_range(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _coerce(kind: type[int] | type[float]) -> Callable[[Any], int | float]:
+    """`vol.Coerce`, which lets the `OverflowError` of an infinite or huge
+    number through (#197)."""
+    coerce = vol.Coerce(kind)
+
+    def checked(value: Any) -> int | float:
+        try:
+            return coerce(value)
+        except OverflowError as err:
+            raise vol.Invalid("number out of range") from err
+
+    return checked
+
+
 SET_CHECK_SCHEMA = vol.All(
     vol.Schema(
         {
             **_TARGET,
             vol.Optional(LEVEL): vol.In([*LEVELS, OFF]),
             vol.Optional(AFTER): vol.All(
-                vol.Coerce(int),
+                _coerce(int),
                 vol.Range(min=0, max=int(MAX_AFTER.total_seconds() // 60)),
             ),
             vol.Optional(LIMITS): vol.All(
-                {vol.In(LEVELS): vol.Coerce(float)}, vol.Length(min=1)
+                {vol.In(LEVELS): _coerce(float)}, vol.Length(min=1)
             ),
             vol.Optional(COUNT): vol.All(
-                vol.Coerce(int),
+                _coerce(int),
                 vol.Range(min=settings.COUNT_RANGE[0], max=settings.COUNT_RANGE[1]),
             ),
             vol.Optional(URGENT): cv.boolean,
@@ -213,7 +227,7 @@ SET_OWN_CHECK_SCHEMA = vol.Schema(
         # takes "5", `above` takes 5 and "5" (#60).
         vol.Optional(ATTR_VALUE): vol.Any(None, int, float, cv.string, [cv.string]),
         vol.Optional(LEVEL): cv.string,
-        vol.Optional(AFTER): vol.Coerce(int),
+        vol.Optional(AFTER): _coerce(int),
         vol.Optional(URGENT): cv.boolean,
         vol.Optional(ATTR_CHECK): cv.string,
     }
