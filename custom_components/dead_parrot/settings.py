@@ -82,6 +82,8 @@ AUTOMATIC = "automatic"
 MANUAL = "manual"
 INSTALLS = (AUTOMATIC, MANUAL)
 MAX_WAIT_DAYS = 60
+# The waiting times the page of a group offers, in days (ADR-0013 section 1).
+WAIT_CHOICES = (0, 1, 3, 7, 14, 30, 60)
 DEFAULT_WAIT_DAYS = 7
 
 # The fields each check takes; `signal` only `level: off` (ADR-0003).

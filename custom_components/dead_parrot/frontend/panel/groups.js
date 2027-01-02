@@ -48,14 +48,43 @@ function appliedLevel(group) {
 
 const appliedAfter = (group) => kept.sentOf(afterField(group.group_id)) ?? group.after;
 
-/** The group's words: level, waiting time and the number of devices. */
+// *Updates* of a group (ADR-0013 section 1): what Python says in `updates`.
+const UPDATE_CHECK = 'update';
+const AUTOMATIC = 'automatic';
+const MANUAL = 'manual';
+const INSTALLS = Object.freeze([
+  Object.freeze({ value: MANUAL, word: 'installManual' }),
+  Object.freeze({ value: AUTOMATIC, word: 'installAutomatic' }),
+]);
+const installField = (id) => `${rowKey(id)}:install`;
+const waitField = (id) => `${rowKey(id)}:uwait`;
+
+/** What the group says of its updates: null when none of its devices could be automatic. */
+const updatesOf = (group) => {
+  const found = object(group.updates);
+  return found.can === true ? found : null;
+};
+
+/** The install mode that applies now: what was just saved, or what the server says. */
+function appliedInstall(group) {
+  const found = updatesOf(group);
+  if (found === null) return MANUAL;
+  const sent = kept.sentOf(installField(group.group_id));
+  if (sent === undefined) return found.install;
+  return sent === DEFAULT ? object(found.default).install : sent;
+}
+
+const appliedWait = (group, found) => kept.sentOf(waitField(group.group_id)) ?? found.wait;
+
+/** The group's words: level, waiting time, the number of devices, and updates when automatic. */
 function lineOf(group, words) {
   const level = levelOf(appliedLevel(group));
   const devices = words.devicesCount(Number.isInteger(group.devices) ? group.devices : 0);
   const after = minutesOf(appliedAfter(group));
-  if (level === null) return devices;
-  if (level.value === OFF || after === null) return words.groupLine(words[level.word], null, devices);
-  return words.groupLine(words[level.word], words.duration(after), devices);
+  const automatic = appliedInstall(group) === AUTOMATIC ? ` · ${words.updatesLine}` : '';
+  if (level === null) return `${devices}${automatic}`;
+  if (level.value === OFF || after === null) return `${words.groupLine(words[level.word], null, devices)}${automatic}`;
+  return `${words.groupLine(words[level.word], words.duration(after), devices)}${automatic}`;
 }
 
 /** The offered waiting times, and the present one if it is another. */
@@ -81,12 +110,14 @@ async function save(ctx, group, field, call, value) {
     await makeCalls(ctx.hass(), [call]);
     kept.setSent(field, value);
     kept.setSavedRow(key);
+    return true;
   } catch (error) {
     kept.setError(key, reasonOf(error));
   } finally {
     kept.setBusy(key, false);
     kept.changed();
   }
+  return false;
 }
 
 function select(ctx, group, field, id, label, options, current, onPick) {
@@ -154,6 +185,60 @@ export function levelRow(ctx, group) {
     el('span', { cls: 'control' }, whenOfflineSelect(ctx, group)),
     errorLine(kept.errorOf(key)),
   );
+}
+
+/**
+ * The rows Updates and Update waiting time of a group, or the one line that says
+ * they are by hand. Like When offline: each works at once, the default takes
+ * back both.
+ */
+function updateRows(ctx, group) {
+  const { words } = ctx;
+  const id = group.group_id;
+  const found = updatesOf(group);
+  // Python says nothing of updates: nothing is drawn.
+  if (found === null && !group.updates) return [];
+  const never = text('small', words.updatesNever, { attrs: { style: 'padding:8px 0;display:block' } });
+  if (found === null) {
+    const why = object(group.updates).why;
+    const reason = typeof why === 'string' ? words.updatesWhy[why] : undefined;
+    return [el('div', { cls: 'row' }, el('div', { cls: 't' }, text('span', words.updatesByHand), reason ? text('small', reason) : null)), never];
+  }
+  const defaults = object(found.default);
+  const sent = kept.sentOf(installField(id));
+  const chosen = sent ?? (found.install_set ? found.install : DEFAULT);
+  const defaultWord = INSTALLS.find((mode) => mode.value === defaults.install);
+  const modes = [
+    [DEFAULT, words.installDefault(defaultWord ? words[defaultWord.word] : '')],
+    ...INSTALLS.map((mode) => [mode.value, words[mode.word]]),
+  ];
+  const install = select(ctx, group, installField(id), `f-install-${id}`, words.updates, modes, chosen, async (value) => {
+    const call =
+      value === DEFAULT
+        ? { action: RESET_CHECK, data: { check: UPDATE_CHECK, group_id: id, fields: ['install', 'wait'] } }
+        : { action: SET_CHECK, data: { check: UPDATE_CHECK, group_id: id, install: value } };
+    const done = await save(ctx, group, installField(id), call, value);
+    if (done && value === DEFAULT && Number.isInteger(defaults.wait)) {
+      kept.setSent(waitField(id), defaults.wait);
+      kept.changed();
+    }
+  });
+  const current = appliedWait(group, found);
+  const waits = [...new Set([...list(found.waits), current])].filter(Number.isInteger).sort((a, b) => a - b);
+  const wait =
+    appliedInstall(group) === AUTOMATIC
+      ? select(
+          ctx,
+          group,
+          waitField(id),
+          `f-uwait-${id}`,
+          words.updateWait,
+          waits.map((days) => [days, words.updateDays(days)]),
+          current,
+          (value) => save(ctx, group, waitField(id), { action: SET_CHECK, data: { check: UPDATE_CHECK, group_id: id, wait: Number(value) } }, Number(value)),
+        )
+      : null;
+  return [settingRow(words.updates, null, install), wait === null ? null : settingRow(words.updateWait, words.updateWaitMore, wait), never];
 }
 
 /** The rows When offline and Waiting time of a group: each works at once. */
@@ -641,6 +726,7 @@ function groupPage(ctx, group) {
         { cls: 'box', attrs: { 'data-box': 'group' } },
         group.own ? goRow(`${key}:edit`, words.nameAndDevices, `${name}, ${count}`, editPath(ctx, id), pagePath(ctx, id)) : null,
         settingRows(ctx, group),
+        updateRows(ctx, group),
       ),
       el(
         'div',

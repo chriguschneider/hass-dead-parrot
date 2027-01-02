@@ -334,8 +334,9 @@ JavaScript draws, translates fixed labels and calls actions.
 - Groups: level and waiting time, through `set_check` and `reset_check` with
   `group_id`. The words are those of the draft ("Report at once", "Once a day",
   "Only show", "Do not check"); the device pages say *Critical*, *Daily*, *Info*,
-  *Off*, and the guide names both. The row "Updates" of the draft comes with
-  ADR-0013.
+  *Off*, and the guide names both. The rows "Updates" and "Update waiting
+  time" of the draft (ADR-0013) are there now, on the page of a group, through
+  `set_check` and `reset_check` with `check: update`.
 - Muted: every mute with its end, and "Report again".
 - A group of one's own, in *Groups*: name and devices.
 - What is switched or chosen works at once and says *Saved* in its row. The phones and a

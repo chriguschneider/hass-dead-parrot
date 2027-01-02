@@ -12,6 +12,7 @@ release notes.
 ### Added
 
 - **Updates on the device page.** A group has `select.dead_parrot_<group>_updates` and `number.dead_parrot_<group>_update_waiting_time` (0 to 60 days), a device that could be installed automatically `select.<device>_updates`: *Automatic* or *Manual*, everything starts as *Manual*. They show the same as `dead_parrot.set_check` with `check: update`, for administrators only. Locks, garage doors and gates, valves, thermostats, bridges and network equipment have none. Nothing is installed by Dead Parrot itself. *Requires restart.*
+- **Updates on the page of a group.** *Setup → Groups → group* has the lists *Updates* (*Manual* or *Automatic*) and, when automatic, *Update waiting time*, like *When offline*; a group without a device that could be installed automatically says why it is by hand. The list of groups says *updates automatic*. Nothing is installed without the automation from the blueprint. *Requires restart.*
 
 ## [v0.1.0-beta.5] — 2027-01-02
 
