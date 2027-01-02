@@ -11,6 +11,7 @@ release notes.
 
 ### Fixed
 
+- **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*
 - **A daily summary missed late in the evening is still sent after midnight.** With the summary at 22:00 and a restart at 00:30, the summary was lost although it may be up to 4 hours late. *Requires restart.*
 - **A message on the phone is no longer lost while the companion app reloads.** Taking back a notification is tried again until the app answers, and a question keeps its Yes and No buttons. *Requires restart.*
 - **A summary of integrations alone is no longer titled "0 new problems".** It now says, for example, "1 integration is not running". *Requires restart.*

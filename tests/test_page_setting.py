@@ -10,6 +10,7 @@ import pytest
 from homeassistant.auth.models import User
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import Unauthorized
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dead_parrot import websocket
@@ -229,27 +230,36 @@ async def test_not_known_is_a_question_mark_with_plain(
 # --- what stays plain ------------------------------------------------------------
 
 
-async def _snapshot(hass: HomeAssistant) -> dict[str, Any]:
+def _snapshot(
+    hass: HomeAssistant, entry: MockConfigEntry
+) -> dict[str, tuple[str, dict[str, Any]]]:
+    registry = er.async_get(hass)
     return {
-        state.entity_id: (state.state, dict(state.attributes))
-        for state in hass.states.async_all()
-        if state.entity_id.split(".")[1].startswith("dead_parrot")
-        or state.attributes.get("attribution") is not None
+        entity.entity_id: (state.state, dict(state.attributes))
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if (state := hass.states.get(entity.entity_id)) is not None
     }
 
 
 async def test_entities_and_diagnostics_are_the_same_with_plain_on_and_off(
     hass: HomeAssistant, config_entry: MockConfigEntry
 ) -> None:
-    _with_battery(hass, "5")
+    device = _with_battery(hass, "5")
     await _with_options(hass, config_entry)
-    before = await _snapshot(hass)
-    assert before
+    before = _snapshot(hass, config_entry)
+    device_entities = {
+        entity.entity_id
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), config_entry.entry_id
+        )
+        if entity.device_id == device.id
+    }
+    assert device_entities & set(before)
     diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
 
     await _call(hass, "set_page", plain=True)
     await hass.async_block_till_done()
-    assert await _snapshot(hass) == before
+    assert _snapshot(hass, config_entry) == before
     after = await async_get_config_entry_diagnostics(hass, config_entry)
     # The option itself is the only difference.
     assert after["entry"]["options"] == diagnostics["entry"]["options"] | {

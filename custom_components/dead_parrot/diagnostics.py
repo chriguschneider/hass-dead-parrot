@@ -22,7 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_TARGETS, VERSION
+from .const import CONF_EXCLUDED_DEVICES, CONF_TARGETS, VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .levels import count_unset, house_counts, house_entry, is_affected, is_muted
 from .sensor import updates_attributes
@@ -41,6 +41,8 @@ TO_REDACT = {
     "unique_id",
     # A notify action is named after a phone, and so after its owner (#52).
     CONF_TARGETS,
+    # Registry ids of excluded devices lead to a device (ADR-0002, #198).
+    CONF_EXCLUDED_DEVICES,
 }
 
 
