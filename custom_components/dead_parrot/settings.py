@@ -54,6 +54,10 @@ SCOPES = (SENSOR, DEVICE, GROUP, ALL)
 
 # Set by the owner in #50.
 MAX_AFTER = timedelta(days=14)
+MAX_AFTER_MINUTES = int(MAX_AFTER.total_seconds() // 60)
+# 10 years, so `timedelta(hours=...)` never overflows (#197).
+MAX_OLDER_THAN = timedelta(days=3650)
+MAX_OLDER_THAN_HOURS = int(MAX_OLDER_THAN.total_seconds() // 3600)
 COUNT_RANGE = (2, 100)
 # A fault sensor without a default that gets a level waits this long, unless
 # `after` is set too (#50); the most common holding time of the fault table.
@@ -204,7 +208,9 @@ def _validate_value_limits(
         raise Invalid("limits_not_for_check", check=check)
     if not limits or any(not math.isfinite(limit) for limit, _ in limits):
         raise Invalid("value_needs_number", condition=condition)
-    if condition == value.OLDER_THAN and any(limit <= 0 for limit, _ in limits):
+    if condition == value.OLDER_THAN and any(
+        not 0 < limit <= MAX_OLDER_THAN_HOURS for limit, _ in limits
+    ):
         raise Invalid("value_needs_positive", condition=condition)
     _in_order(condition, [(level, limit) for limit, level in limits])
 
@@ -249,12 +255,14 @@ def starts_after_edit(
     fresh: Mapping[Level, datetime],
     now: datetime,
 ) -> dict[Level, datetime]:
-    """Since when the steps of an edited own check hold (#56, #60).
+    """Since when the steps of an edited own check hold (#56, #60, #197).
 
-    A new sensor or condition starts every waiting time again. A new name,
-    level, waiting time or `urgent` keeps them, each with its step; a new
-    value of a step is judged afresh, and a problem that holds with it too
-    goes on with its old start (`value.starts_after_change`).
+    A new sensor drops every start; a new condition starts every holding step
+    again at `now`. A new name, level, waiting time or `urgent` keeps the
+    starts, each with its step; a new value of a step is judged afresh: a
+    level that was already due keeps its old start when it holds too, and a
+    newly reached or waiting step starts again at `now`
+    (`value.starts_after_change`).
     """
     if old.sensors != new.sensors:
         return {}
@@ -276,7 +284,7 @@ def _as_number(raw: Any) -> float | None:
         raw = raw.strip()
     try:
         found = float(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return found if math.isfinite(found) else None
 
@@ -298,11 +306,9 @@ def _step_value(condition: str, raw: Any) -> float | tuple[str, ...] | None:
     found = _as_number(raw)
     if found is None:
         raise Invalid("value_needs_number", condition=condition)
-    if condition == value.OLDER_THAN and found <= 0:
+    if condition == value.OLDER_THAN and not 0 < found <= MAX_OLDER_THAN_HOURS:
         raise Invalid("value_needs_positive", condition=condition)
-    if condition == value.NOT_REPORTED and not (
-        0 < found <= MAX_AFTER.total_seconds() // 60
-    ):
+    if condition == value.NOT_REPORTED and not 0 < found <= MAX_AFTER_MINUTES:
         raise Invalid("value_needs_positive", condition=condition)
     return found
 
@@ -314,7 +320,7 @@ def _step(condition: str, raw: Mapping[str, Any]) -> value.Step:
     after = raw.get(AFTER, 0)
     if after is None:
         after = 0
-    if not _is_int(after) or not timedelta(0) <= timedelta(minutes=after) <= MAX_AFTER:
+    if not _is_int(after) or not 0 <= after <= MAX_AFTER_MINUTES:
         raise Invalid("after_out_of_range")
     return value.Step(
         Level(level), _step_value(condition, raw.get("value")), timedelta(minutes=after)
@@ -693,7 +699,7 @@ def setting_from_json(data: Mapping[str, Any]) -> Setting:
             count=count,
             urgent=urgent,
         )
-    except (TypeError, ValueError) as err:
+    except (TypeError, ValueError, OverflowError) as err:
         if isinstance(err, Invalid):
             raise
         raise Invalid("unreadable") from err

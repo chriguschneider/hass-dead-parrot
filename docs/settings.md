@@ -240,7 +240,9 @@ changes its waiting time keeps the level set for all devices.
   judged afresh, without the 2 % or 5 points of the old one: a disk at 86 %
   is fine with a limit of 87, and with a limit of 80 its problem goes on
   with its old start; a waiting time that only runs starts again with a new
-  limit. The same holds for `dead_parrot.reset_check` and for an edited own
+  limit. A level that is newly reached by a new limit also starts its waiting
+  time from the change, even while another level is already running. The same
+  holds for `dead_parrot.reset_check` and for an edited own
   check.
 - `dead_parrot.reset_check` removes the setting of one scope: what is below it
   applies again. With `fields: [level]` or `[after]` only that field goes back

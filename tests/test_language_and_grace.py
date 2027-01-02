@@ -278,15 +278,15 @@ async def test_a_new_value_starts_the_waiting_time_again(
     freezer.move_to(T0)
     await _setup(hass, config_entry)
     box, key = await _freezer_check(hass, freezer, value=-13.5)
-    # Above -13.5 only since -13 at minute 5: not due at minute 10.
+    # Waiting time starts again at the change (minute 8): not due before minute 18.
     await _until(hass, freezer, timedelta(minutes=10))
     assert _checks(hass, box)[key]["reason"] == "waiting"
-    await _until(hass, freezer, timedelta(minutes=14))
+    await _until(hass, freezer, timedelta(minutes=17))
     assert _health(hass, box).state == "ok"
-    await _until(hass, freezer, timedelta(minutes=15))
+    await _until(hass, freezer, timedelta(minutes=18))
     assert _health(hass, box).state == "critical"
     since = datetime.fromisoformat(_checks(hass, box)[key]["since"])
-    assert since == T0 + timedelta(minutes=5)
+    assert since == T0 + timedelta(minutes=8)
     stored = hass_storage[DEVICES_KEY]["data"]["values"][key]
     assert list(stored) == ["critical"]
 

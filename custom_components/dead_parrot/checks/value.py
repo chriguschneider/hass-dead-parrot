@@ -213,31 +213,31 @@ def starts_after_change(
     fresh: Mapping[Level, datetime],
     now: datetime,
 ) -> dict[Level, datetime]:
-    """Since when the steps of a changed rule hold (#56, #60).
+    """Since when the steps of a changed rule hold (#56, #60, #197).
 
     A step whose value stays keeps its start, also with a new level, waiting
     time or `urgent`, so a running problem neither ends nor waits again. A
     step with a new value is judged afresh, without the hold of the old one:
     `fresh` are the steps of `new` that hold now when judged without any
-    start. While the old rule has a problem, such a step goes on with the old
-    start of its level, or else with the earliest old start; while it only
-    waits, the step starts again, so that no waiting time ends early. A new
-    condition starts every step again.
+    start. A level that was already due under `old` keeps its old start when
+    it holds under `new` too; every other step that holds now (a newly reached
+    level, a changed step that was only waiting, or a new condition) starts
+    its waiting time again at `now`.
     """
-    if old.condition != new.condition or not starts:
-        return {}
+    if old.condition != new.condition:
+        return {step.level: now for step in new.steps if step.level in fresh}
     after_of = {step.level: step.after for step in old.steps}
-    running = any(
-        level in after_of and now - start >= after_of[level]
+    due = {
+        level
         for level, start in starts.items()
-    )
+        if level in after_of and now - start >= after_of[level]
+    }
     by_value = {step.value: step.level for step in old.steps}
     found: dict[Level, datetime] = {}
     for step in new.steps:
         was = by_value.get(step.value)
-        if was is not None:
-            if was in starts:
-                found[step.level] = starts[was]
-        elif running and step.level in fresh:
-            found[step.level] = starts.get(step.level, min(starts.values()))
+        if was is not None and was in starts:
+            found[step.level] = starts[was]
+        elif step.level in fresh:
+            found[step.level] = starts[step.level] if step.level in due else now
     return found

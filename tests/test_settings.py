@@ -393,6 +393,19 @@ def test_unreadable_parts_are_dropped_one_by_one(caplog) -> None:
             {"check": "battery", "scope": "all", "id": None, "after": 5},
             {"check": "battery", "scope": "all", "id": None, "limits": {"x": 1}},
             {"check": "offline", "scope": "all", "id": None, "after": "soon"},
+            {"check": "offline", "scope": "all", "id": None, "after": 10**15},
+            {
+                "check": "value:backup",
+                "scope": "all",
+                "id": None,
+                "limits": {"daily": 1e11},
+            },
+            {
+                "check": "value:disk",
+                "scope": "all",
+                "id": None,
+                "limits": {"daily": 10**400},
+            },
             {"check": "offline", "scope": "planet", "id": None, "level": "info"},
             {"scope": "all", "level": "info"},
         ],
@@ -407,9 +420,21 @@ def test_unreadable_parts_are_dropped_one_by_one(caplog) -> None:
         found = settings.from_json(data)
     assert found.checks == {Key("offline", ALL): Setting(level="info")}
     assert found.mutes == {("dev", None): NOW}
-    assert caplog.text.count("Dropping an unreadable") == 12
+    assert caplog.text.count("Dropping an unreadable") == 15
     assert settings.from_json(None) == Settings()
     assert settings.from_json({"checks": "x", "mutes": 3}) == Settings()
+
+
+def test_setting_from_json_refuses_overflow() -> None:
+    """#197: huge stored numbers raise `Invalid`, never `OverflowError`."""
+    for raw in (
+        {"after": 10**15},
+        {"after": -(10**15)},
+        {"limits": {"daily": 10**400}},
+    ):
+        with pytest.raises(Invalid) as err:
+            settings.setting_from_json(raw)
+        assert err.value.key == "unreadable"
 
 
 def test_imports_nothing_from_home_assistant() -> None:
@@ -471,10 +496,13 @@ def test_an_edited_own_check_keeps_its_starts_only_for_the_same_measure() -> Non
     ) == {Level.INFO: NOW, Level.CRITICAL: NOW + timedelta(minutes=1)}
     assert edited(sensors=["b"]) == {}
     assert edited(condition="older_than") == {}
-    # A new value while only waiting: that step starts again (#56), the
-    # others keep their start.
+    # A new value while only waiting: that step starts again at the change
+    # (#56, #197), the others keep their start.
     eleven = [steps[0], {**steps[1], "value": 11}]
-    assert edited(steps=eleven, fresh={Level.CRITICAL: NOW}) == {Level.DAILY: NOW}
+    assert edited(steps=eleven, fresh={Level.CRITICAL: NOW}) == {
+        Level.DAILY: NOW,
+        Level.CRITICAL: NOW,
+    }
     assert edited(steps=steps[:1]) == {Level.DAILY: NOW}
     # A new value while the problem runs: it goes on with its old start when
     # the value is beyond the new one too, else it is over (#60).

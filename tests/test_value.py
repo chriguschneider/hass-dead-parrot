@@ -396,6 +396,8 @@ def test_value_settings() -> None:
             "steps_out_of_order",
         ),
         ("value:backup", Setting(limits=((0.0, DAILY),)), "value_needs_positive"),
+        ("value:backup", Setting(limits=((87601.0, DAILY),)), "value_needs_positive"),
+        ("value:backup", Setting(limits=((1e11, DAILY),)), "value_needs_positive"),
         ("value:disk", Setting(limits=((float("nan"), DAILY),)), "value_needs_number"),
         ("value:disk", Setting(limits=()), "value_needs_number"),
         (
@@ -413,9 +415,11 @@ def test_value_settings_refused(check: str, setting: Setting, key: str) -> None:
 
 def test_value_settings_allowed() -> None:
     settings.validate("value:disk", settings.SENSOR, Setting(level="off"))
-    # Hours of a backup may be more than 100, a temperature below 0.
+    # Hours of a backup may be more than 100 (up to 10 years), a temperature below 0.
     settings.validate(
-        "value:backup", settings.ALL, Setting(limits=((48.0, DAILY), (168.0, CRITICAL)))
+        "value:backup",
+        settings.ALL,
+        Setting(limits=((48.0, DAILY), (87600.0, CRITICAL))),
     )
     settings.validate(
         "value:temperature", settings.ALL, Setting(limits=((-5.0, INFO),))
@@ -516,6 +520,14 @@ def test_an_own_check() -> None:
             "after_out_of_range",
         ),
         (
+            {"steps": [{"value": 5, "level": "info", "after": 10**15}]},
+            "after_out_of_range",
+        ),
+        (
+            {"steps": [{"value": 5, "level": "info", "after": -(10**15)}]},
+            "after_out_of_range",
+        ),
+        (
             {"steps": [{"value": 5, "level": "info", "after": "5"}]},
             "after_out_of_range",
         ),
@@ -539,8 +551,17 @@ def test_an_own_check() -> None:
         ({"steps": [{"value": "warm", "level": "daily"}]}, "value_needs_number"),
         ({"steps": [{"value": True, "level": "daily"}]}, "value_needs_number"),
         ({"steps": [{"value": "inf", "level": "daily"}]}, "value_needs_number"),
+        ({"steps": [{"value": 10**400, "level": "daily"}]}, "value_needs_number"),
         (
             {"condition": "older_than", "steps": [{"value": 0, "level": "daily"}]},
+            "value_needs_positive",
+        ),
+        (
+            {"condition": "older_than", "steps": [{"value": 87601, "level": "daily"}]},
+            "value_needs_positive",
+        ),
+        (
+            {"condition": "older_than", "steps": [{"value": 1e11, "level": "daily"}]},
             "value_needs_positive",
         ),
         (
@@ -627,3 +648,89 @@ def test_own_checks_stay_when_their_sensor_is_deleted() -> None:
     assert found.remove_own("own:a1")
     assert found.mutes == {}
     assert not found.remove_own("own:a1")
+
+
+# --- starts_after_change (#197) ---------------------------------------------
+
+
+def test_newly_reached_critical_waits_full_time_after_rule_change() -> None:
+    """#197: daily runs since 10:00, value rises to 92 at 10:19, critical set
+    to 91 (5 min) at 10:20: no critical before 10:25."""
+    t1000 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    t1019 = t1000 + timedelta(minutes=19)
+    t1020 = t1000 + timedelta(minutes=20)
+    t1024 = t1000 + timedelta(minutes=24)
+    t1025 = t1000 + timedelta(minutes=25)
+
+    old = _rule("above", (85, DAILY, 5))
+    new = _rule("above", (85, DAILY, 5), (91, CRITICAL, 5))
+
+    run = Run(old)
+    assert run("86", t1000).reason == "waiting"
+    assert run("86", t1000 + timedelta(minutes=5)).level is DAILY
+    assert run("92", t1019, changed=t1019).level is DAILY
+
+    _, fresh = evaluate(new, state="92", changed=t1019, now=t1020, since={})
+    run.since = value.starts_after_change(old, new, run.since, fresh, t1020)
+    run.rule = new
+    assert run.since == {DAILY: t1000, CRITICAL: t1020}
+
+    # Daily stays due with its old start; critical waits until 10:25.
+    res = run("92", t1020, changed=t1019)
+    assert (res.level, res.since) == (DAILY, t1000)
+    assert run("92", t1024, changed=t1019).level is DAILY
+    assert run("92", t1025, changed=t1019).level is CRITICAL
+
+
+def test_changed_waiting_step_restarts_at_change() -> None:
+    """#197: value 88 since 10:00, `above 85, after 10m` changed at 10:04 to
+    `above 86, after 4m`: due at 10:08, not at 10:04."""
+    t1000 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    t1004 = t1000 + timedelta(minutes=4)
+    t1007 = t1000 + timedelta(minutes=7)
+    t1008 = t1000 + timedelta(minutes=8)
+
+    old = _rule("above", (85, DAILY, 10))
+    new = _rule("above", (86, DAILY, 4))
+
+    run = Run(old)
+    assert run("88", t1000).reason == "waiting"
+
+    _, fresh = evaluate(new, state="88", changed=t1000, now=t1004, since={})
+    run.since = value.starts_after_change(old, new, run.since, fresh, t1004)
+    run.rule = new
+    assert run.since == {DAILY: t1004}
+
+    assert run("88", t1004, changed=t1000).reason == "waiting"
+    assert run("88", t1007, changed=t1000).reason == "waiting"
+    res = run("88", t1008, changed=t1000)
+    assert (res.level, res.since) == (DAILY, t1004)
+
+
+def test_due_level_stays_due_when_another_step_changes() -> None:
+    """#197: a level that is already due keeps its start when another step is
+    added or changed, or when its own limit changes while still holding."""
+    t1000 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
+    t1010 = t1000 + timedelta(minutes=10)
+    old = _rule("above", (85, DAILY, 5), (90, CRITICAL, 5))
+
+    # Both due; changing daily keeps critical due with its old start, and
+    # daily keeps its old start too when still beyond 80.
+    starts = {DAILY: t1000, CRITICAL: t1000 + timedelta(minutes=2)}
+    new = _rule("above", (80, DAILY, 5), (90, CRITICAL, 5))
+    fresh = {DAILY: t1000, CRITICAL: t1000}
+    assert value.starts_after_change(old, new, starts, fresh, t1010) == starts
+
+    # When nothing held before (`starts == {}`), a newly reached step starts
+    # waiting at `now`, not at `state.last_changed`.
+    assert value.starts_after_change(old, new, {}, {DAILY: t1000}, t1010) == {
+        DAILY: t1010
+    }
+
+    # Changing condition starts any newly holding step at `now`, and drops
+    # steps that do not hold.
+    below = _rule("below", (95, DAILY, 5))
+    assert value.starts_after_change(old, below, starts, {DAILY: t1000}, t1010) == {
+        DAILY: t1010
+    }
+    assert value.starts_after_change(old, below, starts, {}, t1010) == {}
