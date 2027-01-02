@@ -355,6 +355,8 @@ JavaScript draws, translates fixed labels and calls actions.
 - **Amendment 2027-01-02: radios and devices left out are also changed on the page (the
   gear keeps them). A new installation is pending until the five steps are finished;
   until then no message is sent.**
+- **Amendment 2027-01-02: Setup has a second view, step by step, in five steps with a
+  summary; a new installation starts with it.**
 
 ### 9. New and wider actions, for administrators
 

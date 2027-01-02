@@ -118,11 +118,10 @@ function select(ctx, group, field, id, label, options, current, onPick) {
 const settingRow = (name, note, control) =>
   el('div', { cls: 'row setting' }, el('div', { cls: 't' }, text('span', name), note ? text('small', note) : null), el('span', { cls: 'control' }, control));
 
-/** The rows When offline and Waiting time of a group: each works at once. */
-function settingRows(ctx, group) {
+/** The list When offline of a group: it works at once. */
+function whenOfflineSelect(ctx, group) {
   const { words } = ctx;
   const id = group.group_id;
-  const applied = appliedLevel(group);
   const sent = kept.sentOf(levelField(id));
   // A group of one's own has no default to stand at: it has its level.
   const chosen = sent ?? (group.own || group.level_set ? group.level : DEFAULT);
@@ -131,13 +130,38 @@ function settingRows(ctx, group) {
     ...(group.own ? [] : [[DEFAULT, defaultLevel ? words.levelDefault(words[defaultLevel.word]) : words.levelDefault('')]]),
     ...LEVELS.map((level) => [level.value, words[level.word]]),
   ];
-  const whenOffline = select(ctx, group, levelField(id), `f-level-${id}`, words.whenOffline, levels, chosen, (value) => {
+  return select(ctx, group, levelField(id), `f-level-${id}`, words.whenOffline, levels, chosen, (value) => {
     const call =
       value === DEFAULT
         ? { action: RESET_CHECK, data: { check: CHECK, group_id: id, fields: ['level'] } }
         : { action: SET_CHECK, data: { check: CHECK, group_id: id, level: value } };
     save(ctx, group, levelField(id), call, value);
   });
+}
+
+/** The level that applies to a group now, as the list shows it. */
+export const levelShown = appliedLevel;
+
+/** A row of a group with its list When offline, for step by step: the same list, the same call as in the area. */
+export function levelRow(ctx, group) {
+  const { words } = ctx;
+  const key = rowKey(group.group_id);
+  const devices = words.devicesCount(Number.isInteger(group.devices) ? group.devices : 0);
+  return el(
+    'div',
+    { cls: 'row setting', attrs: { 'data-group': group.group_id } },
+    el('div', { cls: 't' }, text('span', typeof group.name === 'string' ? group.name : ''), text('small', devices), kept.savedRow() === key ? savedMark(words.saved) : null),
+    el('span', { cls: 'control' }, whenOfflineSelect(ctx, group)),
+    errorLine(kept.errorOf(key)),
+  );
+}
+
+/** The rows When offline and Waiting time of a group: each works at once. */
+function settingRows(ctx, group) {
+  const { words } = ctx;
+  const id = group.group_id;
+  const applied = appliedLevel(group);
+  const whenOffline = whenOfflineSelect(ctx, group);
   const current = minutesOf(appliedAfter(group));
   const after =
     applied === OFF || current === null

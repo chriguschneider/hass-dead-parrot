@@ -17,8 +17,8 @@ describe('tabs.js', () => {
     const words = ['Heute', 'Haus', 'Einrichten', 'Today', 'House', 'Setup'];
     const addresses = ['/today', '/house', '/setup', 'calendar-today', 'home-floor-1', 'mdi:cog'];
     for (const name of modules.filter((m) => m !== 'tabs.js')) {
-      // The modules `setup-devices.js` and `setup-seers.js` are named after the tab, not its address.
-      const text = source(name).replaceAll('./setup-devices.js', '').replaceAll('./setup-seers.js', '');
+      // The modules `setup-devices.js`, `setup-seers.js` and `setup-steps.js` are named after the tab, not its address.
+      const text = source(name).replaceAll('./setup-devices.js', '').replaceAll('./setup-seers.js', '').replaceAll('./setup-steps.js', '');
       for (const word of words) expect(text, `${word} in ${name}`).not.toMatch(new RegExp(`\\b${word}\\b`));
       for (const address of addresses) expect(text, `${address} in ${name}`).not.toContain(address);
     }

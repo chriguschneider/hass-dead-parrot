@@ -173,6 +173,21 @@ i.hatch{background:var(--hatch);outline:1px solid var(--divider-color)}
 /* A round letter for a person (.person of design.css); --person is set per person. */
 .person{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:#fff;font-size:15px;font-weight:600;background:var(--person)}
 .always{flex:none;color:var(--secondary-text-color)}
+/* Wizard, unchanged from design.css (the shared design) */
+.steps{display:flex;margin:0;padding:0;list-style:none}
+.steps li{flex:1;min-width:0;position:relative}
+.steps li+li::before{content:"";position:absolute;top:21px;right:calc(50% + 20px);left:calc(-50% + 20px);height:2px;background:var(--soft-strong)}
+.steps li:is(.done,.left-out,[aria-current="step"])::before{background:var(--accent-text)}
+.steps li>*{display:grid;justify-items:center;align-content:start;gap:2px;width:100%;min-height:var(--tap);padding:6px 2px 0;text-align:center;font-size:13px;line-height:1.3;color:var(--secondary-text-color);overflow-wrap:anywhere;border:0;background:none}
+.steps button{cursor:pointer}
+.steps i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--soft);font-style:normal;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.steps .done i{background:var(--ok-soft);color:var(--primary-text-color)}
+.steps .left-out i{background:none;border:2px dashed var(--secondary-text-color)}
+.steps [aria-current="step"]>*{color:inherit;font-weight:600}
+.steps [aria-current="step"] i{background:var(--accent);color:var(--on-accent)}
+:host(.narrow) .steps b{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.steps b{font-weight:inherit}
+.ways{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2) var(--s3)}
 `;
 
 /** The menu button is there when narrow or the sidebar is always hidden, never in kiosk mode. */
@@ -583,7 +598,9 @@ class DeadParrotPanel extends HTMLElement {
     const stale = lostAt === null ? null : staleNotice(lang, lostAt, this._hass);
     // Somebody who only reads has no settings tab, and no page of Home Assistant is linked for them.
     const settings = admin ? (available().find((found) => found.key === 'settings')?.path ?? null) : null;
-    const drawn = tab.render(content, lang, { stale, settings, part, reader: !admin, hass: () => this._hass });
+    const first = available().find((found) => found.key === 'overview');
+    const today = first ? { path: first.path, name: first.name[lang] ?? first.name.en } : null;
+    const drawn = tab.render(content, lang, { stale, settings, today, part, reader: !admin, hass: () => this._hass });
     return [
       error === null ? null : failedLine(lang, error, again),
       // A tab without a status field has the words of old data above its content.

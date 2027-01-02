@@ -20,6 +20,7 @@ release notes.
 
 ### Changed
 
+- **Setup can be done step by step.** *Setup* has two views of the same settings, *Overview* and *Step by step*: five steps (devices, groups, batteries, messages, this page), each saved at once, then a summary with *Change* and *Catch up* for each setting. A new installation starts with it, and *Do it myself* leads to the overview. *Frontend only (browser reload).*
 - **Setup → This page has a switch for the sidebar and *Who sees the page*.** The rows *Only administrators see it* and *Hide or move it* are gone; the entry in the sidebar is shown or hidden with *Show in the sidebar*, and the names of the people who are switched on stand in the row *Who sees the page*. *Frontend only (browser reload).*
 - **"This is normal now" is for administrators.** The card shows the button only to them, and `dead_parrot.accept` and `dead_parrot.confirm` refuse other users; automations may still call both. *Requires restart.*
 

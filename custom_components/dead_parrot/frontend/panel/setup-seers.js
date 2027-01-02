@@ -116,7 +116,7 @@ function namesOf(ctx, state) {
  * The box *This page*: the switch for the sidebar, who sees the page (leads to
  * `seersPath`), all other options, and `extra` rows after them (the humour).
  */
-export function thisPageBox(ctx, { seersPath, extra = [] }) {
+export function thisPageBox(ctx, { seersPath = null, extra = [] }) {
   const { words } = ctx;
   loadViewers(ctx);
   const state = kept.viewersState();
@@ -151,7 +151,7 @@ export function thisPageBox(ctx, { seersPath, extra = [] }) {
     { cls: 'box', attrs: { 'data-box': 'page' } },
     text('h2', words.thisPage),
     settingRow(ctx, { key: SIDEBAR_KEY, idName: 'l-sidebar', label: words.showInSidebar, control: sidebar, attrs: { 'data-field': 'sidebar' } }),
-    who,
+    seersPath === null ? null : who,
     failed,
     linkTo(
       INTEGRATION,
@@ -186,34 +186,46 @@ function personRow(ctx, user) {
   return row;
 }
 
-/** The page *Who sees the page*: the way back, one row per user, three sentences. */
-export function seersPage(ctx) {
+/** What the page is set to, in a line: the sidebar and who sees it; empty until it is loaded. */
+export function pageLine(ctx) {
+  loadViewers(ctx);
+  const state = kept.viewersState();
+  if (state?.status !== 'done') return '';
+  const { words } = ctx;
+  return `${state.data.show_in_sidebar === false ? words.notInSidebar : words.inSidebar}, ${namesOf(ctx, state)}`;
+}
+
+/** The box with one row per user and the sentences; `title` is its heading (the question of a step), if any. */
+export function seersBox(ctx, title = null) {
   const { words } = ctx;
   loadViewers(ctx);
   const state = kept.viewersState();
+  if (state?.status === 'done') {
+    return el(
+      'section',
+      { cls: 'box', attrs: { 'data-box': 'seers' } },
+      title,
+      ...usersOf(state.data).map((user) => personRow(ctx, user)),
+      text('p', words.seersOff, { cls: 'note', attrs: { style: 'margin-top:12px;font-size:13px' } }),
+      text('p', words.seersOn, { cls: 'note', attrs: { style: 'margin-top:8px;font-size:13px' } }),
+    );
+  }
+  if (state?.status === 'error') return el('section', { cls: 'box' }, title, errorLine(`${words.viewersCannotLoad} ${state.error}`));
+  return el(
+    'section',
+    { cls: 'box', attrs: { 'aria-busy': 'true' } },
+    title,
+    text('small', words.loadingViewers),
+    el('div', { cls: 'loading', attrs: { style: 'height:44px;margin-top:8px' } }),
+  );
+}
+
+/** The page *Who sees the page*: the way back, one row per user, three sentences. */
+export function seersPage(ctx) {
+  const { words } = ctx;
   const back = () => {
     kept.keepFocus(OPEN_KEY);
     goBackTo(ctx.path);
   };
-  let body;
-  if (state?.status === 'done') {
-    const users = usersOf(state.data);
-    body = el(
-      'section',
-      { cls: 'box', attrs: { 'data-box': 'seers' } },
-      ...users.map((user) => personRow(ctx, user)),
-      text('p', words.seersOff, { cls: 'note', attrs: { style: 'margin-top:12px;font-size:13px' } }),
-      text('p', words.seersOn, { cls: 'note', attrs: { style: 'margin-top:8px;font-size:13px' } }),
-    );
-  } else if (state?.status === 'error') {
-    body = el('section', { cls: 'box' }, errorLine(`${words.viewersCannotLoad} ${state.error}`));
-  } else {
-    body = el(
-      'section',
-      { cls: 'box', attrs: { 'aria-busy': 'true' } },
-      text('small', words.loadingViewers),
-      el('div', { cls: 'loading', attrs: { style: 'height:44px;margin-top:8px' } }),
-    );
-  }
-  return el('div', { cls: 'gap' }, wayBack({ label: words.back, title: words.whoSees, onBack: back }), body);
+  return el('div', { cls: 'gap' }, wayBack({ label: words.back, title: words.whoSees, onBack: back }), seersBox(ctx));
 }
