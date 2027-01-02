@@ -701,6 +701,12 @@ class DeviceWatcher:
         }
         self.rollout.refresh()
 
+    @callback
+    def updates_moved(self) -> None:
+        """The queue of updates changed: the check `update` may have, so the
+        devices are looked at again. No device changed by itself."""
+        self._on_change(set())
+
     @property
     def update_entities(self) -> Collection[str]:
         """The enabled `update` entities not of a device left out."""

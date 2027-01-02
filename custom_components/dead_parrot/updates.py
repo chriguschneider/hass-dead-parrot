@@ -335,11 +335,13 @@ def judge(run: Run, samples: Sequence[Sample], now: datetime) -> Judgement:
 
 @dataclass(frozen=True, slots=True)
 class Failures:
-    """Attempts in a row that failed with one version."""
+    """Attempts in a row that failed with one version; `first` is the moment
+    the first of them was judged failed, None when stored before it was kept."""
 
     version: str
     count: int
     last: datetime
+    first: datetime | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,9 +390,13 @@ class Queue:
             return replace(self, stop=stop)
         if judgement.state == FAILED:
             count = self.attempts(run.entity_id, run.latest) + 1
+            before = self.failures.get(run.entity_id)
+            first = now
+            if count > 1 and before is not None:
+                first = before.first or before.last
             failures = {
                 **self.failures,
-                run.entity_id: Failures(run.latest, count, now),
+                run.entity_id: Failures(run.latest, count, now, first),
             }
             return Queue(Stop(run.entity_id, run.latest, FAILED, now), failures)
         return self

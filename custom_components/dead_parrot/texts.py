@@ -17,11 +17,12 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 
 from .batteries import Question
-from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, OWN, SIGNAL, VALUE
+from .checks import BATTERY, DROPOUTS, FAULT, OFFLINE, OWN, SIGNAL, UPDATE, VALUE
 from .checks.battery import LOW
 from .checks.fault import LOST
 from .checks.offline import GONE
 from .checks.signal import WEAK, WEAKER
+from .checks.update import FAILED, HANGS, NOT_BACK
 from .checks.value import NOT_REPORTED, OLDER_THAN
 from .messages import CRITICAL, OVER, QUESTION, SUMMARY, Ended, Message, Problem
 
@@ -206,6 +207,18 @@ LABELS: Mapping[tuple[str, str], tuple[str, str]] = {
     (BATTERY, LOW): ("Batterie schwach", "battery low"),
     (SIGNAL, WEAKER): ("Signal schwächer als üblich", "signal weaker than usual"),
     (SIGNAL, WEAK): ("Signal schwach", "signal weak"),
+    # Updates that stopped the queue (ADR-0013 section 6).
+    (UPDATE, FAILED): ("Update fehlgeschlagen", "update failed"),
+    (UPDATE, NOT_BACK): (
+        "nach einem Update nicht zurück, kein weiteres Gerät wird aktualisiert,"
+        " bis es wieder da ist",
+        "not back after an update, no further device is updated until it is",
+    ),
+    (UPDATE, HANGS): (
+        "hängt bei einem Update, kein weiteres Gerät wird aktualisiert,"
+        " bis es durch ist",
+        "hangs on an update, no further device is updated until it is through",
+    ),
 }
 _UNKNOWN = ("Problem", "problem")
 # Whatever the key of a connection sensor (#98).
@@ -415,6 +428,16 @@ def phrase(problem: Problem, lang: str, now: datetime, names: Names) -> str:
         if de:
             return f"fällt oft kurz aus: {n}-mal in der letzten Stunde"
         return f"keeps dropping out: {n} times in the last hour"
+    if what == (UPDATE, FAILED) and problem.value is not None:
+        n = _number(problem.value)
+        return (
+            f"{n}-mal beim Update fehlgeschlagen"
+            if de
+            else f"failed {n} times to update"
+        )
+    if problem.check == UPDATE:
+        # The time is not said: the words name what holds the queue.
+        return label(problem, lang, names)
     text = label(problem, lang, names)
     if what == (BATTERY, LOW):
         return _battery_phrase(problem, lang, now, names)
@@ -475,6 +498,8 @@ def over_text(ended: Ended, lang: str, names: Names) -> str:
     what = (problem.check, problem.reason)
     if what == (DROPOUTS, DROPOUTS):
         text = "fiel oft kurz aus" if de else "kept dropping out"
+    elif problem.check == UPDATE:
+        return label(problem, lang, names)
     else:
         text = label(problem, lang, names)
     if problem.since is None:
@@ -1170,8 +1195,7 @@ WHY: Mapping[str, tuple[str, str]] = {
         "Not back since the restart.",
     ),
     WHY_SILENT: (
-        "Hat nur Ereignisse, Tasten oder Updates, und die sagen nicht, ob es "
-        "da ist.",
+        "Hat nur Ereignisse, Tasten oder Updates, und die sagen nicht, ob es da ist.",
         "Has only events, buttons or updates, and they do not tell whether it "
         "is there.",
     ),
@@ -1236,9 +1260,7 @@ def muted_sentence(text: str, lang: str) -> str:
     return f"{'Stumm' if lang == DE else 'Muted'}: {text}"
 
 
-def room_words(
-    now: int, soon: int, know: int, ok: int, unknown: int, lang: str
-) -> str:
+def room_words(now: int, soon: int, know: int, ok: int, unknown: int, lang: str) -> str:
     """What the colours of a tile say: "1 jetzt, 3 bald, 2 zu wissen"."""
     de = lang == DE
     parts = [
@@ -1289,6 +1311,7 @@ _ABOUT: Mapping[str, tuple[str, str]] = {
     DROPOUTS: ("Fällt oft kurz aus", "Keeps dropping out"),
     BATTERY: ("Batterie schwach", "Battery low"),
     SIGNAL: ("Signal schwächer als üblich", "Signal weaker than usual"),
+    UPDATE: ("Update fehlgeschlagen", "Update failed"),
 }
 _EVERYTHING = ("Alle Prüfungen", "Every check")
 

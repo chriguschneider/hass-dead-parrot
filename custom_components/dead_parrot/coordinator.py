@@ -51,7 +51,7 @@ from .baseline import (
     is_better,
     is_recovered,
 )
-from .checks import OFFLINE, SIGNAL, offline, signal
+from .checks import OFFLINE, SIGNAL, UPDATE, offline, signal
 from .const import (
     CHECK_INTERVAL,
     CONF_EXCLUDED_DEVICES,
@@ -418,7 +418,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         self.devices.async_confirm(device_id)
         self.async_recompute_now()
 
-    def _merged(self, device_id: str) -> dict[str, CheckResult]:
+    def _merged(
+        self, device_id: str, updates: Mapping[str, CheckResult]
+    ) -> dict[str, CheckResult]:
         """The signal checks and those of the watcher of one device.
 
         `offline` is the watcher's: its waiting time and level decide alone.
@@ -440,6 +442,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
             results[OFFLINE] = from_signal
         # The user's own checks of this device, or of none (#54).
         results |= self.devices.own_results.get(device_id, {})
+        # A failed update is listed only while it is a problem, also on a
+        # device without any other check (#130).
+        if (failed := updates.get(device_id)) is not None:
+            results[UPDATE] = failed
         return results
 
     def _health(self) -> dict[str, dict[str, CheckResult]]:
@@ -449,15 +455,17 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         An own check of a sensor without a device is listed under its own key,
         as a device of its own (#54).
         """
+        updates = self.devices.rollout.problems()
         ids = (
             self._signal_health.keys()
             | self.devices.results.keys()
             | self.devices.own_results.keys()
+            | updates.keys()
         )
         merged = {
             device_id: results
             for device_id in sorted(ids)
-            if (results := self._merged(device_id))
+            if (results := self._merged(device_id, updates))
         }
         now = dt_util.utcnow()
         self._spans = causes.track(
