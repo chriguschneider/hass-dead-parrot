@@ -40,7 +40,6 @@ from .const import (
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
     CONF_LANGUAGE,
-    CONF_PLAIN,
     CONF_RADIOS,
     CONF_RADIOS_OFF,
     CONF_SAY_WHEN_OVER,
@@ -56,6 +55,7 @@ from .const import (
     GONE_AFTER_RANGE,
     LANGUAGE_AUTO,
     LANGUAGES,
+    PAGE_OPTIONS,
     RADIOS,
     SECTION_MESSAGES,
     SHARED_MIN_DEVICES_RANGE,
@@ -164,12 +164,12 @@ class IntegrationOptionsFlow(OptionsFlow):
                         == LANGUAGE_AUTO
                         else {CONF_LANGUAGE: language}
                     )
-                    # Not in the form: what `set_page` set stays.
-                    | (
-                        {CONF_PLAIN: True}
-                        if self.config_entry.options.get(CONF_PLAIN)
-                        else {}
-                    )
+                    # Not in the form: what the page set stays.
+                    | {
+                        key: self.config_entry.options[key]
+                        for key in PAGE_OPTIONS
+                        if key in self.config_entry.options
+                    }
                 )
 
         schema = vol.Schema(

@@ -1,5 +1,5 @@
-"""Actions `accept`, `confirm` and `get_devices`, and for administrators
-`set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
+"""Action `get_devices`, and for administrators `accept` and `confirm`
+(#224), `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
 `test_message` (#52), `set_own_check` and `remove_own_check` (#54),
 `set_battery` and `get_batteries` (#74), `answer_battery_change` (#145),
 `set_messages` (#155), `set_group` and `remove_group` (#156), `set_page`
@@ -343,11 +343,13 @@ REMOVE_GROUP_SCHEMA = vol.Schema({vol.Required(ATTR_GROUP_ID): cv.string})
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions once for the integration."""
-    hass.services.async_register(
-        DOMAIN, SERVICE_ACCEPT, _async_accept, schema=ACCEPT_SCHEMA
+    # Everything that changes something is for administrators; an automation
+    # has no user and still may (#224).
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_ACCEPT, _async_accept, ACCEPT_SCHEMA
     )
-    hass.services.async_register(
-        DOMAIN, SERVICE_CONFIRM, _async_confirm, schema=CONFIRM_SCHEMA
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_CONFIRM, _async_confirm, CONFIRM_SCHEMA
     )
     hass.services.async_register(
         DOMAIN,

@@ -26,6 +26,10 @@ SIGNAL_STEP = f"{DOMAIN}_step"
 # of the coordinator: one for the house, one per device.
 SIGNAL_HEALTH = f"{DOMAIN}_health"
 
+# Sent after who sees the page was looked at again: the page asks every
+# subscriber anew (#224).
+SIGNAL_VIEWERS = f"{DOMAIN}_viewers"
+
 
 def signal_device_health(device_id: str) -> str:
     """The signal for the Health sensor of one device."""
@@ -100,6 +104,14 @@ DEFAULT_SUMMARY_TIME = "08:00:00"
 # sense of humour". Stored only when on; a missing key means expressions.
 # It is not in the form of the gear, but the gear keeps it.
 CONF_PLAIN = "plain"
+# Who sees the page (#224): the ids of the users switched on, administrators
+# always see it; a missing key is nobody. The entry in the sidebar is stored
+# only when it is off. Neither is in the form of the gear, and the gear keeps
+# both.
+CONF_VIEWERS = "viewers"
+CONF_SHOW_IN_SIDEBAR = "show_in_sidebar"
+# Options that change only the page: they never reload the entry.
+PAGE_OPTIONS = (CONF_PLAIN, CONF_VIEWERS, CONF_SHOW_IN_SIDEBAR)
 
 DEFAULT_GONE_AFTER_MINUTES =int(GONE_AFTER.total_seconds() // 60)
 GONE_AFTER_RANGE = (1, 1440)
