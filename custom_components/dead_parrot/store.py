@@ -2,7 +2,8 @@
 outages and the new devices in `.storage/dead_parrot.devices`, changed checks
 and mutes in `.storage/dead_parrot.settings`, what was sent to the phone in
 `.storage/dead_parrot.messages`, battery type, changes and open questions
-about a change in `.storage/dead_parrot.batteries`.
+about a change in `.storage/dead_parrot.batteries`, when each version of an
+update was first seen in `.storage/dead_parrot.updates`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
 Incidents are keyed by entity registry id, devices by device registry id, so a
@@ -432,6 +433,62 @@ class MessagesStore:
     async def async_save(self, value: messages.State) -> None:
         """Save now, replacing a pending delayed save."""
         await self._store.async_save(messages.to_json(value))
+
+    async def async_remove(self) -> None:
+        """Delete the stored file."""
+        await self._store.async_remove()
+
+
+UPDATES_KEY = f"{DOMAIN}.updates"
+UPDATES_VERSION = 1
+
+
+@dataclass
+class UpdateRecords:
+    """`seen` is the moment each model and version was first seen offered,
+    by `updates.seen_key` (ADR-0013 section 3)."""
+
+    seen: dict[str, datetime] = field(default_factory=dict)
+
+    def to_json(self) -> dict[str, Any]:
+        return {"seen": {k: at.isoformat() for k, at in sorted(self.seen.items())}}
+
+
+class UpdatesStore:
+    """Load and save `.storage/dead_parrot.updates` (ADR-0013 section 9)."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(hass, UPDATES_VERSION, UPDATES_KEY)
+
+    async def async_load(self) -> UpdateRecords:
+        """The stored records; unreadable parts are dropped one by one."""
+        try:
+            data = await self._store.async_load()
+        except (
+            HomeAssistantError,
+            NotImplementedError,
+            KeyError,
+            TypeError,
+            ValueError,
+        ) as err:
+            _LOGGER.warning("Stored updates are unreadable, starting empty: %s", err)
+            data = None
+        records = UpdateRecords()
+        seen = data.get("seen") if isinstance(data, dict) else None
+        for key, value in seen.items() if isinstance(seen, dict) else ():
+            if (moment := _moment(value)) is not None:
+                records.seen[str(key)] = moment
+        return records
+
+    @callback
+    def async_delay_save(self, records: UpdateRecords) -> None:
+        """Save a little later, read when it is written, so a burst of
+        changes makes one write; Store also writes a pending save at stop."""
+        self._store.async_delay_save(records.to_json, SAVE_DELAY)
+
+    async def async_save(self, records: UpdateRecords) -> None:
+        """Save now, replacing a pending delayed save."""
+        await self._store.async_save(records.to_json())
 
     async def async_remove(self) -> None:
         """Delete the stored file."""
