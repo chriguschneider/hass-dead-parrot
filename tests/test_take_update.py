@@ -15,6 +15,7 @@ import pytest
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import Context, Event, HomeAssistant
 from homeassistant.exceptions import Unauthorized
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -371,7 +372,10 @@ async def test_a_running_install_is_dropped(
 
     ent_reg = er.async_get(hass)
     if how == "manual":
+        # It still installs: that counts as one started by hand (#249), so
+        # it is over before the next one is handed out.
         await _install(hass, plug, "manual")
+        plug.done()
     elif how == "skip":
         _skip(plug)
     elif how == "removed":
@@ -437,6 +441,58 @@ async def test_a_hold_of_a_deleted_entity_goes(
     er.async_get(hass).async_remove(other.update)
     await _at(hass, freezer, 3 * MINUTE)
     assert await _taken(hass) == plug.id
+
+
+@pytest.mark.parametrize("how", ["device", "group", "valve"])
+async def test_an_install_the_owner_ended_holds_the_next_one_at_once(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, how: str
+) -> None:
+    """#249: the install of A goes on, B is not handed out meanwhile."""
+    freezer.move_to(T0)
+    plug = _Device(hass, "Plug")
+    relay = _Device(hass, "Relay")
+    await _start(hass, config_entry, freezer)
+    assert await _taken(hass) == plug.id
+    plug.set("on", in_progress=True)
+    await _at(hass, freezer, 2 * MINUTE)
+
+    if how == "device":
+        await _install(hass, plug, "manual")
+    elif how == "group":
+        await _automatic(hass, install="manual")
+    else:
+        er.async_get(hass).async_get_or_create(
+            "valve",
+            "zwave_js",
+            "water",
+            config_entry=hass.config_entries.async_get_entry(
+                dr.async_get(hass).async_get(plug.id).config_entry_id
+            ),
+            device_id=plug.id,
+        )
+        await _at(hass, freezer, 3 * MINUTE)
+    assert await _taken(hass) == "running"
+    assert relay.id != _sensor(hass)[1]
+
+    plug.done()
+    await _at(hass, freezer, 4 * MINUTE)
+    assert await _taken(hass) in (relay.id, "nothing_due")
+
+
+async def test_the_sensor_says_running_in_the_second_attempt(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """#249: the stop of the first attempt is not the state of the second."""
+    freezer.move_to(T0)
+    plug = _Device(hass, "Plug")
+    await _start(hass, config_entry, freezer)
+    assert await _taken(hass) == plug.id
+    failed = await _fail(hass, freezer, MINUTE)
+    assert _sensor(hass)[0] == "stopped"
+
+    await _at(hass, freezer, failed + DAY)
+    assert await _taken(hass) == plug.id
+    assert _sensor(hass) == ("running", plug.id, None)
 
 
 async def test_the_group_setting_starts_the_count_again_too(

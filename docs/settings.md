@@ -322,7 +322,7 @@ due update to an automation that installs it.
 |---|---|
 | `install` | `automatic` or `manual`. |
 | `wait` | Whole days a version waits before it may be installed, 0 to 60. |
-| `level` | `critical`, `daily`, `info` or `off`: the level of a failed update (later). |
+| `level` | `critical`, `daily`, `info` or `off`: the level of a failed update, default `daily` ([checks.md](checks.md#failed-updates)). |
 
 - It can be set for one device, one group (an automatic one, by its key, or
   one of your own, by its id) or all devices. Each field comes from the first

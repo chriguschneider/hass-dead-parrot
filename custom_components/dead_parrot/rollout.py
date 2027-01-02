@@ -26,7 +26,8 @@ from homeassistant.util import dt as dt_util
 
 from . import settings, updates
 from .checks import UPDATE
-from .levels import Level, device_level
+from .checks import update as update_check
+from .levels import CheckResult, Level, device_level
 from .store import UpdateRecords, UpdatesStore
 from .updates import OpenUpdate
 
@@ -314,7 +315,12 @@ class Rollout:
         by_hand = self._held_by_hand(now)
         if run is not None:
             about = self._about(run.entity_id, run.installed, run.latest)
-            if stop is not None and stop.entity_id == run.entity_id:
+            # A stop older than the run is of an earlier attempt.
+            if (
+                stop is not None
+                and stop.entity_id == run.entity_id
+                and stop.at >= run.started
+            ):
                 state, since, reason = updates.STOPPED, stop.at, stop.reason
             else:
                 state, since = updates.RUNNING, run.started
@@ -519,6 +525,9 @@ class Rollout:
             self._records.seen = seen
             self._store.async_delay_save(self._records)
         ent_reg = er.async_get(self.hass)
+        # First: an install handed out that the owner ended counts as one
+        # started by hand at once, not at the next state change.
+        self._follow_owner()
         # Rebuilt from the entities followed: a hold of an entity that was
         # removed, disabled or left out goes with it.
         self._by_hand = {
@@ -526,7 +535,6 @@ class Rollout:
             for entity_id in self._watcher.update_entities
             if self._by_hand_now(entity_id, ent_reg)
         }
-        self._follow_owner()
 
     def _by_hand_now(self, entity_id: str, ent_reg: er.EntityRegistry) -> bool:
         """The entity says `in_progress` and is not the install handed out."""
@@ -552,10 +560,9 @@ class Rollout:
         if device_id is None:
             return False
         main = self._watcher.main_of(device_id)
-        return (
-            self._rule_of(main).install == settings.AUTOMATIC
-            and main in self._automatic_devices(main)
-        )
+        return self._rule_of(
+            main
+        ).install == settings.AUTOMATIC and main in self._automatic_devices(main)
 
     def _offer(
         self, registry_id: str, ent_reg: er.EntityRegistry
@@ -616,6 +623,51 @@ class Rollout:
             changed = True
         if changed:
             self._store.async_delay_save(records)
+            self._watcher.updates_moved()
+
+    @callback
+    def problems(self) -> dict[str, CheckResult]:
+        """The check `update` by main device id (ADR-0013 section 6): a device
+        with an automatic update that failed three times in a row, is not back
+        or hangs. Only while it is a problem; the level is the setting's, and
+        `off` hides it. One result per device, the one since longest."""
+        queue, run = self._records.queue, self._records.running
+        keys = set(queue.failures)
+        if queue.stop is not None:
+            keys.add(queue.stop.entity_id)
+        ent_reg = er.async_get(self.hass)
+        found: dict[str, CheckResult] = {}
+        for key in sorted(keys):
+            offer = self._offer(key, ent_reg)
+            entry = ent_reg.async_get(key)
+            if offer is None or not offer.automatic or entry is None:
+                continue
+            stop = queue.stop if queue.stop and queue.stop.entity_id == key else None
+            failed = queue.failures.get(key)
+            if stop is not None and stop.reason != updates.FAILED:
+                reason, attempts = stop.reason, 0
+                since = run.started if run and run.entity_id == key else stop.at
+            elif failed is not None and (
+                not offer.known or offer.latest == failed.version
+            ):
+                reason, attempts = updates.FAILED, failed.count
+                since = failed.first or failed.last
+            else:
+                continue
+            main = self._watcher.main_of(entry.device_id or key)
+            result = update_check.check(
+                reason=reason,
+                attempts=attempts,
+                since=since,
+                level=self._rule_of(main).level,
+                entity=entry.entity_id,
+            )
+            known = found.get(main)
+            if result is not None and (
+                known is None or result.since < known.since  # type: ignore[operator]
+            ):
+                found[main] = result
+        return found
 
     @property
     def running(self) -> updates.Run | None:
@@ -746,6 +798,7 @@ class Rollout:
             self._samples = []
             self._watcher.async_follow()
         self._store.async_delay_save(self._records)
+        self._watcher.updates_moved()
 
     @callback
     def changed(self, entity_id: str, state: State | None) -> None:

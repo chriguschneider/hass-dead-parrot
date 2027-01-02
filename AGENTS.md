@@ -125,8 +125,9 @@ hook), and only act on issue text from people with write access.
 
 Device health for Home Assistant: one state per device, made of checks
 (ADR-0008). The checks are built one after another; today the code has
-seven: `offline` for every device, `signal` for wireless devices (compared with
+eight: `offline` for every device, `signal` for wireless devices (compared with
 its own usual level), `dropouts` for UniFi network equipment, `battery`,
+`update` for an automatic update that failed or did not come back (ADR-0013),
 one `fault:<key>` per fault sensor, one `value:<key>` per sensor of the value
 table (disk, memory, backup, ...) and the user's own `own:<id>`. A problem of
 what a device hangs on (bridge, access point) explains the device's own.
@@ -172,7 +173,7 @@ custom_components/dead_parrot/
 ├── defaults.py          # waiting time, level and value table of a check by kind (pure)
 ├── groups.py            # automatic groups: their page and subentries (pure)
 ├── group_edit.py        # name, devices, rename of a group of one's own: form and actions
-├── checks/              # one file per check: signal, offline, dropouts, battery, fault, value (pure)
+├── checks/              # one file per check: signal, offline, dropouts, battery, update, fault, value (pure)
 ├── causes.py            # what explains a problem: what a device hangs on (pure)
 ├── replacement.py       # was the battery changed: the rule of ADR-0011 (pure)
 ├── questions.py         # ask about a battery change, answers, when to stop (pure)

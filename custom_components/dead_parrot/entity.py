@@ -527,6 +527,17 @@ def async_follow_groups(
     """
     coordinator = entry.runtime_data.coordinator
     added: dict[str, list[Entity]] = {}
+    # Groups without a reason whose registry entries were already looked at.
+    swept: set[str] = set()
+
+    def _unregister(entities: list[Entity], ent_reg: er.EntityRegistry) -> None:
+        for entity in entities:
+            # Only what was registered; a deleted subentry took them.
+            entity_id = ent_reg.async_get_entity_id(
+                entity.entity_id.split(".", 1)[0], DOMAIN, entity.unique_id or ""
+            )
+            if entity_id is not None:
+                ent_reg.async_remove(entity_id)
 
     @callback
     def _sync() -> None:
@@ -534,16 +545,24 @@ def async_follow_groups(
         keep = found if wanted is None else found & set(wanted())
         ent_reg = er.async_get(coordinator.hass)
         for subentry_id in [s for s in added if s not in keep]:
-            for entity in added.pop(subentry_id):
-                # Only what was registered; a deleted subentry took them.
-                if ent_reg.async_get(entity.entity_id) is not None:
-                    ent_reg.async_remove(entity.entity_id)
+            _unregister(added.pop(subentry_id), ent_reg)
+            swept.add(subentry_id)
+        if wanted is not None:
+            # After a restart `added` is empty: what an earlier run left in the
+            # registry for a group without a reason goes as well.
+            swept.intersection_update(found - keep)
+            for subentry_id in sorted((found - keep) - swept):
+                swept.add(subentry_id)
+                subentry = entry.subentries[subentry_id]
+                if groups.row(subentry.data) is not None:
+                    _unregister(make(subentry), ent_reg)
         for subentry_id in sorted(keep - added.keys()):
             subentry = entry.subentries[subentry_id]
             if groups.row(subentry.data) is None:
                 continue
             entities = make(subentry)
             added[subentry_id] = entities
+            swept.discard(subentry_id)
             async_add_entities(entities, config_subentry_id=subentry_id)
 
     _sync()

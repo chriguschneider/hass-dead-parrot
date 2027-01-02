@@ -28,11 +28,12 @@ once* is `critical` (*Critical* on a device page), *Once a day* is `daily`
 (*Daily*), *Only show* is `info` and *Do not check* is `off`.
 
 The state is the highest level of the device's checks. The attribute `checks`
-lists them (`signal`, `offline`, `dropouts`, `battery`, `fault:…`, `value:…`,
-`own:…`), each with `answer` (`problem`, `ok`, `unknown`, or `unset` for a
+lists them (`signal`, `offline`, `dropouts`, `battery`, `update`, `fault:…`,
+`value:…`, `own:…`; `update` only while it is a problem,
+[checks.md](checks.md#failed-updates)), each with `answer` (`problem`, `ok`, `unknown`, or `unset` for a
 fault sensor without a default), `level`, `reason` (`weaker`, `weak`, `learning_rule`, `gone`,
 `waiting`, `dropouts`, `integration`, `low`, `fault`, `connection_lost`,
-`offline`, `missing`, or the
+`offline`, `missing`, `failed`, `not_back`, `hangs`, or the
 condition of a value or own check: `above`, `below`, `on`, `off`, `equal`,
 `not_equal`, `older_than`, `not_reported`), `value` (dBm, `lqi` for Zigbee, dropouts in the last
 hour, battery in percent, the number of a value check, or the age in hours of

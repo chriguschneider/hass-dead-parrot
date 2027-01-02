@@ -16,7 +16,14 @@ GUIDES = {
     "docs/de/anleitung.md": ROOT / "docs" / "de" / "anleitung.md",
 }
 # The pages the README links to; none may name what the code lacks.
-PAGES = ("checks.md", "settings.md", "messages.md", "signal.md", "reference.md")
+PAGES = (
+    "checks.md",
+    "settings.md",
+    "messages.md",
+    "signal.md",
+    "reference.md",
+    "updates.md",
+)
 ALL_DOCS = (
     {"README.md": README}
     | {f"docs/{page}": ROOT / "docs" / page for page in PAGES}
