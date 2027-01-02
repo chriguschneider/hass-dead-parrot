@@ -12,6 +12,7 @@ release notes.
 ### Added
 
 - **Updates on the device page.** A group has `select.dead_parrot_<group>_updates` and `number.dead_parrot_<group>_update_waiting_time` (0 to 60 days), a device that could be installed automatically `select.<device>_updates`: *Automatic* or *Manual*, everything starts as *Manual*. They show the same as `dead_parrot.set_check` with `check: update`, for administrators only. Locks, garage doors and gates, valves, thermostats, bridges and network equipment have none. Nothing is installed by Dead Parrot itself. *Requires restart.*
+- **Updates one at a time, for your own automation.** `dead_parrot.take_update` hands out the next due update: its `update` entity, device, name and versions. Whoever takes it must install it, for example with `update.install`; Dead Parrot installs nothing. Nothing more is handed out while an install runs (also one you started by hand), in the first ten minutes after a start, or after a failure: then `sensor.dead_parrot_next_update` says `stopped` with its reason until the device has the update, is tried again a day later, or you install it by hand, skip the version or set the device to *Manual*. With everything on *Manual* nothing is ever handed out. *Requires restart.*
 
 ## [v0.1.0-beta.5] — 2027-01-02
 

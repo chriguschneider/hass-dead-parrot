@@ -691,9 +691,11 @@ data:
 Die Prüfung `update` sagt, ob die Updates eines Geräts automatisch installiert
 werden dürfen und wie lange eine neue Version zuerst wartet
 ([ADR-0013](../adr/0013-updates-one-after-the-other.md)). Dead Parrot
-installiert nie selbst etwas; vorerst zeigt sich die Einstellung nur in `mode`,
-`due` und `position` von `dead_parrot.get_updates` und in
-`sensor.dead_parrot_next_update` (der Probelauf).
+installiert nie selbst etwas. Die Einstellung zeigt sich in `mode`, `due` und
+`position` von `dead_parrot.get_updates` und in
+`sensor.dead_parrot_next_update` (der Probelauf: `idle`, `waiting`, `due`,
+`running`, `stopped`); `dead_parrot.take_update` gibt das nächste fällige
+Update an eine Automation heraus, die es installiert.
 
 | Feld | Bedeutung |
 |---|---|
@@ -738,6 +740,31 @@ installiert nie selbst etwas; vorerst zeigt sich die Einstellung nur in `mode`,
   solange sie ein solches Gerät hat. Ein Ventil, das einem Gerät hinzugefügt
   wird, nimmt seinen Select weg, und entfernt bringt es ihn zurück; was
   gesetzt war, bleibt gespeichert und wirkt derweil nicht.
+- **Eines nach dem anderen.** `dead_parrot.take_update` (Administratoren, mit
+  Antwort) liefert das nächste fällige Update und speichert es als laufend,
+  bevor es antwortet; ein Neustart verliert es nicht. Wer es übernimmt, muss
+  es installieren, etwa mit `update.install`. Nichts weiter wird
+  herausgegeben, solange es läuft, solange eine von Hand gestartete
+  Installation auf irgendeinem Gerät `in_progress` sagt (höchstens 12 Stunden),
+  und in den ersten zehn Minuten nach dem Start von Home Assistant: `entity_id`
+  ist null und `reason` ist `running` oder `starting`; `nothing_due`, wenn
+  nichts fällig ist, was immer so ist, solange alles `manual` ist.
+- **Durch, fehlgeschlagen oder hängend.** Eine Installation ist durch, wenn
+  das Gerät 5 Minuten lang mit einer anderen Version oder ohne Angebot zurück
+  ist. Wird nach 15 Minuten noch die alte Version angeboten, ist sie
+  fehlgeschlagen: Die Reihe ist `stopped` (`reason: failed`), und nur dieses
+  Gerät wird 24 Stunden später wieder herausgegeben; nach drei
+  fehlgeschlagenen Versuchen mit einer Version nicht mehr. Ein Gerät, das
+  innerhalb der Zeit seiner Integration nicht zurück ist oder noch
+  `in_progress` sagt, hält sie auch an (`not_back`, `hangs`); sie geht von
+  selbst weiter, wenn das Gerät das Update hat. Ein Neustart gibt einer
+  laufenden Installation ihre Zeit neu.
+- **Was einen Halt beendet.** Das Update von Hand installieren, die Version
+  überspringen, eine neuere Version (sie wartet zuerst ihre `wait` Tage), das
+  Gerät auf `manual` stellen, es ausnehmen, es oder seine Update-Entität
+  deaktivieren oder löschen. Die letzten lassen auch eine herausgegebene
+  Installation fallen. Das Gerät wieder auf `automatic` stellen beginnt die
+  Zählung der fehlgeschlagenen Versuche neu.
 - Die Gruppen auf der Seite in der Seitenleiste zeigen weiterhin nur `offline`.
 
 ```yaml
@@ -1019,6 +1046,7 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 | `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel; fehlt ein Wechsel, den Dead Parrot selbst eingetragen hat, ist er zurückgenommen). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
 | `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note`, `replaced` (jeder Wechsel, der älteste zuerst) und `question` (die offene Frage zu einem erkannten Wechsel mit `moment`, `sure` und `asked`, sonst null). Einmal für alle Geräte: `yes_in_a_row` (Ja auf `sure`-Fragen hintereinander) und `yes_needed` (5: ab dann wird ein `sure`-Wechsel ohne Frage eingetragen). |
 | `dead_parrot.get_updates` | Administratoren: liefert jedes offene Update (eine `update`-Entität mit Zustand `on`; eine übersprungene Version und ein ausgenommenes Gerät fehlen) als `updates`, je mit `entity_id`, `device_id` (null ohne beobachtetes Gerät), `name`, `area`, `installed_version`, `latest_version`, `first_seen`, `mode` (`manual`, bis es die Einstellungen gibt) und `why` (warum es nicht automatisch sein kann: `integration`, `hangs_on_it`, `kind`, `cannot_install`, `updates_itself`, `beta` oder `not_newer`; null, wenn es könnte). Nur mit Antwort. |
+| `dead_parrot.take_update` | Administratoren, nur mit Antwort: gibt das nächste fällige Update heraus, eines nach dem anderen, und speichert es als laufend, bevor es antwortet: `entity_id` (die `update`-Entität), `device_id`, `name`, `installed_version`, `latest_version` und `reason` null. **Wer es übernimmt, muss es installieren**, etwa mit `update.install`; Dead Parrot ruft keine Aktion von `update` auf. Ohne eines ist `entity_id` null und `reason` sagt warum: `nothing_due`, `running` (eine Installation läuft, auch eine von Hand gestartete), `stopped` (ein Fehler hält alle anderen auf) oder `starting` (die ersten zehn Minuten nach dem Start von Home Assistant). |
 | `dead_parrot.answer_battery_change` | Administratoren: die offene Frage zu einem Batteriewechsel eines Geräts (`device_id`) mit `changed` beantworten (`true` trägt den Wechsel zum gefundenen Zeitpunkt ein, `false` trägt nichts ein), wie *Batteriewechsel: ja* und *nein* und das Telefon. Ohne offene Frage abgelehnt; anders als *Batteriewechsel: nein* nimmt sie nie einen ohne Frage eingetragenen Wechsel zurück. |
 | `dead_parrot.set_page` | Administratoren: die Option `plain` der Seite ändern (`true` oder `false`); alle anderen Optionen bleiben. Die Integration wird nicht neu geladen: die Seite und die Seitenleiste zeigen die Änderung sofort. |
 | `dead_parrot.set_messages` | Administratoren: die Optionen des Abschnitts *Meldungen* ändern, mit `targets` (eine Liste; leer heisst keine Meldungen), `summary_time`, `urgent_breaks_through`, `say_when_over` und `language` (`auto`, `de`, `en`), jedes davon nach Wahl. Nur die angegebenen Felder ändern sich; alle anderen Optionen bleiben. Eine Änderung lädt die Integration neu wie das Speichern der Optionen, dieselben Werte nicht. Abgelehnt ohne Feld und für ein Ziel, das weder eine notify-Aktion oder -Entität noch schon gewählt ist. |
