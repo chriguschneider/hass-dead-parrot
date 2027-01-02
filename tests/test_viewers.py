@@ -276,7 +276,10 @@ async def test_a_subscriber_switched_off_gets_nothing_more(
 
     await _switch(admin, people["alex"], False)
     await hass.async_block_till_done()
-    # Nothing changed on the page, and still: an error, then nothing.
+    # Nothing changed on the page, and still: the page is told, then an error,
+    # then nothing.
+    told = await reader.client.receive_json()
+    assert (told["id"], told["event"]) == (subscription, {"state": "revoked"})
     refused = await reader.client.receive_json()
     assert refused["id"] == subscription
     assert refused["error"]["code"] == "unauthorized"

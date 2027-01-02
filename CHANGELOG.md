@@ -35,6 +35,7 @@ release notes.
 
 #### Fixed
 
+- **`button.dead_parrot_accept_all` is for administrators**, like `dead_parrot.accept` and the other buttons: any other user could accept every open incident with it. Automations may still press it. *Requires restart.*
 - **A very large limit or waiting time is refused instead of breaking the checks.** `older_than` takes at most 10 years; a larger value already stored is dropped at the next start, with a warning in the log. *Requires restart.*
 - **A changed rule no longer reports a newly reached level at once.** It waits its full time from the change. *Requires restart.*
 - **Downloaded diagnostics no longer contain the IDs of devices left out.** *Requires restart.*

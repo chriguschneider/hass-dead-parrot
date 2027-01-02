@@ -6,10 +6,10 @@
 // step holds and where a new installation stands comes from Python
 // (`content.setup`); the only calls are `set_setup` and those of the rows.
 import * as kept from './state.js';
-import { SYMBOLS, el, logo, navigate, pressButton, reasonOf, symbol, text } from './ui.js';
+import { SYMBOLS, el, logo, mark, navigate, pressButton, reasonOf, symbol, text } from './ui.js';
 import { errorLine, makeCalls, statusField } from './overview.js';
 import { levelRow, levelShown } from './groups.js';
-import { checkedCounts, leftOutList, radioRows, typeRow } from './setup-devices.js';
+import { checkedCounts, leftOutList, radioRows, radiosOf, typeRow } from './setup-devices.js';
 import { pageLine, seersBox, thisPageBox } from './setup-seers.js';
 
 export const SET_SETUP = 'dead_parrot.set_setup';
@@ -45,7 +45,7 @@ const stepPath = (ctx, step) => `${ctx.path}/start-${step}`;
  * that going through the steps changes nothing) and then open the address. A
  * refusal stays at the step and says so in its box.
  */
-async function moveTo(ctx, to, { done = false, target = null } = {}) {
+async function moveTo(ctx, to, { done = false, target = null, stay = false } = {}) {
   if (kept.isBusy(GO)) return;
   if (isPending(ctx)) {
     kept.setBusy(GO, true);
@@ -62,7 +62,33 @@ async function moveTo(ctx, to, { done = false, target = null } = {}) {
       kept.changed();
     }
   }
-  navigate(target ?? stepPath(ctx, to));
+  if (!stay) navigate(target ?? stepPath(ctx, to));
+}
+
+/**
+ * For the views outside the steps: while a new installation is not finished,
+ * they say that no message is sent, with the button that finishes it. Nothing
+ * once it is finished.
+ */
+export function pendingNotice(ctx) {
+  if (!isPending(ctx)) return null;
+  const { words } = ctx;
+  const finish = pressButton({
+    label: words.finishSetup,
+    cls: 'btn main',
+    key: 'pending:finish',
+    busy: kept.isBusy(GO),
+    busyLabel: words.saving,
+    onPress: () => moveTo(ctx, 0, { done: true, stay: true }),
+  });
+  return el(
+    'section',
+    { cls: 'status notice', attrs: { 'data-box': 'pending', 'data-tone': 'notice' } },
+    mark('notice'),
+    el('div', {}, text('strong', words.notYetTitle), text('p', words.notYetNote)),
+    finish,
+    errorLine(kept.errorOf(GO)),
+  );
 }
 
 // --- the line above: the view, and how far ---------------------------------------
@@ -186,7 +212,7 @@ function stepBody(ctx, step, rows, buttons) {
       stepBox(
         ctx,
         1,
-        text('p', words.stepDevicesNote(all)),
+        text('p', words.stepDevicesNote(all, all - checked)),
         leftOutList(ctx, stepPath(ctx, 1)),
         sub(words.radiosBox),
         radioRows(ctx),
@@ -252,7 +278,7 @@ function summary(ctx, rows) {
   const facts = rows.messageFacts(ctx);
   const names = facts.targets;
   const found = list(content.groups).filter((group) => group && typeof group.group_id === 'string');
-  const radios = list(object(content.devices).radios).filter((item) => item && item.on === true);
+  const radios = radiosOf(ctx).filter((item) => item.on === true);
   const missing = missingTypes(ctx).length;
   const areas = object(content.areas);
   const item = (symbolPath, name, line, step, out = false) => {
