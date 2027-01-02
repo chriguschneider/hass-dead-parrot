@@ -6,7 +6,7 @@ from datetime import timedelta
 
 DOMAIN = "dead_parrot"
 # Keep in sync with manifest.json (guarded by tests/test_metadata.py).
-VERSION = "0.1.0-beta.2"
+VERSION = "0.1.0-beta.4"
 
 # How often every device is compared with its usual level. The daily history
 # is read once a day and the 24-hour mean once an hour; see coordinator.py.
@@ -30,6 +30,12 @@ SIGNAL_HEALTH = f"{DOMAIN}_health"
 def signal_device_health(device_id: str) -> str:
     """The signal for the Health sensor of one device."""
     return f"{SIGNAL_HEALTH}_{device_id}"
+
+
+# ADR-0014 section 13: our own symbols in the sidebar, proven by Lares on a
+# test instance with Home Assistant 2026.12.4. False gives `mdi:bird` for every
+# state and does not load `frontend/panel/sidebar-icons.js`.
+OWN_SYMBOLS = True
 
 RADIO_WIFI = "wifi"
 RADIO_BLUETOOTH = "bluetooth"
@@ -83,6 +89,11 @@ CONF_LANGUAGE = "language"
 LANGUAGE_AUTO = "auto"
 LANGUAGES = (LANGUAGE_AUTO, "de", "en")
 DEFAULT_SUMMARY_TIME = "08:00:00"
+
+# The page's expressions (ADR-0014 section 10, amendment 2027-01-01): "I have no
+# sense of humour". Stored only when on; a missing key means expressions.
+# It is not in the form of the gear, but the gear keeps it.
+CONF_PLAIN = "plain"
 
 DEFAULT_GONE_AFTER_MINUTES =int(GONE_AFTER.total_seconds() // 60)
 GONE_AFTER_RANGE = (1, 1440)

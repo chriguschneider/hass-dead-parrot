@@ -135,7 +135,8 @@ class Question:
 
     `sure` is what the rule said; `start` when it was asked. `counts` is False
     for a device of a model of which three or more rose within 24 hours: its
-    answer does not count towards learning.
+    answer does not count towards learning. `before` and `level` are the
+    percentages before and after the rise, for the text of the question (#96).
     """
 
     id: str
@@ -144,6 +145,8 @@ class Question:
     sure: bool
     start: datetime
     counts: bool = True
+    before: float | None = None
+    level: float | None = None
 
 
 def with_change(battery: Battery, moment: datetime) -> Battery:
@@ -152,9 +155,16 @@ def with_change(battery: Battery, moment: datetime) -> Battery:
 
 
 def with_last(battery: Battery, moment: datetime) -> Battery:
-    """The newest change corrected, or the first one."""
+    """The newest change corrected, or the first one.
+
+    Moments that are no longer changes leave `detected`, so an old moment
+    cannot swallow a later press of the button (#194).
+    """
+    replaced = tuple(sorted({*battery.replaced[:-1], moment}))
     return replace(
-        battery, replaced=tuple(sorted((*battery.replaced[:-1], moment)))
+        battery,
+        replaced=replaced,
+        detected=tuple(m for m in battery.detected if m in replaced),
     )
 
 
@@ -220,6 +230,14 @@ class Batteries:
         )
         return True
 
+    def close_questions(self, checked: Callable[[str], bool]) -> bool:
+        """Drop the questions of devices that are no longer checked (deleted
+        or left out); True if any closed. Nothing is counted: nobody answered."""
+        closed = [k for k, q in self.questions.items() if not checked(q.device)]
+        for key in closed:
+            del self.questions[key]
+        return bool(closed)
+
     def forget(self, exists: Callable[[str], bool], now: datetime) -> bool:
         """Mark the data of deleted devices, unmark those that came back,
         drop those deleted 30 days ago; True if any changed."""
@@ -255,8 +273,8 @@ class Batteries:
                 record["detected"] = [m.isoformat() for m in detected]
             devices[device_id] = record
         data: dict[str, Any] = {"devices": devices}
-        # Only what there is, so a house without questions keeps the file of
-        # 0.1.0-beta.2.
+        # Only what there is, so the file stays small; `last_run` is written
+        # after the first daily run in any house.
         if self.questions:
             data["questions"] = {
                 key: _question_record(question)
@@ -290,6 +308,9 @@ def _question_record(question: Question) -> dict[str, Any]:
     }
     if not question.counts:
         record["counts"] = False
+    for key in ("before", "level"):
+        if (value := getattr(question, key)) is not None:
+            record[key] = value
     return record
 
 
@@ -351,6 +372,14 @@ def _question(key: str, record: Any) -> Question:
         raise TypeError("device or sure")
     if not isinstance(counts, bool):
         raise TypeError("counts")
+    levels = []
+    for name in ("before", "level"):
+        value = record.get(name)
+        if value is not None and (
+            isinstance(value, bool) or not isinstance(value, int | float)
+        ):
+            raise TypeError(name)
+        levels.append(value)
     return Question(
         id=key,
         device=device,
@@ -358,6 +387,8 @@ def _question(key: str, record: Any) -> Question:
         sure=sure,
         start=_moment(record.get("start")),
         counts=counts,
+        before=levels[0],
+        level=levels[1],
     )
 
 

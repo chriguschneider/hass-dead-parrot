@@ -44,6 +44,11 @@ already has. It never reconnects, restarts or changes anything.
 > **Status: beta**, for people who like to test. Please report what you find
 > in the [issues](https://github.com/chriguschneider/hass-dead-parrot/issues).
 
+Administrators get a sidebar page: what needs you, the whole house, groups and
+messages; see [Settings](docs/settings.md#the-page-in-the-sidebar).
+
+![The Dead Parrot page in the sidebar](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page.png)
+
 A German guide is in [`docs/de/anleitung.md`](docs/de/anleitung.md).
 
 ## Installation
@@ -68,8 +73,8 @@ Dead Parrot needs Home Assistant **2026.10** or later.
 2. Restart Home Assistant.
 3. Settings → Devices & services → **Add integration** → *Dead Parrot*.
 
-There is one entry, and adding it needs no input. Everything else is set up on
-the integration page, without YAML.
+There is one entry, and adding it needs no input. Set up the rest on the sidebar
+or integration page, without YAML.
 
 ## First steps
 
@@ -102,23 +107,22 @@ All attributes are in the [reference](docs/reference.md#health).
 
 | Check | Looks at | A problem when |
 |---|---|---|
-| `offline` | every device | all its entities are `unavailable` for longer than its kind allows: 15 minutes for locks and UniFi network equipment, 12 hours for most others |
+| `offline` | every device | all its entities are `unavailable` for longer than its kind allows: 15 minutes for locks and network equipment, 12 hours for most others |
 | `dropouts` | UniFi network equipment | it drops out 5 times within an hour |
-| `battery` | devices with a battery | below 30 % (`info`) or 10 % (`daily`); the device page keeps its battery type and changes, [in place of Battery Notes](docs/settings.md#battery-type-and-changes) |
-| `fault:<key>` | smoke, gas, problem and other fault sensors | the sensor reports a fault for long enough |
+| `battery` | devices with a battery | below 30 % (`info`) or 10 % (`daily`); it knows many battery types and asks when it sees a new battery, [in place of Battery Notes](docs/settings.md#battery-type-and-changes) |
+| `fault:<key>` | smoke, gas, problem and other fault sensors, a lost connection, a stopped app | the sensor reports a fault for long enough |
 | `value:<key>` | disk, memory, processor, backup and a few more | a value is past its limit |
-| `signal` | Wi-Fi and Bluetooth devices with a signal sensor | it is clearly weaker than usual, or gone |
+| `signal` | Wi-Fi, Bluetooth and Z-Wave devices with a signal sensor; Zigbee is learned but never reported yet | it is clearly weaker than usual, or gone |
 | `own:<id>` | any sensor you choose | your own condition holds |
 
 Every limit, waiting time and exception is in [checks.md](docs/checks.md);
 how "usual" is learned is in [signal.md](docs/signal.md). Each check can be
 changed per sensor, per device or for all, a known problem can be muted, and
 you can add checks of your own: [settings.md](docs/settings.md).
-The device page of every watched device shows its level when offline and a
-switch to mute it, for administrators. Each group of devices (locks, Zigbee,
-Wi-Fi, ...) has a page below the Dead Parrot device that sets both for all its
-devices, and *Add group* makes groups of your own:
-[settings.md](docs/settings.md#groups).
+On its device page administrators mute a device and choose its level and
+waiting time when offline. Each group of devices (locks, Zigbee, Wi-Fi, ...)
+has a page that sets level and waiting time for all of them, and *Add group*
+makes groups of your own: [settings.md](docs/settings.md#groups).
 
 ## Messages
 
@@ -128,7 +132,8 @@ Nothing is sent until you choose a target. Then:
   over. Smoke, gas, carbon monoxide, overheating and overpowering break
   through a silent phone.
 - **Once a day** (08:00 by default) a summary of the `daily` and `critical` problems
-  that are new since the last one.
+  that are new since the last one, and a question when a battery looks new:
+  **Yes** on the phone saves the date.
 - **Never** for `info`, muted problems and devices explained by a cause.
 
 German or English, as Home Assistant is set or as you choose. In full:
@@ -164,9 +169,8 @@ the current one on the right. Several devices that went bad together are one
 entry with a hint on the likely cause. Tap a device for its exact levels,
 **This is normal now** and **Open device**.
 
-[`examples/dashboard.yaml`](examples/dashboard.yaml) is a Markdown card (no
-custom cards) that lists open incidents with their devices, usual and
-current level.
+[`examples/dashboard.yaml`](examples/dashboard.yaml) lists open incidents
+as plain Markdown.
 
 ## Limits
 
@@ -180,8 +184,7 @@ current level.
   last value of a dead device are not caught that way.
 - Devices below another device ("child devices" in Home Assistant) are not
   looked at yet: a fault or battery sensor there gives no warning.
-- It observes. It does not reconnect or restart devices, and it talks to no
-  router or access point.
+- It observes, and talks to no router or access point.
 - Dropouts are counted for UniFi network equipment only. A cause is found one
   step up: a bridge, or the access point of a UniFi client.
 - It does not report a slow decline over months: the usual level moves with it.

@@ -311,6 +311,14 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         """The end of the startup grace; far in the future until HA started."""
         return self._count_from
 
+    @property
+    def started(self) -> datetime | None:
+        """When Home Assistant started in this run, if Dead Parrot saw it:
+        None when it was running already, or has not started yet."""
+        if self._count_from in (_NOT_YET, _LONG_AGO):
+            return None
+        return self._count_from - STARTUP_GRACE
+
     @callback
     def _async_started(self, hass: HomeAssistant) -> None:
         self._count_from = async_note_start(hass)
@@ -547,6 +555,15 @@ class IntegrationCoordinator(DataUpdateCoordinator[dict[str, DeviceCheck]]):
         """A setting or mute changed: every device is judged again at once."""
         self.devices.async_settings_changed()
         self.async_recompute_now()
+
+    @callback
+    def async_batteries_changed(self) -> None:
+        """Battery data were changed in place, by an entity, an action or a
+        phone: save them and tell the listeners. The entities follow, every
+        device of the same model may show another type, and the evaluation
+        this leads to takes an answered question off every phone (#96)."""
+        self.devices.async_batteries_changed()
+        self.async_update_listeners()
 
     async def _async_registry_updated(
         self, event: Event[er.EventEntityRegistryUpdatedData]

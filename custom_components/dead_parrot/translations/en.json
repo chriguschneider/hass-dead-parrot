@@ -72,7 +72,7 @@
         },
         "reconfigure": {
           "title": "{name}",
-          "description": "Level and waiting time of offline for the devices of this group; a device's own setting wins. A device chosen here leaves another group of your own.",
+          "description": "Level and waiting time of offline for the devices of this group; a device's own setting wins. A device is in one group of your own only.",
           "data": {
             "name": "Name",
             "devices": "Devices",
@@ -267,6 +267,9 @@
     "no_open_incident": {
       "message": "The device {device_id} is not part of an open incident."
     },
+    "no_open_question": {
+      "message": "There is no open question about a battery change of the device {device_id}."
+    },
     "unknown_check": {
       "message": "There is no check {check}. Checks are offline, dropouts, battery, signal, fault: followed by the key of a fault sensor that exists, such as fault:smoke, and value: followed by the key of a value check, such as value:disk."
     },
@@ -395,6 +398,24 @@
     },
     "no_battery_field": {
       "message": "Give at least one of type, quantity, note or replaced."
+    },
+    "no_message_field": {
+      "message": "Give at least one of targets, summary_time, urgent_breaks_through, say_when_over or language."
+    },
+    "unknown_target": {
+      "message": "{target} is no notify action or entity, and it is not chosen yet."
+    },
+    "not_own_group": {
+      "message": "{group_id} is an automatic group: only its level and waiting time can be changed, with set_check."
+    },
+    "no_group_name": {
+      "message": "Give the group a name."
+    },
+    "group_name_exists": {
+      "message": "Another group is called {name}."
+    },
+    "no_group_field": {
+      "message": "Give name or devices to change."
     }
   },
   "issues": {
@@ -434,7 +455,7 @@
     },
     "set_check": {
       "name": "Set check",
-      "description": "Changes a check for one sensor, one device or all devices. Only the fields given are replaced. For administrators.",
+      "description": "Changes a check for one sensor, one device, one group or all devices. Only the fields given are replaced. For administrators.",
       "fields": {
         "check": {
           "name": "Check",
@@ -476,7 +497,7 @@
     },
     "reset_check": {
       "name": "Reset check",
-      "description": "Removes the setting of a check for one sensor, one device or all devices: what is below it applies again. For administrators.",
+      "description": "Removes the setting of a check for one sensor, one device, one group or all devices: what is below it applies again. For administrators.",
       "fields": {
         "check": {
           "name": "Check",
@@ -493,6 +514,10 @@
         "group_id": {
           "name": "Group",
           "description": "A group, as for `set_check`."
+        },
+        "fields": {
+          "name": "Fields",
+          "description": "Only these go back to the default: level, after (the waiting time) or both. Leave empty to remove the whole setting."
         }
       }
     },
@@ -502,7 +527,7 @@
       "fields": {
         "device_id": {
           "name": "Device",
-          "description": "The device. Leave empty for an own check without a device."
+          "description": "One device or a list of devices, all muted the same way. Leave empty for an own check without a device."
         },
         "check": {
           "name": "Check",
@@ -520,7 +545,7 @@
       "fields": {
         "device_id": {
           "name": "Device",
-          "description": "The device. Leave empty for an own check without a device."
+          "description": "One device or a list of devices. Leave empty for an own check without a device."
         },
         "check": {
           "name": "Check",
@@ -623,6 +648,84 @@
     "get_batteries": {
       "name": "Get batteries",
       "description": "Returns every device with a battery: level, type, quantity, note and every change. For administrators."
+    },
+    "answer_battery_change": {
+      "name": "Answer battery change",
+      "description": "Answers the open question whether the battery of a device was changed, as Yes and No on the device page and on the phone do. Refused without an open question. For administrators.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "A device with an open question about a battery change."
+        },
+        "changed": {
+          "name": "Changed",
+          "description": "On: the battery was changed at the moment found. Off: it was not."
+        }
+      }
+    },
+    "set_messages": {
+      "name": "Set messages",
+      "description": "Changes the options of the messages, as the section Messages of the options does. Only the fields given change; every other option stays. A change restarts Dead Parrot, the same values do not. For administrators.",
+      "fields": {
+        "targets": {
+          "name": "Targets",
+          "description": "notify actions and notify entities, as the options offer them. An empty list: no messages."
+        },
+        "summary_time": {
+          "name": "Time of the daily summary",
+          "description": "Such as 08:00."
+        },
+        "urgent_breaks_through": {
+          "name": "Urgent checks break through a silent phone",
+          "description": "Only checks marked urgent. Companion app only."
+        },
+        "say_when_over": {
+          "name": "Say when it is over",
+          "description": "Replaces a critical message by one that says how long it lasted."
+        },
+        "language": {
+          "name": "Language of the messages",
+          "description": "auto (the language of Home Assistant), de or en."
+        }
+      }
+    },
+    "set_page": {
+      "name": "Set page",
+      "description": "Changes the option of the page in the sidebar, as the switch in its setup does. Every other option stays. Dead Parrot is not restarted. For administrators.",
+      "fields": {
+        "plain": {
+          "name": "I have no sense of humour",
+          "description": "On: the page has no expressions that allude to the parrot, and the sidebar shows plain symbols. Messages, entities and the card are plain either way."
+        }
+      }
+    },
+    "set_group": {
+      "name": "Set group",
+      "description": "Adds a group of your own, or changes the name or devices of one. Only the fields given change. A device chosen here leaves the group of your own it was in. Answers with the id of the group. Level and waiting time: set_check with group_id. For administrators.",
+      "fields": {
+        "group_id": {
+          "name": "Group",
+          "description": "The id of the group of your own to change. Leave empty to add one."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Needed for a new group; no other group may have it."
+        },
+        "devices": {
+          "name": "Devices",
+          "description": "Every device of the group. An empty list empties it."
+        }
+      }
+    },
+    "remove_group": {
+      "name": "Remove group",
+      "description": "Deletes a group of your own: its devices go back to their automatic group, its settings are deleted. For administrators.",
+      "fields": {
+        "group_id": {
+          "name": "Group",
+          "description": "The id of the group of your own."
+        }
+      }
     }
   }
 }

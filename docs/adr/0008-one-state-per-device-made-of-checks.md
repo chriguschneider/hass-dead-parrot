@@ -565,7 +565,9 @@ the facts about the sensors are in `docs/upstream.md`.
   watched device hangs on it. Some integrations keep this sensor available
   while everything else is gone, and such a device was never offline.
 - While a device is offline (waiting or a problem), its connection check is
-  `unknown` with `reason: offline`. One loss is one problem.
+  `unknown` with `reason: offline`. One loss is one problem. This holds also
+  when `offline` is off for the device: switching one check off must not bring
+  the same outage back as a lost connection (#132).
 
 ### 2. Connection lost
 
@@ -605,11 +607,26 @@ result.
 Decided by: owner (#97 to #100): the three checks, that updates are `info` only,
 and that nothing reports twice.
 
+## Amendment 2027-01-01: settings on the page (ADR-0014)
+
+Section 8 says settings are changed from the card. They are changed on the device
+pages (ADR-0009), the group pages (ADR-0010) and the page in the sidebar, by
+administrators only. All of them write to the same store. Decided by: ADR-0014.
+
+## Amendment: an integration with one entry per device (#142)
+
+The fifth step says an entry with exactly one device is never listed in
+`integrations`. That stays true for one of them. When an integration has three or
+more such entries and all of them are not loaded for 15 minutes, the integration is
+the cause: it is listed once, and `offline` of its devices is `unknown` with
+`reason: integration`, except where its level is `critical`. An attempt to set up
+an entry again (`setup_in_progress`) does not end the time it is not loaded.
+
 ## Amendment 2027-01-01: the check `update` (ADR-0013)
 
 - A new check `update`, default `daily`: an automatic update failed three times
-  in a row, or a device did not come back from one. It is listed only while it is
-  a problem. The number of open updates stays information only.
+  in a row, or a device did not come back from one or hangs in it. It is listed
+  only while it is a problem. The number of open updates stays information only.
 - A new sensor for the house, `sensor.dead_parrot_next_update`.
 
 Decided by: ADR-0013.

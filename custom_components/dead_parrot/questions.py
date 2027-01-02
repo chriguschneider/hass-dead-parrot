@@ -45,11 +45,14 @@ FIRMWARE_KEPT = timedelta(days=14)
 
 @dataclass(frozen=True, slots=True)
 class Change:
-    """A change the rule found on one device: `sure` or `unsure`."""
+    """A change the rule found on one device: `sure` or `unsure`, and the
+    percentages before and after it."""
 
     device: str
     moment: datetime
     sure: bool
+    before: float | None = None
+    level: float | None = None
 
 
 @dataclass
@@ -166,6 +169,8 @@ def detect(
             sure=change.sure,
             start=now,
             counts=counts,
+            before=change.before,
+            level=change.level,
         )
         data.questions[question.id] = question
         outcome.asked.append(question)
@@ -183,6 +188,24 @@ def open_question(data: Batteries, device_id: str, now: datetime) -> Question | 
         if question.device == device_id and now - question.start < OPEN:
             return question
     return None
+
+
+def open_questions(data: Batteries, now: datetime) -> list[Question]:
+    """Every question still open, oldest first."""
+    return sorted(
+        (q for q in data.questions.values() if now - q.start < OPEN),
+        key=lambda q: (q.start, q.device, q.id),
+    )
+
+
+def entered(data: Batteries, now: datetime) -> list[tuple[str, datetime]]:
+    """The changes entered without asking that can still be taken back, by
+    device: each is one line of a summary (#96)."""
+    return sorted(
+        (device_id, moment)
+        for device_id, battery in data.devices.items()
+        for moment in _taken_back(battery, now)
+    )
 
 
 def answer(data: Batteries, key: str, yes: bool, now: datetime) -> bool:

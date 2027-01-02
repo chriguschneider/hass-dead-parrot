@@ -9,13 +9,15 @@ Change a check, mute what is known, and make checks of your own. Back to the
 - [Changing a check](#changing-a-check)
 - [Muting what is known](#muting-what-is-known)
 - [Own checks](#own-checks)
+- [The page in the sidebar](#the-page-in-the-sidebar)
+- [The entry in the sidebar](#the-entry-in-the-sidebar)
 
 The built-in defaults are in [checks.md](checks.md); every action and its
 fields are listed in [reference.md](reference.md#actions).
 
 ## On the device page
 
-Devices have up to three controls for settings and four for the battery under
+Devices have up to three controls for settings and six for the battery under
 *Configuration* on their device page, for administrators only. They show and change the same
 settings as the actions below: a change by action shows there at once, and
 the other way round.
@@ -51,6 +53,12 @@ checks it, and nothing to mute: it keeps *When offline* alone. Its default
 option, or another level, switches the check on again and brings Health and
 *Muted* back. Waiting times for all devices, battery limits and mutes with a
 date are changed with the actions.
+
+Switching a check off, in any way, or leaving a device out is not the end of a
+problem: nothing is sent, not even "fine again". When it is checked again and has
+been offline without a break, the outage keeps its old start; if it came back
+in between, or that cannot be known, it starts anew. A critical problem that
+had been sent is not sent a second time.
 
 ## Groups
 
@@ -164,13 +172,17 @@ at that time, the look is made up once after the startup grace.
 - **A change found is a question.** *Battery change: yes* enters it at the
   moment it was found, *Battery change: no* enters nothing. Both are
   unavailable while there is no question; a question closes by itself after
-  14 days. `dead_parrot.get_batteries` shows it as `question`.
+  14 days. `dead_parrot.get_batteries` shows it as `question`,
+  `dead_parrot.answer_battery_change` answers it. With a message
+  target the question also comes to the phone ([messages.md](messages.md)).
 - **It stops asking once learned.** After 5 Yes in a row to `sure` questions,
   over the whole house, a `sure` change is entered without asking; the date
   then has `source: detected`. *Battery change: no* takes such an entry back
   for 30 days, as does leaving it out of `replaced` in
   `dead_parrot.set_battery`; both start the count again at 0. An `unsure`
-  change is always asked.
+  change is always asked, and so are three or more devices of one model
+  whose battery rose within 24 hours: they are never entered by themselves,
+  and their answers do not count.
 - **Never twice.** A change entered by hand within 3 days of a found one is
   the same change: it is neither asked nor entered again. The date or
   *Battery replaced now* within 3 days of an open question answer it with Yes,
@@ -211,6 +223,8 @@ changes its waiting time keeps the level set for all devices.
   checked by default needs a level, and then waits as long as its group (12
   hours) unless `after` is set. The same holds where the library switches
   `offline` off for a model; where it gives a level, the check is on.
+  A service has no `offline`: a level for its group or all devices does not
+  reach it, only one set with its `device_id` switches the check on.
 - **Critical is quick.** Where `offline` gets the level `critical` without an
   `after` in the same setting (or a more exact one), at most 15 minutes
   apply: a device that would wait 12 hours waits 15 minutes, one that waits 5
@@ -229,7 +243,8 @@ changes its waiting time keeps the level set for all devices.
   limit. The same holds for `dead_parrot.reset_check` and for an edited own
   check.
 - `dead_parrot.reset_check` removes the setting of one scope: what is below it
-  applies again.
+  applies again. With `fields: [level]` or `[after]` only that field goes back
+  and the rest of the setting stays.
 - `dead_parrot.get_settings` returns every setting with its registry id,
   name and entity id and the built-in default it replaces, and every mute
   with its device id, name, check and end (`until`, null without an end). A
@@ -294,7 +309,8 @@ the device does not change and the check gets `muted_until`. Only
 level and does not decide its state, and the attribute `muted` counts the
 devices with at least one muted problem. A mute ends by itself at that moment,
 noticed within a minute; `dead_parrot.unmute` ends it earlier, without
-`check` every mute of the device.
+`check` every mute of the device. Both take a list of devices too; a mute of
+a list is all or nothing.
 
 ```yaml
 # The garden sensor is put away for the winter.
@@ -391,3 +407,116 @@ data:
   value: 30
   level: critical
 ```
+
+## The page in the sidebar
+
+Administrators get a page of Dead Parrot in the sidebar, with three tabs. Other
+users do not see it, and it calls only actions of `dead_parrot`.
+
+![The tab Today of the page, with what needs you now and soon](images/page.png)
+
+- **Today** says in one sentence how the house is, then what needs you now and
+  soon, and what is good to know. An integration that is not running is one
+  entry with the devices that hang on it, with the reason Home Assistant gives:
+  under *Good to know* from the first minute, and under *Soon* after 15
+  minutes. Dropouts of network equipment that are over
+  are still listed under *Good to know*, with their bars. Devices
+  that are not back since a restart of Home Assistant are one entry with the
+  time Home Assistant started; it goes when they are back.
+- **House** shows each floor and room with a square per device. At the end it
+  says which devices are not checked and why: you switched the check off, the
+  device is left out in the options, it is often switched off, or it is no
+  device to watch, such as a phone.
+- **Setup** has the areas *Messages*, *Groups* and *Muted*. What you switch or
+  choose there works at once and says *Saved* in its row; what is a form has
+  *Save*. *All other options* leads to the page of the integration.
+
+Hide or move the page with *Edit sidebar* in Home Assistant. The number in its
+entry and the symbol are explained [below](#the-entry-in-the-sidebar).
+
+### Groups of your own, on the page
+
+*Setup → Groups* lists every group with its level, waiting time and number of
+devices; *Change* opens level and waiting time. Below the list, **Add a group
+of your own** opens a form in its place: a name, a search field and a list of
+devices, each with its room and the group it is in now. The search looks in
+name and room and ignores case; what you chose stays chosen while you search,
+and the number chosen is shown. A device that is in another group of your own
+says *moves from* that group. **Save** makes the group, the form closes and the
+row of the new group says *Saved*.
+
+![Setup, Groups: a group of your own with the question before it is deleted](images/page-groups.png)
+
+A group of your own has two more buttons under *Change*: **Name and devices**,
+the same form, and **Delete group**. Deleting cannot be undone, so it asks
+first, in place of the buttons: its devices go back to their automatic groups,
+and what is set for it is gone. *Keep* and Escape send nothing. An error, such
+as a name another group has, stands below the field it is about, and what you
+typed in the other fields stays. The form calls `dead_parrot.set_group`, the
+delete button `dead_parrot.remove_group`.
+
+The page says the levels in other words than a device page:
+
+| On the page | On a device page |
+|---|---|
+| Report at once | `critical` (*Critical*) |
+| Once a day | `daily` (*Daily*) |
+| Only show | `info` (*Info*) |
+| Do not check | `off` (*Off*) |
+
+## The entry in the sidebar
+
+The entry of the page in the sidebar says whether something needs you, without
+opening it. The number is that of *Needs you* on the page: every device for now
+or soon, each once, that is not muted, and an integration that does not run
+counts 1, not its devices. Four sensors of one model with the same low battery
+are one entry, but they count 4.
+
+| State | Name | Symbol |
+|---|---|---|
+| Something needs you now | Ex-parrot (1) | the parrot hangs |
+| Something for soon, nothing now | Just stunned (6) | the parrot sits |
+| Nothing needs you | Dead Parrot | the parrot flies |
+| Not known | Dead Parrot (?), or the number when there is something to look at | Home Assistant's bird |
+
+The name follows the language of Home Assistant, not that of the single user. It
+is plain ("Dead Parrot (6)") when the switch *I have no sense of humour* is on,
+at an alarm (any critical fault or a moisture sensor, not muted, under *Now* or
+*Soon*), and when nothing is known.
+
+*Not known* never looks like *in order*: in the quiet ten minutes after a start,
+while nothing can be judged, and when Dead Parrot has not been running for more
+than ten seconds. A problem that needs you now shows at once, also right after
+a start. Reloading Dead Parrot changes nothing.
+
+The entry changes at most once in ten seconds: each change makes Home Assistant
+build an open page anew, which goes on where you were. A name or symbol you gave
+the entry in Home Assistant wins: with a name of your own the number is not
+shown, with a symbol of your own the state is not. Only administrators see the
+entry.
+
+### Expressions of the parrot
+
+The page may use short expressions that allude to the parrot. They come **in
+addition to** the plain statement (what, where, how many, since when), never
+instead of it.
+
+| What | Expression |
+|---|---|
+| `offline`, critical | Ex-parrot |
+| `dropouts` | Just stunned |
+| `signal` | Pining for the fjords |
+| battery low | Tired from squawking |
+| a muted problem | Only resting |
+| a value or own check with `older_than` or `not_reported` | Nailed to the perch |
+| everything is fine | Beautiful plumage |
+
+Everything else has none, above all no fault (smoke, water, gas). When every
+device in *Now* is offline, the sentence on top says "2 ex-parrots". Messages to
+the phone, entities, diagnostics, and the card are plain either way.
+
+The switch **I have no sense of humour** (option `plain`, action
+`dead_parrot.set_page`) turns the expressions off, and the sidebar shows
+`mdi:check-circle` (in order), `mdi:alert-circle` (soon), `mdi:close-circle`
+(now) and `mdi:help-circle` (not known) instead of the parrot; the number stays.
+It is off from the start, also after an update.

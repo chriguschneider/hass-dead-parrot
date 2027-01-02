@@ -2,7 +2,21 @@
 
 - **Status:** Accepted, built step by step. Amends ADR-0002, ADR-0008
   (sections 2 and 6), ADR-0009 (section 1) and ADR-0010 (section 5)
-- **Date:** 2027-01-01
+- **Date:** 2027-01-01; amended 2027-01-02 (released to be built for a beta,
+  the four rules below, and the page in the sidebar)
+
+## The four rules
+
+Decided by the owner. Every part of the feature keeps them.
+
+1. **Off everywhere at the start.** Every group and device is *Manual*. Nothing
+   is installed unless somebody switched *Automatic* on and also set up the
+   automation that installs.
+2. **Locks, garage doors and gates, valves and thermostats are never installed
+   automatically** (the full list is in section 2). No setting changes that.
+3. **Only one update at a time,** over all groups.
+4. **On a failure it stops.** No other device gets an update until the failed one
+   is through or the owner has dealt with it (section 5).
 
 ## Context
 
@@ -30,6 +44,9 @@ Assistant 2026.12.4 (`docs/upstream.md`, "Update entities").
   the one before is finished.
 - An update that fails several times in a row on a device is a check of Dead
   Parrot and is in the daily summary.
+- Everything starts as *Manual* (2027-01-02).
+- A failure stops the queue, also one that leaves the device there with its old
+  version (2027-01-02).
 - Never automatic: locks, garage doors, valves for water and heating.
 - First a dry run that only shows what would be done.
 - Dead Parrot only decides and never installs (ADR-0002). A blueprint that
@@ -59,12 +76,18 @@ amendment when use shows something better. It is listed at the end.
 - Scopes: device, group, all devices. Each field comes from the first that sets
   it, as for `offline`: device, group, all, library, default. The library has
   no such field yet; its place in the order is kept.
-- **Default: `manual`, 7 days, level `daily`.** Nobody's device is updated
-  because Dead Parrot was installed.
-- The page of a group gets a `select` "Updates" and a `number` "Update waiting
-  time", the page of a device a `select` "Updates" only. A waiting time for one
-  device is set with `dead_parrot.set_check`. The controls exist only where
-  section 2 allows an automatic install, for administrators only.
+- **Default: `manual`, 7 days, level `daily`,** for every group, automatic or of
+  one's own, and every device. Nobody's device is updated because Dead Parrot
+  was installed or updated.
+- The device page of a group gets a `select` "Updates" and a `number` "Update
+  waiting time", the device page of a device a `select` "Updates" only. A
+  waiting time for one device is set with `dead_parrot.set_check`. The controls
+  exist only where section 2 allows an automatic install, for administrators
+  only.
+- The page in the sidebar (ADR-0014 section 8) gets a row "Updates" for each
+  group on the tab *Setup*, with the same values, through `set_check` and
+  `reset_check` with `group_id`. As everywhere on that page, Python says what can
+  be chosen and the page decides nothing.
 
 ### 2. What can be automatic
 
@@ -115,6 +138,7 @@ then due the longest**, then by name. So Wi-Fi devices go before those on Thread
 Zigbee and Z-Wave. A device with a `daily` or `critical` problem waits until that
 is over and does not hold back the others.
 
+- While the queue is stopped (section 5) nothing else is chosen.
 - The order only chooses the next one. An install that runs is never
   interrupted, so a slow one still holds back a fast one that becomes due
   meanwhile.
@@ -128,9 +152,10 @@ is over and does not hold back the others.
 `dead_parrot.take_update` (administrators, with a response) hands out the next
 one: `entity_id`, `device_id`, `name`, `installed_version` and
 `latest_version`. It is stored as running **before** the action answers, so a
-restart does not lose it. While one is running, or nothing is due, `entity_id`
-is null and `reason` says why. In the first ten minutes after a start nothing is
-handed out.
+restart does not lose it. Section 2 is checked again at this moment. While one is
+running, the queue is stopped or nothing is due, `entity_id` is null and
+`reason` says why. In the first ten minutes after a start nothing is handed
+out.
 
 An install started by hand on any device that Dead Parrot follows counts as
 running too, as long as it says `in_progress`, at most 12 hours.
@@ -138,28 +163,39 @@ running too, as long as it says `in_progress`, at most 12 hours.
 ### 5. Finished, failed, stopped
 
 Judged from the update entity and from whether the device is offline, never
-from the answer of the install.
+from the answer of the install. Offline here means what the entities of the
+device say, also when the check `offline` is switched off for it.
 
 | | When | Then |
 |---|---|---|
 | **finished** | the device is there, not `in_progress`, and has another version than before or is offered none; for 5 minutes | the next one may start |
-| **failed once** | the device is there, not `in_progress`, and still offers it with the old version; for 15 minutes | the next one may start; this device again after 24 hours |
-| **stopped** | neither within the time of its row in section 2 | **nothing starts** until this one is finished or failed |
+| **failed** | the device is there, not `in_progress`, and still offers it with the old version; for 15 minutes | **nothing else starts**; this device is tried again after 24 hours |
+| **stuck** | neither within the time of its row in section 2 | **nothing starts**; it is still judged, and ends as finished or failed |
 
-- A stop has the reason `not_back` (the device is gone) or `hangs` (it still
-  says `in_progress`). It ends by itself when the device is back.
-- The owner ends it too: by setting the device to *Manual*, skipping the version,
-  or disabling, leaving out or deleting the device.
+- The queue is stopped in the last two cases, with the reason `failed`, or for a
+  stuck one `not_back` (the device is gone) or `hangs` (it still says
+  `in_progress`).
+- The one exception to a stop is the further attempt of the failed device
+  itself: after the 24 hours it is due again and `take_update` hands it out.
+- A stop ends by itself when the device has the update: it came back, or a
+  further attempt went through.
+- The owner ends it too: by installing by hand, setting the device to *Manual*,
+  skipping the version, or disabling, leaving out or deleting the device. A newer
+  version ends it as well; it waits its waiting time like any other.
 - After **three failed attempts in a row** with one version the device is not
-  tried again with it. A newer version, an install by hand or setting *Updates*
-  anew starts the count again.
+  tried again with it, and the queue stays stopped until one of the above
+  happens. A newer version, an install by hand or setting *Updates* anew starts
+  the count again.
 
 ### 6. The check `update`
 
 - A problem, by default `daily`, after three failed attempts
-  (`reason: failed`, `value` the number), and at once when the queue is stopped
-  (`reason: not_back` or `hangs`). So both are in the next daily summary, and
-  nothing is sent at once.
+  (`reason: failed`, `value` the number), and at once when a device is not back
+  or hangs (`reason: not_back` or `hangs`). So both are in the next daily
+  summary, and nothing is sent at once. One or two failed attempts stop the
+  queue but are no problem yet; the sensor of section 7 shows them.
+- The page in the sidebar shows it as every other problem (ADR-0014 section 4).
+  It has no expression of the parrot.
 - It is listed only while it is a problem. An `ok` would make a device look
   healthy of which nothing else is known (ADR-0008: `unknown` is never `ok`).
 - An update that waits, is due or is *Manual* is never a problem.
@@ -167,7 +203,8 @@ from the answer of the install.
 ### 7. What can be seen
 
 - `sensor.dead_parrot_next_update`: `idle`, `waiting`, `due`, `running` or
-  `stopped`, with device, versions and moment of the one it is about.
+  `stopped` (with its reason), with device, versions and moment of the one it is
+  about.
 - `dead_parrot.get_updates` returns every open update with `first_seen`, `due`,
   its place in the order, and why it is not automatic.
 - **This is the dry run.** With groups on *Automatic* and no automation, both
@@ -202,6 +239,9 @@ count them, without names.
 
 ## Consequences
 
+- One device that fails holds up all others until it is through or the owner
+  acts. That is wanted; a device that sleeps and refuses updates has to be set to
+  *Manual*.
 - One at a time is slow. Estimated 10 minutes for a Wi-Fi device, so some 70 a
   day. A device on Thread can take hours, and everything else waits while it
   runs.
@@ -227,11 +267,12 @@ count them, without names.
 
 ## Proposed, not confirmed by the owner
 
-- Everything starts as *Manual*, and a device has no waiting time on its page
-  (section 1).
+- A device has no waiting time on its device page, and the row on the page in
+  the sidebar is for groups only (section 1).
 - The time limits of 1 hour and 12 hours (section 2), and 12 hours for an install
   started by hand (section 4).
-- 15 minutes until an attempt counts as failed, and 24 hours until the next one
+- 15 minutes until an attempt counts as failed, 24 hours until the next one,
+  and that the same device is tried again while the queue is stopped
   (section 5).
 - A `cover` of class `door` counts as never automatic; what others hang on does
   too; and there is no exception on the device (section 2).

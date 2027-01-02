@@ -12,6 +12,8 @@ from pytest_homeassistant_custom_component.components.diagnostics import (
     get_diagnostics_for_config_entry,
 )
 
+from custom_components.dead_parrot.const import CONF_EXCLUDED_DEVICES
+
 from .helpers import BLUETOOTH, FakeBluetooth, add_signal_sensor, bluetooth_address
 
 SECRET = "s3cr3t-api-key"
@@ -80,3 +82,26 @@ async def test_diagnostics_counts_without_names(
         assert entry.device_id not in dumped
     for leak in ("garden", "kitchen", "sensor.", "02:00:00"):
         assert leak not in dumped
+
+
+async def test_diagnostics_redact_excluded_devices(
+    hass: HomeAssistant,
+    hass_client,
+    config_entry: MockConfigEntry,
+) -> None:
+    sensor = add_signal_sensor(hass, "hall_sensor_rssi", device_name="Hall sensor")
+    assert sensor.device_id is not None
+    excluded = [sensor.device_id, "0123456789abcdef0123456789abcdef"]
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={**config_entry.options, CONF_EXCLUDED_DEVICES: excluded},
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await get_diagnostics_for_config_entry(hass, hass_client, config_entry)
+
+    assert result["entry"]["options"][CONF_EXCLUDED_DEVICES] == REDACTED
+    dumped = json.dumps(result)
+    for device_id in excluded:
+        assert device_id not in dumped

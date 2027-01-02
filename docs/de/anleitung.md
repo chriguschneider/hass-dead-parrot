@@ -248,7 +248,9 @@ Störungszustand `off` ist, benannt wie die anderen (`fault:connectivity`,
   oder eine Wahl, nicht das Gerät), Telefone, Sensoren von Helfern, Sensoren
   ohne Gerät und die Verbindungen von Diensten.
 - **Nicht doppelt:** Solange das Gerät offline ist (Wartezeit oder Problem),
-  antwortet die Prüfung `unknown` mit `reason: offline`. Ein Sensor, den eine
+  antwortet die Prüfung `unknown` mit `reason: offline`. Das gilt auch, wenn
+  `offline` für das Gerät aus ist: ein stumm geschalteter Ausfall bleibt
+  stumm. Ein Sensor, den eine
   eigene Prüfung verwendet, hat keine solche Prüfung; wird die eigene Prüfung
   entfernt, ist sie wieder da.
 - Eine verlorene Verbindung erklärt das `offline` dessen, was am Gerät hängt,
@@ -360,6 +362,22 @@ dem Moment, in dem sein Eintrag nach den ersten zehn Minuten zum ersten Mal
 als nicht geladen gesehen wurde; ein Gerät, dessen `offline` nicht geprüft
 wird, bleibt ungeprüft.
 
+Ist **jeder** Eintrag einer Integration mit je einem Gerät nicht geladen, etwa
+bei drei Staubsaugern, deren Herstellercloud nicht antwortet, ist die
+Integration die Ursache. Mit drei oder mehr solchen Einträgen (jeder mit
+geprüftem `offline`, deaktivierte zählen nicht), die alle seit 15 Minuten nicht
+geladen sind, wird sie in `integrations` aufgeführt, mit dem Moment, ab dem alle
+nicht geladen waren, und `offline` ihrer Geräte ist unbekannt mit
+`reason: integration`. Ein Gerät, dessen `offline` `critical` ist, etwa ein
+Schloss, wird weiter wie oben beurteilt und sofort gemeldet. Sobald ein Eintrag
+wieder lädt, wird jedes Gerät für sich beurteilt, ab dem echten Beginn seines
+Ausfalls.
+
+Eine Integration wird einmal aufgeführt, mit ihrem frühesten `since`, auch wenn
+sie mehrere Einträge hat. Ein neuer Versuch, einen Eintrag einzurichten
+(`setup_in_progress`), startet die 15 Minuten nicht neu; ein Eintrag, der lädt,
+entladen, deaktiviert oder entfernt wird, beendet sie.
+
 ### Neue Geräte
 
 Alles, was beim ersten Lauf von Dead Parrot vorhanden ist, gilt als bekannt.
@@ -370,7 +388,7 @@ bestätigen.
 ### Auf der Geräteseite
 
 Geräte haben auf ihrer Geräteseite unter *Konfiguration* bis zu drei
-Bedienelemente für Einstellungen und vier für die Batterie, nur für
+Bedienelemente für Einstellungen und sechs für die Batterie, nur für
 Administratoren. Sie zeigen und
 ändern dieselben Einstellungen wie die Aktionen unten: Eine Änderung per
 Aktion zeigt sich dort sofort, und umgekehrt.
@@ -487,7 +505,8 @@ Notes brauchen.
 - **Batterietyp** (`select.<device>_battery_type`): einer der üblichen Typen
   (`AAA`, `AA`, `C`, `D`, `9V`, `CR2032`, `CR2450`, `CR2477`, `CR123A`, `CR2`,
   `CR1632`, `CR2430`, `LR44`, `18650`), `Rechargeable` (Akku), jeder andere
-  Typ, der im Haus gespeichert ist oder von einem Gerät genannt wird, und
+  Typ, der im Haus gespeichert ist oder von einem Gerät oder der Bibliothek
+  für ein Gerät im Haus genannt wird, und
   `not_entered` (*Nicht eingetragen*), das Typ und Anzahl zurücknimmt. Einen
   Typ, der nicht in der Liste steht, tragen Sie mit `dead_parrot.set_battery`
   ein; danach ist er eine Option. Solange nichts eingetragen ist, zeigt er,
@@ -537,13 +556,17 @@ wird die Suche nach der Schonfrist beim Start einmal nachgeholt.
 - **Ein gefundener Wechsel ist eine Frage.** *Batteriewechsel: ja* trägt ihn
   zum gefundenen Zeitpunkt ein, *Batteriewechsel: nein* trägt nichts ein.
   Ohne Frage sind beide nicht verfügbar; eine Frage schliesst sich nach 14
-  Tagen von selbst. `dead_parrot.get_batteries` zeigt sie als `question`.
+  Tagen von selbst. `dead_parrot.get_batteries` zeigt sie als `question`,
+  `dead_parrot.answer_battery_change` beantwortet sie. Mit einem Ziel für Meldungen kommt die Frage auch aufs Telefon
+  ([Meldungen](#meldungen)).
 - **Ausgelernt hört das Fragen auf.** Nach 5 Ja hintereinander auf `sure`-Fragen,
   im ganzen Haus, wird ein `sure`-Wechsel ohne Frage eingetragen; das Datum
   hat dann `source: detected`. *Batteriewechsel: nein* nimmt einen solchen
   Eintrag 30 Tage lang zurück, ebenso, wenn er in `replaced` von
   `dead_parrot.set_battery` fehlt; beides setzt die Zählung auf 0. Ein
-  `unsure`-Wechsel wird immer gefragt.
+  `unsure`-Wechsel wird immer gefragt, ebenso drei oder mehr Geräte eines
+  Modells, deren Batterie innerhalb von 24 Stunden anstieg: Sie werden nie
+  von selbst eingetragen, und ihre Antworten zählen nicht.
 - **Nie doppelt.** Ein von Hand eingetragener Wechsel innerhalb von 3 Tagen
   um einen gefundenen ist derselbe: Er wird weder gefragt noch nochmals
   eingetragen. Das Datum oder *Batterie jetzt gewechselt* innerhalb von 3
@@ -560,8 +583,9 @@ Jede eingebaute Prüfung lässt sich für einen Störungs- oder Wertsensor, ein
 Gerät oder alle Geräte ändern, mit `dead_parrot.set_check` (nur
 Administratoren); `offline` auch für eine Gruppe (`group_id`). Es zählt die
 genauste Einstellung, Feld für Feld: Sensor, dann Gerät, dann Gruppe, dann
-alle, dann der eingebaute Standard. Ein Gerät, das nur seine Wartezeit ändert, behält die
-Stufe, die für alle Geräte gesetzt ist.
+alle, dann für `offline` die Gerätebibliothek, dann der eingebaute Standard.
+Ein Gerät, das nur seine Wartezeit ändert, behält die Stufe, die für alle
+Geräte gesetzt ist.
 
 | Feld | Für | Bedeutung |
 |---|---|---|
@@ -585,7 +609,11 @@ Stufe, die für alle Geräte gesetzt ist.
   haben, erscheint gar nicht. `offline`
   eines Geräts, das standardmässig nicht geprüft wird, braucht eine Stufe und
   wartet dann so lange wie seine Gruppe (12 Stunden), ausser `after` ist
-  gesetzt.
+  gesetzt. Dasselbe gilt, wo die Bibliothek `offline` für ein Modell
+  ausschaltet; wo sie eine Stufe nennt, ist die Prüfung eingeschaltet. Ein
+  Dienst hat kein `offline`: Eine Stufe für seine Gruppe oder für alle Geräte
+  erreicht ihn nicht, erst eine mit seiner `device_id` schaltet die Prüfung
+  ein.
 - **Kritisch ist schnell.** Wo `offline` die Stufe `critical` ohne `after` in
   derselben Einstellung (oder einer genaueren) erhält, gelten höchstens 15
   Minuten: Ein Gerät, das 12 Stunden warten würde, wartet 15 Minuten, eines
@@ -792,7 +820,9 @@ Einheit `lqi` in `dead_parrot.get_devices`. Eine Regel dafür gibt es noch
 nicht. Die Prüfung `signal` sagt darum immer `unknown` mit dem Grund
 `learning_rule`, was auch immer der Wert ist: kein Vorfall, kein Ereignis,
 keine Meldung, kein «besser als üblich», und der Zustand des Geräts bleibt
-davon unberührt. Zigbee2MQTT liefert den Sensor deaktiviert aus. ZHA und
+davon unberührt. Solange seine Regel gelernt wird, zählt das Gerät in
+`watched` und `learning` von `sensor.dead_parrot_incidents` und damit auf der
+Karte unter «lernt noch». Zigbee2MQTT liefert den Sensor deaktiviert aus. ZHA und
 deCONZ werden noch nicht gelesen.
 
 Viele Integrationen liefern ihren Signalsensor **deaktiviert** aus. Um ein
@@ -838,6 +868,11 @@ wenn ich es bis morgen liegen lasse?*
 | `ok` (In Ordnung) | Keine Prüfung fand ein Problem, und mindestens eine konnte es beurteilen. |
 | unbekannt | Noch nichts messbar: lernt noch, kein Wert, nichts, was es sagen kann, oder die Integration meldet das Gerät nie als weg (`bthome`). Unbekannt ist nie in Ordnung. |
 
+Die Seite in der Seitenleiste nennt die Stufen einer Prüfung anders: *Sofort
+melden* ist `critical` (*Kritisch* auf einer Geräteseite), *Einmal am Tag
+melden* ist `daily` (*Morgen*), *Nur anzeigen* ist `info` und *Nicht prüfen* ist
+`off`.
+
 Der Zustand ist die höchste Stufe der Prüfungen des Geräts. Das Attribut
 `checks` listet sie auf (`signal`, `offline`, `dropouts`, `battery`,
 `fault:…`, `value:…`, `own:…`), je mit `answer` (`problem`, `ok`, `unknown`,
@@ -870,13 +905,13 @@ und es löst kein Ereignis aus.
 | Entität | Was sie ist |
 |---|---|
 | `sensor.dead_parrot_health` | Der höchste Zustand aller überwachten Geräte, mindestens `daily`, solange eine Integration nicht geladen ist. Die Attribute `critical`, `daily`, `info`, `ok`, `unknown` und `affected` (nur Probleme, die durch das erklärt sind, woran das Gerät hängt) zählen die Geräte; jedes Gerät zählt einmal. `muted` zählt die Geräte mit einem stummen Problem; eines, dessen Probleme alle stumm oder erklärt sind, zählt unter keiner Stufe, auch nicht unter `ok` oder `unknown`. `integrations` listet die Integrationen auf, die seit 15 Minuten nicht geladen sind (`domain`, `since`). `new` zählt die noch nicht bestätigten Geräte, `unset` die Störungssensoren ohne Standard. `own` listet die eigenen Prüfungen auf Sensoren ohne Gerät auf, jede gezählt wie ein Gerät (`check`, `name`, `entity_id`, `area` der Entität oder keiner, und die Attribute der Prüfung); es wird nicht in der Datenbank gespeichert. `updates` sagt, wie viele Updates offen sind: `count`, und `by_integration` mit `integration` und `count`, die höchste zuerst; gezählt werden aktivierte `update`-Entitäten, die `on` sind (eine übersprungene Version ist `off`), nicht die eines ausgelassenen Geräts. Es ist nur eine Information: Es ändert weder den Zustand noch einen Health-Sensor, sendet nichts und wird nicht in der Datenbank gespeichert ([Offene Updates](#offene-updates)). |
-| `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Die Listen werden nicht in der Datenbank gespeichert. |
+| `sensor.dead_parrot_incidents` | Anzahl offener Vorfälle, die nicht andauernd sind. Das Attribut `incidents` listet jeden offenen Vorfall auf, auch die andauernden (`id`, `kind`, `radio`, `since`, `ongoing`, `shared`, `devices` mit `device_id`, `name`, `area`, `entity`, `usual`, `current`, `kind`, `since`, `recovered`). `better` listet Geräte, die seit weniger als 14 Tagen deutlich besser verbunden sind als üblich (`device_id`, `name`, `area`, `entity`, `usual`, `current`, `since`), die grösste Verbesserung zuerst; sie zählen nie und lösen kein Ereignis aus. `normal` und `learning` zählen die Funkgeräte, die wie üblich sind und die noch lernen; `watched` zählt alle: `normal` + `learning` + die in `better` + die mit einem offenen Problem. Ein Zigbee-Gerät zählt in `learning` (und damit in `watched`), solange seine Regel gelernt wird ([Signal](#signal)). Die Listen werden nicht in der Datenbank gespeichert. |
 | `event.dead_parrot_incident` | Ein Ereignis pro Schritt eines Vorfalls: `opened`, `grown`, `closed`, `accepted`. Der Vorfall hängt als Attribute daran. Für Automationen. |
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 | `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`: die Stufe seiner Gruppe, nach einer Einstellung für die Gruppe oder für alle Geräte und nach der Gerätebibliothek), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist; `source` ist `library`, wenn die Bibliothek die Stufe oder die Wartezeit gibt, die der Standard zurückbringt, sonst `default`. Eine Stufe behält die für dieses Gerät gesetzte Wartezeit; der Standard nimmt Stufe und Wartezeit zurück. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `number.<device>_offline_after` | Auf denselben Geräten, unter *Konfiguration*: die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis 20160. Sie setzt `after` dieses Geräts. Nicht verfügbar, solange die Prüfung aus ist. Nur Administratoren. |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
-| `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ des Hauses und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor`, `same_model` oder `library`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
+| `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ, der im Haus gespeichert ist oder von einem Gerät oder der Bibliothek für ein Gerät im Haus genannt wird, und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor`, `same_model` oder `library`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
 | `number.<device>_battery_quantity` | Auf denselben Geräten: wie viele Batterien, 1 bis 100; unbekannt, solange nichts eine Anzahl nennt. Eine nicht eingetragene Anzahl kommt mit dem Typ und hat dieselbe `source`. Nur Administratoren. |
 | `date.<device>_battery_replaced` | Auf denselben Geräten: der Tag des letzten Batteriewechsels. Ein Datum hier korrigiert den letzten Wechsel; innerhalb von 3 Tagen um eine offene Frage beantwortet es sie mit Ja. Das Attribut `source` ist `detected`, wenn Dead Parrot den Wechsel selbst eingetragen hat, sonst null. Nur Administratoren. |
 | `button.<device>_battery_replaced_now` | Auf denselben Geräten: ein Batteriewechsel jetzt. Jeder Wechsel bleibt. Innerhalb von 3 Tagen um eine offene Frage beantwortet er sie mit Ja. Nur Administratoren. |
@@ -906,15 +941,20 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 | `dead_parrot.confirm` | «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. |
 | `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted` (`true`, solange das ganze Gerät stumm ist), `muted_until` (null, wenn es nicht oder ohne Ende stumm ist) und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current`, `unit` (`dBm`, oder `lqi` bei Zigbee) und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
 | `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungs- oder Wertsensor (`entity_id`), ein Gerät (`device_id`), eine Gruppe (`group_id`, die ID ihres Untereintrags oder ihr Schlüssel; nur `offline`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`. Ersetzt nur die angegebenen Felder. |
-| `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät, eine Gruppe (`group_id`) oder alle entfernen. |
-| `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`) oder eine seiner Prüfungen (`check`) bis `until` stummschalten, ein Datum oder ein Zeitpunkt, ohne `until` bis zum Beenden; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. |
-| `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden; ohne `check` jede des Geräts. |
+| `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät, eine Gruppe (`group_id`) oder alle entfernen. Mit `fields` (`level`, `after` oder beide) gehen nur diese auf den Standard zurück, der Rest der Einstellung bleibt. |
+| `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`, eines oder eine Liste) oder eine seiner Prüfungen (`check`, dieselbe auf jedem Gerät der Liste) bis `until` stummschalten, ein Datum oder ein Zeitpunkt, ohne `until` bis zum Beenden; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. Alles oder nichts: ein unbekanntes Gerät oder eines ohne die Prüfung lehnt die ganze Liste ab, und die Meldung nennt es. |
+| `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden, eines Geräts oder einer Liste; ohne `check` jede des Geräts. |
 | `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung mit dem eingebauten Standard zurück, den sie ersetzt (für `offline` eines Geräts die Werte der Bibliothek über denen seiner Gruppe, dann mit `source: library`; eine Einstellung einer Gruppe mit `group_id`, ihrem Schlüssel `group` und `name`), jede Stummschaltung (`until` null ohne Ende), die eigenen Prüfungen (`own`, wenn es eine gibt) und unter `defaults` die eingebauten Standards für alle Geräte von `offline` (die Zeile «alles andere»), `dropouts`, `battery`, `signal` und die Wartezeit eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle stehen nicht in `defaults`, sondern oben. |
 | `dead_parrot.test_message` | Administratoren: sendet eine klar markierte Testmeldung an jedes Meldungsziel; mit `urgent: true` als dringende, solange `urgent_breaks_through` eingeschaltet ist. Die Antwort nennt unter `failed` die Ziele, bei denen es nicht ging. |
 | `dead_parrot.set_own_check` | Administratoren: eine eigene Prüfung anlegen (`name`, `entity_id`, `condition`, `value`, `level`, `after` oder `steps`, `urgent`) oder mit `check` eine ändern. Die Antwort nennt ihr `check`. |
 | `dead_parrot.remove_own_check` | Administratoren: eine eigene Prüfung (`check`) samt ihren Stummschaltungen entfernen. |
 | `dead_parrot.set_battery` | Administratoren: die Batterie eines Geräts (`device_id`) setzen, mit `type` (`2x AAA` setzt auch die Anzahl), `quantity`, `note` und `replaced` (ein oder mehrere Zeitpunkte mit Zeitzone, keiner in der Zukunft; ersetzt alle gespeicherten Wechsel; fehlt ein Wechsel, den Dead Parrot selbst eingetragen hat, ist er zurückgenommen). Ersetzt nur die angegebenen Felder; null oder ein leerer Text nimmt eines zurück. |
 | `dead_parrot.get_batteries` | Administratoren: liefert jedes Gerät mit Batterie, Prüfung ein oder aus, mit `device_id`, `name`, `area`, `level` (Stand in Prozent, null bei einem binären Sensor oder ausgeschalteter Prüfung), `type`, `quantity`, `source` (null, wenn eingetragen), `note`, `replaced` (jeder Wechsel, der älteste zuerst) und `question` (die offene Frage zu einem erkannten Wechsel mit `moment`, `sure` und `asked`, sonst null). Einmal für alle Geräte: `yes_in_a_row` (Ja auf `sure`-Fragen hintereinander) und `yes_needed` (5: ab dann wird ein `sure`-Wechsel ohne Frage eingetragen). |
+| `dead_parrot.answer_battery_change` | Administratoren: die offene Frage zu einem Batteriewechsel eines Geräts (`device_id`) mit `changed` beantworten (`true` trägt den Wechsel zum gefundenen Zeitpunkt ein, `false` trägt nichts ein), wie *Batteriewechsel: ja* und *nein* und das Telefon. Ohne offene Frage abgelehnt; anders als *Batteriewechsel: nein* nimmt sie nie einen ohne Frage eingetragenen Wechsel zurück. |
+| `dead_parrot.set_page` | Administratoren: die Option `plain` der Seite ändern (`true` oder `false`); alle anderen Optionen bleiben. Die Integration wird nicht neu geladen: die Seite und die Seitenleiste zeigen die Änderung sofort. |
+| `dead_parrot.set_messages` | Administratoren: die Optionen des Abschnitts *Meldungen* ändern, mit `targets` (eine Liste; leer heisst keine Meldungen), `summary_time`, `urgent_breaks_through`, `say_when_over` und `language` (`auto`, `de`, `en`), jedes davon nach Wahl. Nur die angegebenen Felder ändern sich; alle anderen Optionen bleiben. Eine Änderung lädt die Integration neu wie das Speichern der Optionen, dieselben Werte nicht. Abgelehnt ohne Feld und für ein Ziel, das weder eine notify-Aktion oder -Entität noch schon gewählt ist. |
+| `dead_parrot.set_group` | Administratoren: eine eigene Gruppe mit `name` und `devices` (eine Liste) anlegen, oder eine mit `group_id` ändern: dann ändern sich nur die angegebenen Felder. Die Antwort hat ihre `group_id`. Ein hier gewähltes Gerät verlässt die eigene Gruppe, in der es war; zwei Registereinträge eines Geräts zählen einmal. Nach den Regeln des Formulars: abgelehnt für einen leeren Namen, den Namen einer anderen Gruppe, ein unbekanntes Gerät, eine unbekannte Gruppe und eine automatische Gruppe. Stufe und Wartezeit: `set_check` mit `group_id`. Nichts davon lädt die Integration neu. |
+| `dead_parrot.remove_group` | Administratoren: eine eigene Gruppe (`group_id`) löschen, wie Home Assistant es tut: ihre Geräte sind wieder in ihrer automatischen Gruppe, ihre Einstellungen sind gelöscht. Abgelehnt für eine unbekannte oder automatische Gruppe. |
 
 Eine falsche Kombination (eine unbekannte Prüfung, `after` für `battery`, ein
 Zeitpunkt in der Vergangenheit, ein Sensor einer anderen Prüfung) wird mit
@@ -936,6 +976,7 @@ Speichern wird die Integration neu geladen; offene Vorfälle bleiben.
 | `urgent_breaks_through` | Abschnitt *Meldungen*: Prüfungen mit `urgent` durchbrechen ein stummes Telefon. | ein |
 | `say_when_over` | Abschnitt *Meldungen*: eine kritische Meldung durch eine ersetzen, die sagt, dass es vorbei ist und wie lange es dauerte. Aus: sie wird nur entfernt. | ein |
 | `language` | Abschnitt *Meldungen*: Sprache der Meldungen, `auto` (die von Home Assistant), `de` oder `en`. | `auto` |
+| `plain` | Die Seite: keine Ausdrücke mit Anspielung auf den Papagei, und schlichte Symbole in der Seitenleiste. Nicht im Formular der Optionen, aber es bleibt beim Speichern erhalten: ändern Sie es mit `dead_parrot.set_page`. Meldungen, Entitäten und die Karte sind in beiden Fällen schlicht. | aus |
 
 ## Meldungen
 
@@ -968,7 +1009,22 @@ Was wann kommt:
   Integration sind eine Zeile. Dieselbe kaputte Lampe steht in einer
   Zusammenfassung, nicht in jeder. Lief Home Assistant zu dieser Zeit nicht,
   kommt die Zusammenfassung nach dem Start, bis 4 Stunden nach `summary_time`;
-  sonst am nächsten Tag.
+  sonst am nächsten Tag. Ein Batteriewechsel, den Dead Parrot selbst
+  eingetragen hat, ist eine Zeile der nächsten Zusammenfassung, die ohnehin
+  kommt: *Garden sensor: Batteriewechsel am 3. November ohne Rückfrage
+  eingetragen*. Er löst nie eine Zusammenfassung aus.
+- **Eine Frage zu einem Batteriewechsel**
+  ([Erkannte Batteriewechsel](#erkannte-batteriewechsel)) kommt zur Zeit der
+  Zusammenfassung als eigene Mitteilung, nie als kritische: *Garden sensor* /
+  *Batterie am 3. November gewechselt? Sie stieg von 12 auf 100 %.* In der
+  Companion-App hat sie die Knöpfe **Ja** und **Nein**; jedes andere Ziel
+  erhält den Text und *Antwort auf der Geräteseite.* Höchstens drei Fragen am
+  Tag, jede für sich; vier oder mehr an einem Tag sind eine Mitteilung ohne
+  Knöpfe, die sagt, wie viele es sind, und die ersten drei Geräte nennt. Jedes
+  Telefon, das ein Ziel ist, darf antworten; die erste Antwort zählt. Eine
+  Antwort, auf dem Telefon oder auf der Geräteseite, nimmt die Mitteilung von
+  jedem Telefon, ebenso eine Frage, die sich nach 14 Tagen schliesst. Eine
+  Frage kommt einmal, auch über einen Neustart.
 - **Nie** bei `info`, stummgeschalteten Problemen und Geräten, die durch eine
   Ursache erklärt sind, und nichts in den ersten zehn Minuten nach dem Start
   von Home Assistant. Ein Neustart sendet nichts doppelt. Wählen Sie zum
@@ -986,7 +1042,7 @@ Telefon ein. Auf iOS ist eine dringende Meldung ein kritischer Hinweis.
 
 Ein Ziel, bei dem es nicht geht, hält die anderen nicht auf: Eine kritische
 Meldung wird 30 Minuten lang jede Minute wieder versucht, eine
-Zusammenfassung eine Stunde lang, danach steht es im Log. Ein Ziel, das es
+Zusammenfassung oder eine Frage eine Stunde lang, danach steht es im Log. Ein Ziel, das es
 nicht mehr gibt, erscheint unter Einstellungen → Reparaturen.
 
 Die Texte sind deutsch, wenn Home Assistant auf Deutsch eingestellt ist, sonst
@@ -1007,6 +1063,118 @@ Wer eigene Meldungen bauen will: das Ereignis
    Verschieben eines Sensors: **Alle akzeptieren** drücken oder
    `dead_parrot.accept` aufrufen. Das Gerät lernt seinen Wert dann
    7 Tage lang neu (`accepted`).
+
+## Die Seite in der Seitenleiste
+
+Administratoren haben in der Seitenleiste eine Seite von Dead Parrot mit drei
+Reitern. Andere Benutzer sehen sie nicht, und sie ruft nur Aktionen von
+`dead_parrot` auf.
+
+![Der Reiter Heute der Seite, mit dem, was jetzt und bald Sie braucht](../images/page.png)
+
+- **Heute** sagt in einem Satz, wie es im Haus steht, dann was Sie jetzt und
+  bald braucht und was gut zu wissen ist. Eine Integration, die nicht läuft, ist
+  ein Eintrag mit den Geräten, die an ihr hängen, mit dem Grund, den Home
+  Assistant nennt: von der ersten Minute an unter *Gut zu wissen*, nach 15
+  Minuten unter *Bald*. Aussetzer von Netzwerkgeräten, die
+  vorbei sind, stehen weiter unter *Gut zu wissen*, auch mit ihren Balken.
+  Geräte, die seit einem Neustart von Home Assistant nicht
+  zurück sind, sind ein Eintrag mit der Zeit, zu der Home Assistant gestartet
+  ist; er verschwindet, wenn sie zurück sind.
+- **Haus** zeigt jedes Stockwerk und jeden Raum mit einem Quadrat pro Gerät. Am
+  Ende steht, welche Geräte nicht geprüft werden und warum: Sie haben die
+  Prüfung abgeschaltet, das Gerät ist in den Optionen ausgelassen, es ist oft
+  ausgeschaltet, oder es ist kein Gerät zum Überwachen, etwa ein Telefon.
+- **Einrichten** hat die Bereiche *Meldungen*, *Gruppen* und *Stumm*. Was Sie
+  dort schalten oder wählen, gilt sofort und sagt *Gespeichert* in seiner Zeile;
+  ein Formular hat *Speichern*. *Alle anderen Optionen* führt zur Seite der
+  Integration.
+
+Blenden Sie die Seite mit «Seitenleiste bearbeiten» in Home Assistant aus oder
+verschieben Sie sie. Die Zahl im Eintrag und das Symbol stehen im
+[nächsten Abschnitt](#der-eintrag-in-der-seitenleiste).
+
+### Eigene Gruppen auf der Seite
+
+*Einrichten → Gruppen* listet jede Gruppe mit Stufe, Wartezeit und Zahl der
+Geräte; *Ändern* öffnet Stufe und Wartezeit. Unter der Liste öffnet **Eigene
+Gruppe hinzufügen** an ihrer Stelle ein Formular: ein Name, ein Suchfeld und
+eine Liste von Geräten, jedes mit seinem Raum und der Gruppe, in der es jetzt
+ist. Die Suche schaut in Name und Raum und ignoriert Gross- und Kleinschreibung;
+was Sie gewählt haben, bleibt gewählt, während Sie suchen, und die Zahl der
+gewählten wird angezeigt. Ein Gerät, das in einer anderen eigenen Gruppe ist,
+sagt *zieht um von* dieser Gruppe. **Speichern** legt die Gruppe an, das
+Formular schliesst, und die Zeile der neuen Gruppe sagt *Gespeichert*.
+
+![Einrichten, Gruppen: eine eigene Gruppe mit der Frage vor dem Löschen](../images/page-groups.png)
+
+Eine eigene Gruppe hat unter *Ändern* zwei Knöpfe mehr: **Name und Geräte**,
+dasselbe Formular, und **Gruppe löschen**. Löschen lässt sich nicht rückgängig
+machen und fragt darum vorher, an der Stelle der Knöpfe: Ihre Geräte gehen
+zurück in ihre automatischen Gruppen, und was dafür eingestellt ist, ist weg.
+*Behalten* und Escape senden nichts. Ein Fehler, etwa ein Name, den eine andere
+Gruppe hat, steht unter dem Feld, um das es geht, und was Sie in die anderen
+Felder getippt haben, bleibt. Das Formular ruft `dead_parrot.set_group` auf, der
+Löschen-Knopf `dead_parrot.remove_group`.
+
+## Der Eintrag in der Seitenleiste
+
+Der Eintrag der Seite in der Seitenleiste sagt, ob etwas Sie braucht, ohne dass
+Sie die Seite öffnen. Die Zahl ist die der Geräte auf der Seite, die Sie
+jetzt oder bald brauchen und nicht stummgeschaltet sind, jedes einmal. Eine
+Integration, die nicht läuft, zählt 1, nicht ihre Geräte. Vier Sensoren eines
+Modells mit derselben schwachen Batterie sind ein Eintrag, zählen aber 4.
+
+| Zustand | Name | Symbol |
+|---|---|---|
+| Etwas braucht Sie jetzt | Ex-Papagei (6) | der Papagei hängt |
+| Etwas für bald, nichts jetzt | Nur betäubt (5) | der Papagei sitzt |
+| Nichts braucht Sie | Dead Parrot | der Papagei fliegt |
+| Nicht bekannt | Dead Parrot (?), oder die Zahl, wenn es etwas anzuschauen gibt | der Vogel von Home Assistant |
+
+Der Name richtet sich nach der Sprache von Home Assistant, nicht nach der des
+einzelnen Benutzers. Er bleibt «Dead Parrot (6)», wenn Sie den Schalter «Ich verstehe
+keinen Humor» eingeschaltet haben, und bei einem Alarm: jede kritische Störung
+oder ein Feuchtigkeitssensor unter *Jetzt* oder *Bald*, der nicht
+stummgeschaltet ist.
+
+*Nicht bekannt* sieht nie wie *in Ordnung* aus: in den ruhigen zehn Minuten nach
+einem Start, solange nichts beurteilt werden kann, und wenn Dead Parrot länger
+als zehn Sekunden nicht läuft. Ein Problem, das Sie jetzt braucht, zeigt sich
+sofort, auch gleich nach einem Start. Ein Neuladen von Dead Parrot ändert
+nichts.
+
+Der Eintrag ändert sich höchstens einmal in zehn Sekunden: Bei jeder Änderung
+baut Home Assistant eine offene Seite neu auf, die dort weitermacht, wo Sie
+waren. Ein Name oder Symbol, das Sie dem Eintrag in Home Assistant gegeben
+haben, gewinnt: Mit einem eigenen Namen steht keine Zahl da, mit einem eigenen
+Symbol kein Zustand. Nur Administratoren sehen den Eintrag.
+
+### Ausdrücke des Papageis
+
+Die Seite darf kurze Ausdrücke mit Anspielung auf den Papagei zeigen. Sie stehen
+**zusätzlich** zur schlichten Aussage, was, wo, wie viele und seit wann; sie
+ersetzen sie nie.
+
+| Was | Ausdruck |
+|---|---|
+| `offline`, kritisch | Ex-Papagei |
+| `dropouts` | Nur betäubt |
+| `signal` | Sehnt sich nach den Fjorden |
+| Batterie schwach | Müde vom Krächzen |
+| ein stummgeschaltetes Problem | Ruht sich nur aus |
+| Wert- oder eigene Prüfung mit `older_than` oder `not_reported` | An die Stange genagelt |
+| alles in Ordnung | Prächtiges Gefieder |
+
+Alles andere hat keinen, vor allem keine Störung (Rauch, Wasser, Gas). Sind alle
+Geräte unter *Jetzt* `offline`, heisst der Satz oben «2 Ex-Papageien». Meldungen
+an das Telefon, Entitäten, Diagnose und die Karte sind immer schlicht.
+
+Der Schalter **Ich verstehe keinen Humor** (Option `plain`, Aktion
+`dead_parrot.set_page`) schaltet die Ausdrücke aus, und die Seitenleiste zeigt
+statt des Papageis `mdi:check-circle` (in Ordnung), `mdi:alert-circle` (bald),
+`mdi:close-circle` (jetzt) und `mdi:help-circle` (nicht bekannt); die Zahl bleibt.
+Er ist am Anfang aus, auch nach einem Update.
 
 ## Dashboard
 

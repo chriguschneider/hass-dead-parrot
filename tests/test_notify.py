@@ -158,7 +158,12 @@ async def test_critical_goes_to_every_target_with_its_own_data(
 
 @pytest.mark.parametrize(
     ("manufacturer", "model", "expected"),
-    [("Acme", "SD-1", "Acme SD-1"), ("Acme", None, "Acme"), (None, None, None)],
+    [
+        ("Acme", "SD-1", "Acme SD-1"),
+        ("Acme", None, "Acme"),
+        # Its integration, not loaded here: the domain stands for its name.
+        (None, None, "shelly device"),
+    ],
 )
 async def test_a_device_without_a_name_is_named_by_its_make(
     hass: HomeAssistant,
@@ -166,7 +171,7 @@ async def test_a_device_without_a_name_is_named_by_its_make(
     freezer,
     manufacturer: str | None,
     model: str | None,
-    expected: str | None,
+    expected: str,
 ) -> None:
     freezer.move_to(T0)
     phone = _phone(hass)
@@ -181,8 +186,9 @@ async def test_a_device_without_a_name_is_named_by_its_make(
     await _at(hass, freezer, timedelta(seconds=31))
 
     [call] = phone
-    # The registry id only when neither is known.
-    assert call.data["title"] == (expected or smoke.id)
+    # The registry id is never shown (#201).
+    assert call.data["title"] == expected
+    assert smoke.id not in call.data["message"]
 
 
 async def test_urgent_off_uses_the_channel_of_critical_messages(
@@ -240,6 +246,34 @@ async def test_muted_is_only_cleared(
     )
     await _at(hass, freezer, timedelta(minutes=2))
     assert phone[-1].data == {"message": "clear_notification", "data": {"tag": tag}}
+
+
+async def test_a_clear_waits_for_the_companion_action_to_come_back(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    phone = _phone(hass)
+    smoke = _smoke(hass)
+    await _with(hass, config_entry, _options(PHONE, **{CONF_SAY_WHEN_OVER: True}))
+    hass.states.async_set(_sensor_of(hass, smoke), "on")
+    await _at(hass, freezer, timedelta(seconds=31))
+    tag = phone[0].data["data"]["tag"]
+
+    # `mobile_app` reloads: the action is gone for a moment.
+    hass.services.async_remove("notify", "mobile_app_test_phone")
+    await hass.services.async_call(
+        DOMAIN,
+        "mute",
+        {"device_id": smoke.id, "until": (T0 + timedelta(days=2)).isoformat()},
+        blocking=True,
+    )
+    await _at(hass, freezer, timedelta(minutes=2))
+    back = _phone(hass)
+    assert back == []
+    await _at(hass, freezer, timedelta(minutes=4))
+    assert [c.data for c in back] == [
+        {"message": "clear_notification", "data": {"tag": tag}}
+    ]
 
 
 # What a notify action raises when it fails: its own error, or data it

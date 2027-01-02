@@ -432,6 +432,41 @@ def test_a_missed_summary_is_sent_until_noon() -> None:
     )
 
 
+def test_a_summary_missed_before_midnight_is_sent_after_it_once() -> None:
+    health = {"lamp": {"offline": _gone(T0, Level.DAILY)}}
+    day1 = date(2026, 12, 11)
+    at = time(22, 0)
+    state = State()
+    start = _at_local(day1, 0, 30) + timedelta(days=1)
+    assert len(_summaries([_decide(state, health, start, summary_time=at)])) == 1
+    assert state.summary_day == day1
+    later = _at_local(day1, 2, 30) + timedelta(days=1)
+    assert _decide(state, health, later, summary_time=at).messages == []
+
+
+def test_a_late_summary_is_too_late_after_four_hours() -> None:
+    health = {"lamp": {"offline": _gone(T0, Level.DAILY)}}
+    at = time(22, 0)
+    now = _at_local(date(2026, 12, 12), 2, 30)
+    assert _decide(State(), health, now, summary_time=at).messages == []
+
+
+def test_the_summary_of_the_new_day_is_sent_at_its_own_time() -> None:
+    health = {"lamp": {"offline": _gone(T0, Level.DAILY)}}
+    day1 = date(2026, 12, 11)
+    at = time(22, 0)
+    state = State()
+    assert (
+        len(_summaries([_decide(state, health, _at_local(day1, 22), summary_time=at)]))
+        == 1
+    )
+    health["cam"] = {"offline": _gone(T0, Level.DAILY)}
+    assert _decide(state, health, _at_local(day1, 23), summary_time=at).messages == []
+    day2 = _at_local(day1, 22) + timedelta(days=1)
+    [summary] = _summaries([_decide(state, health, day2, summary_time=at)])
+    assert [p.device_id for p in summary.problems] == ["cam"]
+
+
 def test_the_time_of_the_summary_is_an_option() -> None:
     state = State()
     health = {"lamp": {"offline": _gone(T0, Level.DAILY)}}

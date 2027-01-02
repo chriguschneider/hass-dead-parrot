@@ -64,6 +64,17 @@ history of states. Decided by: ADR-0008, amendment of the sixth step.
 
 Decided by: ADR-0011.
 
+## Amendment 2027-01-01: dropouts on the page (ADR-0014)
+
+When someone opens the details of a dropout problem, the states of that one
+entity for the last 24 hours are read from the recorder. Nothing of it is stored.
+Everything else still comes from the long-term statistics.
+
+The start and the end of a dropout problem that is over are kept in
+`.storage/dead_parrot.devices` until 24 hours after the last dropout, so that the
+page can still show it. Why an integration is not loaded is read from its config
+entry and shown on the page only; it is not stored. Decided by: ADR-0014.
+
 ## Amendment 2027-01-01: updates (ADR-0013)
 
 The attributes of `update` entities are an additional input. Still nothing is

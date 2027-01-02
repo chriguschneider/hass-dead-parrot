@@ -30,6 +30,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 
 from custom_components.dead_parrot import sources
+from custom_components.dead_parrot.const import CONF_EXCLUDED_DEVICES
 from custom_components.dead_parrot.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -332,6 +333,36 @@ async def test_a_restart_keeps_the_question_and_makes_up_a_missed_day_once(
     assert len(reads) == 1
     assert _available(hass, shed, YES)
     assert _available(hass, garden, YES)
+
+
+@pytest.mark.parametrize("how", ["deleted", "excluded"])
+async def test_the_question_of_a_device_no_longer_checked_is_closed(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, how: str
+) -> None:
+    freezer.move_to(RUN - timedelta(hours=1))
+    garden = _with_battery(hass)
+    cellar = _with_battery(hass)
+    _history(hass, garden)
+    _history(hass, cellar)
+    coordinator = await _setup(hass, config_entry)
+    await _at(hass, freezer, RUN)
+    batteries = coordinator.devices.batteries
+    assert {q.device for q in batteries.questions.values()} == {garden.id, cellar.id}
+
+    if how == "deleted":
+        dr.async_get(hass).async_remove_device(garden.id)
+        await _at(hass, freezer, RUN + timedelta(seconds=10))
+    else:
+        hass.config_entries.async_update_entry(
+            config_entry, options={CONF_EXCLUDED_DEVICES: [garden.id]}
+        )
+        await hass.async_block_till_done()
+        coordinator = config_entry.runtime_data.coordinator
+        batteries = coordinator.devices.batteries
+    assert {q.device for q in batteries.questions.values()} == {cellar.id}
+    assert _available(hass, cellar, YES)
+    # Closed, not answered: nothing is counted.
+    assert batteries.answers == {}
 
 
 async def test_new_firmware_near_the_rise_is_never_entered(

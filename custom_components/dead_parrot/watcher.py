@@ -20,11 +20,11 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_RESTORED,
     STATE_ON,
@@ -51,7 +51,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util
 
-from . import batteries, groups, library, settings
+from . import batteries, causes, groups, house, library, settings
 from .causes import INTEGRATION, INTEGRATION_AFTER
 from .checks import (
     BATTERY,
@@ -75,16 +75,6 @@ _LOGGER = logging.getLogger(__name__)
 # Registry changes come in bursts, e.g. while an integration sets up.
 REGISTRY_DELAY = 5.0
 TICK = timedelta(minutes=1)
-
-# A config entry in one of these states is not loaded and stays so without
-# help; `not_loaded` and `setup_in_progress` are part of every start (#46).
-NOT_LOADED = frozenset(
-    {
-        ConfigEntryState.SETUP_RETRY,
-        ConfigEntryState.SETUP_ERROR,
-        ConfigEntryState.FAILED_UNLOAD,
-    }
-)
 
 # docs/upstream.md, "Access point of a client": the UniFi client tracker names
 # its access point in this attribute while the client is connected.
@@ -203,6 +193,9 @@ class DeviceWatcher:
         self._learning: set[str] = set()
         # Config entries of the devices that are not loaded, and since when.
         self._not_loaded: dict[str, datetime] = {}
+        # The integrations whose entries with one device are all not loaded,
+        # and since when, by domain (#142).
+        self._whole: dict[str, datetime] = {}
         # The last state of network equipment other than `unavailable` and
         # `unknown`, by main id: those are no dropout and do not end one.
         self._last_network: dict[str, str] = {}
@@ -253,25 +246,107 @@ class DeviceWatcher:
     def integrations(self) -> list[tuple[str, datetime]]:
         """Domain and since of the integrations not loaded for 15 minutes.
 
-        Only entries with several devices, of which at least one has a
-        checked `offline`: an entry with one device is that device (#50).
+        Entries with several devices, of which at least one has a checked
+        `offline`: an entry with one device is that device (#50). And the
+        integrations of which three or more such entries are all not loaded
+        (#142). Each once, with its earliest since.
         """
-        now = dt_util.utcnow()
-        listed = {
-            d.config_entry_id
-            for d in self.devices.values()
-            if d.default is not None and not self._alone(d)
-        }
-        found = []
+        return causes.integrations(
+            ((domain, since) for domain, since, _ in self._down()),
+            dt_util.utcnow(),
+        )
+
+    def not_running(self) -> list[causes.NotRunning]:
+        """The integrations of `integrations` from the first minute on, with
+        their config entries (ADR-0014 section 5)."""
+        return causes.not_running(self._down(), dt_util.utcnow())
+
+    def _down(self) -> list[tuple[str, datetime, tuple[str, ...]]]:
+        """Domain, since and config entries of what counts as an integration
+        that is not loaded."""
+        checked = [d for d in self.devices.values() if d.default is not None]
+        listed = {d.config_entry_id for d in checked if not self._alone(d)}
+        found = [
+            (
+                domain,
+                since,
+                tuple(
+                    d.config_entry_id
+                    for d in checked
+                    if self._alone(d)
+                    and d.config_entry_id in self._not_loaded
+                    and self._domain(d.config_entry_id) == domain
+                ),
+            )
+            for domain, since in self._whole.items()
+        ]
         for entry_id, since in self._not_loaded.items():
             entry = self.hass.config_entries.async_get_entry(entry_id)
-            if (
-                entry is not None
-                and entry_id in listed
-                and now - since >= INTEGRATION_AFTER
-            ):
-                found.append((entry.domain, since))
-        return sorted(found)
+            if entry is not None and entry_id in listed:
+                found.append((entry.domain, since, (entry_id,)))
+        return found
+
+    def devices_of(self, entry_ids: Iterable[str]) -> list[str]:
+        """Main ids of the checked devices of these config entries."""
+        wanted = set(entry_ids)
+        return sorted(
+            d.id
+            for d in self.devices.values()
+            if d.checked and d.config_entry_id in wanted
+        )
+
+    def dropouts_over(self, now: datetime) -> dict[str, tuple[datetime, datetime]]:
+        """Start and last dropout of the `dropouts` problems that ended by
+        themselves, by main id, until 24 hours after that dropout (ADR-0014
+        section 5)."""
+        return {
+            device_id: over
+            for device_id, over in self._records.dropouts_over.items()
+            if device_id in self.devices
+            and self.devices[device_id].has_dropouts
+            and now - over[1] < dropouts.SHOWN
+        }
+
+    @property
+    def pending(self) -> frozenset[str]:
+        """Offline devices whose outage has not started: during the startup
+        grace, or while their integration is not loaded."""
+        return frozenset(self._pending)
+
+    @property
+    def excluded(self) -> frozenset[str]:
+        """The registry ids the user left out in the options."""
+        return self._excluded
+
+    def facts(self, device_id: str) -> house.Facts:
+        """What is known of a device beyond its checks: why it may be
+        `unknown` (ADR-0014 section 5)."""
+        device = self.devices.get(device_id)
+        if device is None:
+            return house.Facts()
+        controller_gone = False
+        if device.network_state is not None:
+            state = self.hass.states.get(device.network_state)
+            controller_gone = state is not None and state.state == STATE_UNAVAILABLE
+        return house.Facts(
+            pending=device_id in self._pending,
+            silent=not device.followed,
+            never_unavailable=device.never_unavailable,
+            controller_gone=controller_gone,
+            offline_off=device.default is None,
+        )
+
+    def unchecked(self) -> dict[str, str]:
+        """Why each device that is found has no check of the watcher, by
+        main id."""
+        return {
+            device_id: house.not_checked_reason(
+                self.raw[device_id].group if device_id in self.raw else "",
+                bool(device.adjusted),
+            )
+            for device_id, device in self.devices.items()
+            if not device.checked
+        }
 
     async def async_load(self) -> None:
         """Read the stored records and settings; never fails the setup."""
@@ -473,7 +548,7 @@ class DeviceWatcher:
         # hands on what is kept of it (#59).
         for old, new in found.moved.items():
             self._move(old, new)
-        self._forget_deleted()
+        self._forget_deleted(found.devices.keys())
         dev_reg = dr.async_get(self.hass)
         if followed := groups.follow(
             self.own_groups,
@@ -524,6 +599,7 @@ class DeviceWatcher:
         parents = self.parents
         self._update_parents()
         changed |= parents != self.parents
+        self._track_unchecked(now)
         results = {
             d.id: self._evaluate(d, now) for d in self.devices.values() if d.checked
         }
@@ -814,7 +890,7 @@ class DeviceWatcher:
         self.moves.append((old, new))
 
     @callback
-    def _forget_deleted(self) -> None:
+    def _forget_deleted(self, checked: Collection[str]) -> None:
         """Settings and mutes leave with a deleted device or sensor, not with
         a disabled one (#50); battery data 30 days later (#74)."""
         dev_reg = dr.async_get(self.hass)
@@ -830,7 +906,12 @@ class DeviceWatcher:
             lambda group_id: group_id in group_ids,
         ):
             self._settings_store.async_delay_save(self.settings)
-        if self.batteries.forget(exists, dt_util.utcnow()):
+        changed = self.batteries.forget(exists, dt_util.utcnow())
+        # A question about a device that is gone or left out cannot be
+        # answered (#194); `raw` is set only after this runs.
+        if self.batteries.close_questions(lambda device_id: device_id in checked):
+            changed = True
+        if changed:
             self._battery_store.async_delay_save(self.batteries)
 
     def _applied(self, device: Device) -> Device:
@@ -850,8 +931,18 @@ class DeviceWatcher:
         # default of the group (ADR-0012 section 3); it is no setting of the
         # device, so it does not count as adjusted.
         from_library = self._offline_library.get(device_id)
-        resolve(OFFLINE, OFFLINE)
         setting = found.resolve(OFFLINE, device_id, None, group_id, from_library)
+        if device.service:
+            # A service has no `offline`; only a level set for the service
+            # itself switches it on, not one of its group or all devices
+            # (#133).
+            own_setting = found.checks.get(Key(OFFLINE, settings.DEVICE, device_id))
+            if own_setting is not None:
+                adjusted.add(OFFLINE)
+            if own_setting is None or own_setting.level is None:
+                setting = replace(setting, level=None)
+        else:
+            resolve(OFFLINE, OFFLINE)
         default = settings.offline_rule(
             None if device.service else group.default,
             setting,
@@ -956,10 +1047,18 @@ class DeviceWatcher:
             if entities.get_entry(registry_id) is not None
         } | self._names
         checked = {d.id for d in self.devices.values() if d.default is not None}
-        for device_id in records.offline_since.keys() - checked:
-            del records.offline_since[device_id]
+        # A device whose `offline` is off or that is left out keeps its outage,
+        # so it is not a new one when it is checked again (#200, #216).
+        for device_id in records.offline_since.keys() - self.devices.keys():
+            if device_id not in records.known or device_id not in self.left_out:
+                del records.offline_since[device_id]
         network = {d.id for d in self.devices.values() if d.has_dropouts}
-        for kept in (records.dropouts, records.dropouts_since, self._last_network):
+        for kept in (
+            records.dropouts,
+            records.dropouts_since,
+            records.dropouts_over,
+            self._last_network,
+        ):
             for device_id in kept.keys() - network:
                 del kept[device_id]
         for device_id in records.access_point.keys() - self.devices.keys():
@@ -1013,13 +1112,41 @@ class DeviceWatcher:
     def _update_integrations(self, now: datetime) -> None:
         entry_ids = {d.config_entry_id for d in self.devices.values()}
         for entry_id in entry_ids:
-            entry = self.hass.config_entries.async_get_entry(entry_id)
-            if entry is not None and entry.state in NOT_LOADED:
-                self._not_loaded.setdefault(entry_id, now)
-            else:
+            since = causes.not_loaded_since(
+                self._entry_state(entry_id), self._not_loaded.get(entry_id), now
+            )
+            if since is None:
                 self._not_loaded.pop(entry_id, None)
+            else:
+                self._not_loaded[entry_id] = since
         for entry_id in self._not_loaded.keys() - entry_ids:
             del self._not_loaded[entry_id]
+        alone = {
+            d.config_entry_id
+            for d in self.devices.values()
+            if d.default is not None and self._alone(d)
+        }
+        self._whole = causes.whole(
+            (domain, self._not_loaded.get(entry_id))
+            for entry_id in alone
+            # A disabled entry does not count (#142).
+            if self._entry_state(entry_id) is not None
+            and (domain := self._domain(entry_id)) is not None
+        )
+
+    @callback
+    def _entry_state(self, entry_id: str) -> str | None:
+        """The state of a config entry, None when it is removed or disabled:
+        that ends its time not loaded (#142)."""
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.disabled_by is not None:
+            return None
+        return entry.state.value
+
+    @callback
+    def _domain(self, entry_id: str) -> str | None:
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        return None if entry is None else entry.domain
 
     @callback
     def _update_parents(self) -> None:
@@ -1128,11 +1255,14 @@ class DeviceWatcher:
             for d in self.devices.values()
             if d.config_entry_id in self._not_loaded.keys() | not_loaded_before
         }
+        self._track_unchecked(dt_util.utcnow())
         changed = self._judge(
             records.offline_since.keys()
             | self._pending
             | records.dropouts.keys()
             | records.dropouts_since.keys()
+            # A problem that is over is shown for 24 hours (ADR-0014).
+            | records.dropouts_over.keys()
             | records.fault_since.keys()
             # A connection or app sensor's check appears after 7 days (#98, #99).
             | self._learning
@@ -1174,14 +1304,20 @@ class DeviceWatcher:
         if device.default is not None:
             results[OFFLINE] = self._offline(device, now)
             since = self._not_loaded.get(device.config_entry_id)
+            if self._alone(device):
+                # An entry with one device is that device: `offline` judges
+                # it as usual (#50), unless all entries of its integration
+                # are not loaded; a critical one still speaks at once (#142).
+                since = (
+                    None
+                    if device.default.level is Level.CRITICAL
+                    else self._whole.get(self._domain(device.config_entry_id) or "")
+                )
             if (
                 since is not None
                 and now - since >= INTEGRATION_AFTER
                 # Between two ticks the entry may have loaded again.
                 and self._entry_not_loaded(device)
-                # An entry with one device is that device: `offline` judges
-                # it as usual (#50).
-                and not self._alone(device)
             ):
                 # Its devices say nothing now; no device is named after it
                 # (#46).
@@ -1288,10 +1424,11 @@ class DeviceWatcher:
         starts: dict[str, datetime] = {}
         results = {}
         # One loss is one problem: `offline` speaks while it waits or has one
-        # (ADR-0008, amendment 2026-12-31, section 1).
+        # (ADR-0008, amendment 2026-12-31, section 1). With `offline` off the
+        # outage stays quiet rather than coming back as a lost connection
+        # (#132).
         offline_now = (
-            device.default is not None
-            and any(f.fault.connection for f in device.faults)
+            any(f.fault.connection for f in device.faults)
             and self._is_offline(device) is True
         )
         learning = False
@@ -1387,6 +1524,22 @@ class DeviceWatcher:
         moments = dropouts.recent(kept, now)
         old_since = records.dropouts_since.get(device.id)
         since = dropouts.problem_since(moments, old_since, now, rule.limit)
+        over = records.dropouts_over.get(device.id)
+        if since is not None and old_since is None:
+            # A new problem is shown as such, not as the one that was over.
+            over = None
+        elif since is None and old_since is not None and kept:
+            # Over by itself, 3 hours after the last dropout; a changed number
+            # or `off` does not come here (ADR-0014 section 5).
+            over = (old_since, max(kept))
+        if over is not None and now - over[1] >= dropouts.SHOWN:
+            over = None
+        if over != records.dropouts_over.get(device.id):
+            if over is None:
+                records.dropouts_over.pop(device.id, None)
+            else:
+                records.dropouts_over[device.id] = over
+            self._store.async_delay_save(records)
         if moments != kept or since != old_since:
             if moments:
                 records.dropouts[device.id] = moments
@@ -1408,8 +1561,10 @@ class DeviceWatcher:
 
     @callback
     def _entry_not_loaded(self, device: Device) -> bool:
-        entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
-        return entry is not None and entry.state in NOT_LOADED
+        entry_id = device.config_entry_id
+        return causes.not_loaded(
+            self._entry_state(entry_id), self._not_loaded.get(entry_id)
+        )
 
     @callback
     def _is_offline(self, device: Device) -> bool | None:
@@ -1438,6 +1593,49 @@ class DeviceWatcher:
             (v for e, v in values.items() if e not in lost),
             (v for e, v in values.items() if e in lost),
         )
+
+    @callback
+    def _track_unchecked(self, now: datetime) -> None:
+        """What happens to a stored outage while nobody looks: `offline` is
+        off or the device is left out (#200, #216).
+
+        It ends when the device is back, or when it cannot be known that it
+        stayed away. A state is compared with the moment nobody looked
+        anymore, not with the start of the outage: a restart of Home
+        Assistant during the outage gives every state a new moment.
+        """
+        records = self._records
+        before = dict(records.unwatched)
+        for device_id in records.unwatched.keys() - records.offline_since.keys():
+            del records.unwatched[device_id]
+        for device_id in list(records.offline_since):
+            device = self.devices.get(device_id)
+            if device is None:
+                # Left out: judged when it is checked again.
+                records.unwatched.setdefault(device_id, now)
+                continue
+            watched = device.default is not None
+            if watched and device_id not in records.unwatched:
+                continue
+            from_then = records.unwatched.setdefault(device_id, now)
+            over = any(
+                (state := self.hass.states.get(e)) is not None
+                and state.last_changed > from_then
+                for e in device.followed
+            )
+            if watched:
+                del records.unwatched[device_id]
+            else:
+                count_from = self._count_from(device.config_entry_id)
+                if count_from is None or now < count_from:
+                    continue
+                over = over or self._is_offline(device) is not True
+            if over:
+                del records.offline_since[device_id]
+                records.unwatched.pop(device_id, None)
+                self._store.async_delay_save(records)
+        if records.unwatched != before:
+            self._store.async_delay_save(records)
 
     @callback
     def _offline(self, device: Device, now: datetime) -> CheckResult:

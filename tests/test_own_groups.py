@@ -4,15 +4,17 @@ and the gear of an automatic group (ADR-0010 sections 1 and 2, #85)."""
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.dead_parrot import groups
+from custom_components.dead_parrot import group_edit, groups
 from custom_components.dead_parrot.const import DOMAIN
 from custom_components.dead_parrot.settings import Setting
 
@@ -256,6 +258,16 @@ async def test_a_group_needs_a_name_of_its_own(
     )
     assert result["errors"] == {"name": "name_exists"}
     assert set(_own(config_entry)) == {"Garden"}
+
+
+@pytest.mark.parametrize(
+    "name", ["Schlösser", "schlösser", "LOCKS", "wlan", "Wi-Fi", "  Andere Geräte "]
+)
+def test_the_name_of_an_automatic_group_is_taken_in_both_languages(name: str) -> None:
+    # No automatic group has a subentry here: the names come from the tables.
+    entry = SimpleNamespace(subentries={})
+    assert group_edit.name_error(entry, name.strip(), None) == group_edit.NAME_EXISTS
+    assert group_edit.name_error(entry, "Garden", None) is None
 
 
 async def test_a_device_chosen_in_a_second_group_moves(

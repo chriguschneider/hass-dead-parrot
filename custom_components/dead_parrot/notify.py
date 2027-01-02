@@ -6,21 +6,28 @@ entities. Without a target nothing is decided, remembered or sent.
 
 What is sent comes from `messages.py`, the words from `texts.py`. A target
 that fails does not stop the others: a critical message is tried again every
-minute for 30 minutes, a summary for one hour, then a warning in the log,
-once. A chosen target that does not exist is a repair issue.
+minute for 30 minutes, a summary or a question for one hour, then a warning
+in the log, once. A chosen target that does not exist is a repair issue.
+
+A question about a battery change has Yes and No on the companion app; the
+answer comes back as the event `mobile_app_notification_action` (ADR-0002,
+amendment of 2026-12-31). Only the id of an open question is accepted; whoever
+pressed it, the first answer counts (owner, #96).
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_FRIENDLY_NAME
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT as UNIT
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -31,9 +38,10 @@ from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_time_interval,
 )
+from homeassistant.loader import IntegrationNotLoaded, async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
-from . import messages, texts
+from . import messages, questions, texts
 from .checks import BATTERY
 from .const import (
     CONF_LANGUAGE,
@@ -45,7 +53,7 @@ from .const import (
     LANGUAGE_AUTO,
     SIGNAL_HEALTH,
 )
-from .messages import CLEAR, CRITICAL, OVER, SUMMARY, Message
+from .messages import CLEAR, CRITICAL, OVER, QUESTION, SUMMARY, Message, Problem
 from .store import MessagesStore
 
 if TYPE_CHECKING:
@@ -75,6 +83,12 @@ CHANNEL_URGENT = "alarm_stream"
 SUMMARY_TAG = "dead_parrot_summary"
 TEST_TAG = "dead_parrot_test"
 CLEAR_NOTIFICATION = "clear_notification"
+# A button of the companion app fires this event with its `action`; iOS does
+# not send the rest of `data` back, so the action alone names the question
+# (docs/upstream.md, "Buttons").
+EVENT_ACTION = "mobile_app_notification_action"
+ACTION_YES = "dead_parrot_yes_"
+ACTION_NO = "dead_parrot_no_"
 
 
 def options_of(entry: ConfigEntry) -> tuple[tuple[str, ...], messages.Options]:
@@ -92,6 +106,20 @@ def options_of(entry: ConfigEntry) -> tuple[tuple[str, ...], messages.Options]:
         urgent=bool(options.get(CONF_URGENT_BREAKS_THROUGH, True)),
         over=bool(options.get(CONF_SAY_WHEN_OVER, True)),
     )
+
+
+@callback
+def targets_offered(hass: HomeAssistant, chosen: Iterable[str]) -> list[str]:
+    """The notify actions and entities there are, plus those `chosen`: what
+    the options and the page offer."""
+    actions = {
+        f"{NOTIFY}.{name}"
+        for name in hass.services.async_services_for_domain(NOTIFY)
+        # These need an entity or are no phone: not a target of their own.
+        if name not in (SEND_MESSAGE, "persistent_notification")
+    }
+    entities = set(hass.states.async_entity_ids(NOTIFY))
+    return sorted(actions | entities | set(chosen))
 
 
 def language_of(entry: ConfigEntry, hass: HomeAssistant) -> str:
@@ -130,9 +158,30 @@ def companion_data(
             data["push"] = {"sound": {"name": "default", "critical": 1, "volume": 1.0}}
     elif kind == OVER:
         data["channel"] = CHANNEL_CRITICAL
-    elif kind == SUMMARY:
+    elif kind in (SUMMARY, QUESTION):
+        # A question is never critical: it comes with the summary (#96).
         data["channel"] = CHANNEL_SUMMARY
     return data
+
+
+def question_actions(question_id: str, lang: str) -> list[dict[str, str]]:
+    """Yes and No of the companion app for one question."""
+    yes, no = texts.buttons(lang)
+    return [
+        {"action": f"{ACTION_YES}{question_id}", "title": yes},
+        {"action": f"{ACTION_NO}{question_id}", "title": no},
+    ]
+
+
+def parse_action(action: Any) -> tuple[str, bool] | None:
+    """The question id and the answer of a pressed button; None when it is
+    not one of Dead Parrot's."""
+    if not isinstance(action, str):
+        return None
+    for prefix, yes in ((ACTION_YES, True), (ACTION_NO, False)):
+        if action.startswith(prefix) and len(action) > len(prefix):
+            return action[len(prefix) :], yes
+    return None
 
 
 @dataclass
@@ -190,7 +239,21 @@ class Notifier:
         entry.async_on_unload(
             async_track_time_interval(self.hass, self._async_tick, TICK)
         )
+        entry.async_on_unload(
+            self.hass.bus.async_listen(EVENT_ACTION, self._async_answered)
+        )
         entry.async_on_unload(self._async_stop)
+
+    @callback
+    def _async_answered(self, event: Event) -> None:
+        """Yes or No pressed on a phone: the first answer counts, a later one
+        finds no open question and changes nothing (#96)."""
+        if (found := parse_action(event.data.get("action"))) is None:
+            return
+        key, yes = found
+        coordinator = self._coordinator
+        if questions.answer(coordinator.devices.batteries, key, yes, dt_util.utcnow()):
+            coordinator.async_batteries_changed()
 
     @callback
     def _async_stop(self) -> None:
@@ -218,6 +281,9 @@ class Notifier:
         for old, new in moves[self._moves_seen :]:
             messages.move(self.state, old, new)
         self._moves_seen = len(moves)
+        dev_reg = dr.async_get(self.hass)
+        messages.forget(self.state, lambda d: dev_reg.async_get(d) is not None)
+        batteries = self._coordinator.devices.batteries
         decision = messages.decide(
             self.state,
             self._coordinator.health,
@@ -225,6 +291,8 @@ class Notifier:
             now,
             dt_util.get_default_time_zone(),
             self.options,
+            questions=questions.open_questions(batteries, now),
+            entered=questions.entered(batteries, now),
         )
         if messages.to_json(self.state) != before:
             self._store.async_delay_save(self.state)
@@ -248,87 +316,18 @@ class Notifier:
         self._unsub_wake = async_track_point_in_utc_time(self.hass, _wake, moment)
 
     def _names(self, message: Message) -> texts.Names:
-        dev_reg = dr.async_get(self.hass)
-        ent_reg = er.async_get(self.hass)
-        area_reg = ar.async_get(self.hass)
-        own = self._coordinator.devices.settings.own
-        problems = [*message.problems, *(e.problem for e in message.ended)]
-        devices: dict[str, tuple[str, str]] = {}
-        for device_id in {p.device_id for p in problems}:
-            if device_id in own:
-                # An own check without a device: named by its sensor (#54).
-                entity_id = next(
-                    iter(self._coordinator.devices.own_entities(device_id)), None
-                )
-                entity = None if entity_id is None else ent_reg.async_get(entity_id)
-                state = None if entity_id is None else self.hass.states.get(entity_id)
-                area = (
-                    None
-                    if entity is None or entity.area_id is None
-                    else area_reg.async_get_area(entity.area_id)
-                )
-                devices[device_id] = (
-                    texts.display_name(
-                        own[device_id].name if state is None else state.name,
-                        None if area is None else area.name,
-                    ),
-                    "",
-                )
-                continue
-            device = dev_reg.async_get(device_id)
-            if device is None:
-                continue
-            area = (
-                None
-                if device.area_id is None
-                else area_reg.async_get_area(device.area_id)
-            )
-            entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
-            # A child device has no manufacturer or model; reading them logs
-            # a deprecation (docs/upstream.md, "Child devices").
-            main = isinstance(device, dr.DeviceEntry)
-            devices[device_id] = (
-                texts.display_name(
-                    texts.device_name(
-                        device.name_by_user or device.name,
-                        device.manufacturer if main else None,
-                        device.model if main else None,
-                        device_id,
-                    ),
-                    None if area is None else area.name,
-                ),
-                "" if entry is None else entry.domain,
-            )
-        entities = {}
-        units = {}
-        for problem in problems:
-            if problem.entity is not None:
-                state = self.hass.states.get(problem.entity)
-                entities[problem.entity] = (
-                    problem.entity if state is None else state.name
-                )
-                unit = None if state is None else state.attributes.get(UNIT)
-                if isinstance(unit, str):
-                    units[problem.entity] = unit
-        checks = {p.check: own[p.check].name for p in problems if p.check in own}
-        watcher = self._coordinator.devices
-        found = {}
-        for device_id in {p.device_id for p in problems if p.check == BATTERY}:
-            kind = watcher.battery_kind(device_id)
-            last = watcher.batteries.get(device_id).last
-            found[device_id] = (
-                "" if kind is None else kind.text,
-                None if last is None else dt_util.as_local(last).date(),
-            )
-        return texts.Names(devices, entities, units, checks, found)
+        return names_of(
+            self.hass,
+            self._coordinator,
+            _device_ids(message),
+            [*message.problems, *(e.problem for e in message.ended)],
+        )
 
     @callback
     def _async_send_message(self, message: Message, now: datetime) -> None:
         lang = language_of(self._entry, self.hass)
         title, text = texts.render(message, lang, now, self._names(message))
-        device_ids = {p.device_id for p in message.problems} | {
-            e.problem.device_id for e in message.ended
-        }
+        device_ids = _device_ids(message) - set(d for d, _ in message.entered)
         device_id = next(iter(device_ids)) if len(device_ids) == 1 else None
         # An own check without a device has no device page to open (#54).
         dev_reg = dr.async_get(self.hass)
@@ -338,11 +337,17 @@ class Notifier:
         data = companion_data(
             message.kind, tag=tag, urgent=message.urgent, device_id=device_id
         )
+        if message.buttons:
+            data["actions"] = question_actions(message.questions[0].id, lang)
         for target in self.targets:
-            if message.kind == CLEAR and not self._is_companion(target):
+            companion = self._is_companion(target)
+            if message.kind == CLEAR and not companion:
                 # Only the companion app can take a message back.
                 continue
-            outgoing = _Outgoing(target, message.kind, title, text, data, now)
+            body = text
+            if message.buttons and not companion:
+                body = f"{text}\n{texts.answer_on_page(lang)}"
+            outgoing = _Outgoing(target, message.kind, title, body, data, now)
             self.hass.async_create_task(
                 self._async_try(outgoing), f"{DOMAIN} message", eager_start=True
             )
@@ -358,7 +363,9 @@ class Notifier:
                 self._retry.append(outgoing)
                 continue
             limit = (
-                RETRY_SUMMARY_FOR if outgoing.kind == SUMMARY else (RETRY_CRITICAL_FOR)
+                RETRY_SUMMARY_FOR
+                if outgoing.kind in (SUMMARY, QUESTION)
+                else RETRY_CRITICAL_FOR
             )
             if now - outgoing.first > limit:
                 _LOGGER.warning(
@@ -374,11 +381,14 @@ class Notifier:
             self._retry.append(outgoing)
 
     def _is_companion(self, target: str) -> bool:
+        # By the name, not by a registered action: while `mobile_app` reloads
+        # the action is gone for a moment, and a CLEAR or a question must not
+        # be taken for a message to another target then.
         domain, _, name = target.partition(".")
         return (
             domain == NOTIFY
             and name.startswith(MOBILE_APP)
-            and self._kind(target) == "action"
+            and self._kind(target) != "entity"
         )
 
     def _kind(self, target: str) -> str | None:
@@ -467,6 +477,151 @@ class Notifier:
     @callback
     def _remove_issues(self, keep: set[str]) -> None:
         remove_issues(self.hass, keep)
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceName:
+    """A device as the messages and the page name it: its name without the
+    area, the area, its integration and its model."""
+
+    name: str
+    area: str | None
+    domain: str
+    model: str | None
+
+
+@callback
+def device_name_of(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator, device_id: str
+) -> DeviceName | None:
+    """The name of a device, or of an own check without one; None when the
+    device is not in the registry."""
+    ent_reg = er.async_get(hass)
+    area_reg = ar.async_get(hass)
+    own = coordinator.devices.settings.own
+    if device_id in own:
+        # An own check without a device: named by its sensor (#54).
+        entity_id = next(iter(coordinator.devices.own_entities(device_id)), None)
+        entity = None if entity_id is None else ent_reg.async_get(entity_id)
+        state = None if entity_id is None else hass.states.get(entity_id)
+        area = (
+            None
+            if entity is None or entity.area_id is None
+            else area_reg.async_get_area(entity.area_id)
+        )
+        return DeviceName(
+            own[device_id].name if state is None else state.name,
+            None if area is None else area.name,
+            "",
+            None,
+        )
+    device = dr.async_get(hass).async_get(device_id)
+    if device is None:
+        return None
+    lang = language_of(coordinator.config_entry, hass)
+    area = None if device.area_id is None else area_reg.async_get_area(device.area_id)
+    entry = hass.config_entries.async_get_entry(device.config_entry_id)
+    # A child device has no manufacturer or model; reading them logs a
+    # deprecation (docs/upstream.md, "Child devices").
+    main = isinstance(device, dr.DeviceEntry)
+    manufacturer = device.manufacturer if main else None
+    model = device.model if main else None
+    made_by = texts.made_by(manufacturer, model)
+    name = device.name_by_user or device.name
+    return DeviceName(
+        texts.device_name(
+            name,
+            manufacturer,
+            model,
+            None if name or made_by else _entity_name(hass, device),
+            "" if entry is None else _integration_name(hass, entry.domain),
+            lang,
+        ),
+        None if area is None else area.name,
+        "" if entry is None else entry.domain,
+        made_by or None,
+    )
+
+
+def _integration_name(hass: HomeAssistant, domain: str) -> str:
+    """The name of an integration as Home Assistant shows it; its domain while
+    it is not loaded."""
+    try:
+        return async_get_loaded_integration(hass, domain).name
+    except IntegrationNotLoaded:
+        return domain
+
+
+def _entity_name(hass: HomeAssistant, device: dr.DeviceEntry | Any) -> str | None:
+    """The name of one of the entities of a device, the first by entity id.
+    Only those of the device's own integration: our own entities hang on it
+    too."""
+    entities = sorted(
+        (
+            e
+            for e in er.async_entries_for_device(er.async_get(hass), device.id)
+            if e.config_entry_id == device.config_entry_id
+        ),
+        key=lambda e: e.entity_id,
+    )
+    for entity in entities:
+        state = hass.states.get(entity.entity_id)
+        friendly = None if state is None else state.attributes.get(ATTR_FRIENDLY_NAME)
+        if found := entity.name or entity.original_name or friendly:
+            return str(found)
+    return None
+
+
+@callback
+def names_of(
+    hass: HomeAssistant,
+    coordinator: IntegrationCoordinator,
+    device_ids: Iterable[str],
+    problems: Iterable[Problem],
+) -> texts.Names:
+    """What the texts need to name these devices and problems: for the
+    messages and for the page."""
+    problems = list(problems)
+    own = coordinator.devices.settings.own
+    devices: dict[str, tuple[str, str]] = {}
+    for device_id in device_ids:
+        if (found := device_name_of(hass, coordinator, device_id)) is not None:
+            devices[device_id] = (
+                texts.display_name(found.name, found.area),
+                found.domain,
+            )
+    entities = {}
+    units = {}
+    for problem in problems:
+        if problem.entity is not None:
+            state = hass.states.get(problem.entity)
+            entities[problem.entity] = problem.entity if state is None else state.name
+            unit = None if state is None else state.attributes.get(UNIT)
+            if isinstance(unit, str):
+                units[problem.entity] = unit
+    checks = {p.check: own[p.check].name for p in problems if p.check in own}
+    watcher = coordinator.devices
+    batteries = {}
+    for device_id in {p.device_id for p in problems if p.check == BATTERY}:
+        kind = watcher.battery_kind(device_id)
+        last = watcher.batteries.get(device_id).last
+        batteries[device_id] = (
+            "" if kind is None else kind.text,
+            None if last is None else dt_util.as_local(last).date(),
+        )
+    return texts.Names(
+        devices, entities, units, checks, batteries, dt_util.get_default_time_zone()
+    )
+
+
+def _device_ids(message: Message) -> set[str]:
+    """The devices a message names."""
+    return (
+        {p.device_id for p in message.problems}
+        | {e.problem.device_id for e in message.ended}
+        | {q.device for q in message.questions}
+        | {device_id for device_id, _ in message.entered}
+    )
 
 
 @callback

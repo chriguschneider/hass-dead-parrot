@@ -20,7 +20,6 @@ from homeassistant.const import CONF_NAME
 from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import section
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.selector import (
     BooleanSelector,
     DeviceSelector,
@@ -35,12 +34,13 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
-from . import groups
+from . import group_edit, groups
 from .checks import OFFLINE
 from .const import (
     CONF_EXCLUDED_DEVICES,
     CONF_GONE_AFTER,
     CONF_LANGUAGE,
+    CONF_PLAIN,
     CONF_RADIOS,
     CONF_RADIOS_OFF,
     CONF_SAY_WHEN_OVER,
@@ -59,11 +59,10 @@ from .const import (
     SECTION_MESSAGES,
     SHARED_MIN_DEVICES_RANGE,
 )
-from .coordinator import IntegrationCoordinator, own_groups
+from .coordinator import IntegrationCoordinator
+from .notify import targets_offered
 from .settings import GROUP, MAX_AFTER, Key, Setting
 
-NOTIFY = "notify"
-SEND_MESSAGE = "send_message"
 # The fields of a group, named as the entities on its page.
 CONF_WHEN_OFFLINE = "when_offline"
 CONF_OFFLINE_AFTER = "offline_after"
@@ -114,19 +113,6 @@ class IntegrationOptionsFlow(OptionsFlow):
     The "weaker than usual" rule has no option on purpose (ADR-0003).
     """
 
-    def _targets(self) -> list[str]:
-        """The notify actions and entities there are, plus those chosen."""
-        hass = self.hass
-        actions = {
-            f"{NOTIFY}.{name}"
-            for name in hass.services.async_services_for_domain(NOTIFY)
-            # These need an entity or are no phone: not a target of their own.
-            if name not in (SEND_MESSAGE, "persistent_notification")
-        }
-        entities = set(hass.states.async_entity_ids(NOTIFY))
-        chosen = set(self.config_entry.options.get(CONF_TARGETS, ()))
-        return sorted(actions | entities | chosen)
-
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -163,6 +149,12 @@ class IntegrationOptionsFlow(OptionsFlow):
                         == LANGUAGE_AUTO
                         else {CONF_LANGUAGE: language}
                     )
+                    # Not in the form: what `set_page` set stays.
+                    | (
+                        {CONF_PLAIN: True}
+                        if self.config_entry.options.get(CONF_PLAIN)
+                        else {}
+                    )
                 )
 
         schema = vol.Schema(
@@ -193,7 +185,12 @@ class IntegrationOptionsFlow(OptionsFlow):
                             # messages at all (ADR-0008 section 7).
                             vol.Optional(CONF_TARGETS): SelectSelector(
                                 SelectSelectorConfig(
-                                    options=self._targets(),
+                                    options=targets_offered(
+                                        self.hass,
+                                        self.config_entry.options.get(
+                                            CONF_TARGETS, ()
+                                        ),
+                                    ),
                                     multiple=True,
                                     custom_value=True,
                                     mode=SelectSelectorMode.DROPDOWN,
@@ -264,16 +261,7 @@ class GroupSubentryFlow(ConfigSubentryFlow):
         return entry.runtime_data.coordinator
 
     def _name_error(self, name: str, group_id: str | None) -> str | None:
-        """Why a name cannot be taken: empty, or the name of another group."""
-        if not name:
-            return "no_name"
-        taken = {
-            subentry.title.strip().casefold()
-            for subentry in self._get_entry().subentries.values()
-            if subentry.subentry_type == groups.SUBENTRY_TYPE
-            and subentry.subentry_id != group_id
-        }
-        return "name_exists" if name.casefold() in taken else None
+        return group_edit.name_error(self._get_entry(), name, group_id)
 
     def _schema(
         self, coordinator: IntegrationCoordinator, own: bool, group_id: str | None
@@ -313,22 +301,15 @@ class GroupSubentryFlow(ConfigSubentryFlow):
         coordinator: IntegrationCoordinator,
         device_ids: list[str],
         group_id: str | None,
-    ) -> None:
-        """A device chosen here leaves the group of one's own it was in."""
-        entry = self._get_entry()
-        others = {
-            subentry_id: chosen
-            for subentry_id, chosen in own_groups(entry).items()
-            if subentry_id != group_id
-        }
-        changed = groups.without(others, device_ids, coordinator.devices.main_of)
-        for subentry_id, kept in changed.items():
-            subentry = entry.subentries[subentry_id]
-            self.hass.config_entries.async_update_subentry(
-                entry,
-                subentry,
-                data={**subentry.data, groups.DEVICES: list(kept)},
-            )
+    ) -> list[str]:
+        """The devices chosen, each once; each leaves the group of one's own
+        it was in."""
+        main_of = coordinator.devices.main_of
+        device_ids = group_edit.chosen_once(device_ids, main_of)
+        group_edit.take_devices(
+            self.hass, self._get_entry(), main_of, device_ids, group_id
+        )
+        return device_ids
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -348,7 +329,7 @@ class GroupSubentryFlow(ConfigSubentryFlow):
                 unique_id = uuid4().hex
                 if given.given():
                     coordinator.new_groups[unique_id] = given
-                self._take_devices(coordinator, device_ids, None)
+                device_ids = self._take_devices(coordinator, device_ids, None)
                 return self.async_create_entry(
                     title=name,
                     data={groups.DEVICES: device_ids},
@@ -401,8 +382,8 @@ class GroupSubentryFlow(ConfigSubentryFlow):
                         translation_domain=HOMEASSISTANT_DOMAIN,
                     )
                 device_ids = list(user_input.get(groups.DEVICES, []))
-                self._take_devices(coordinator, device_ids, group_id)
-                self._rename(group_id, name)
+                device_ids = self._take_devices(coordinator, device_ids, group_id)
+                group_edit.rename(self.hass, self._get_entry(), group_id, name)
                 return self.async_update_and_abort(
                     self._get_entry(),
                     subentry,
@@ -417,16 +398,6 @@ class GroupSubentryFlow(ConfigSubentryFlow):
             errors=errors,
             description_placeholders={"name": subentry.title},
         )
-
-    def _rename(self, group_id: str, name: str) -> None:
-        """The device of the group is named after it; a name the user gave
-        the device wins anyway."""
-        dev_reg = dr.async_get(self.hass)
-        device = dev_reg.async_get_device_by_identifier(
-            (DOMAIN, group_id), self._entry_id
-        )
-        if device is not None and device.name != name:
-            dev_reg.async_update_device(device.id, name=name)
 
 
 def _current(

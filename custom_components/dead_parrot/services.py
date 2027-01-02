@@ -1,16 +1,21 @@
 """Actions `accept`, `confirm` and `get_devices`, and for administrators
 `set_check`, `reset_check`, `mute`, `unmute` and `get_settings` (#50),
 `test_message` (#52), `set_own_check` and `remove_own_check` (#54),
-`set_battery` and `get_batteries` (#74)."""
+`set_battery` and `get_batteries` (#74), `answer_battery_change` (#145),
+`set_messages` (#155), `set_group` and `remove_group` (#156) and `set_page`
+(#185)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date, datetime, time, timedelta
+from types import MappingProxyType
 from typing import Any
+from uuid import uuid4
 
 import voluptuous as vol
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -26,7 +31,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 
-from . import batteries, groups, questions, settings
+from . import batteries, group_edit, groups, questions, settings
 from .checks import (
     BATTERY,
     DROPOUTS,
@@ -39,12 +44,24 @@ from .checks import (
 )
 from .checks.value import NUMBERS
 from .checks.value import Rule as ValueRule
-from .const import DOMAIN, unit_of
+from .const import (
+    CONF_LANGUAGE,
+    CONF_PLAIN,
+    CONF_SAY_WHEN_OVER,
+    CONF_SUMMARY_TIME,
+    CONF_TARGETS,
+    CONF_URGENT_BREAKS_THROUGH,
+    DOMAIN,
+    LANGUAGE_AUTO,
+    LANGUAGES,
+    unit_of,
+)
 from .coordinator import IntegrationCoordinator, IntegrationData
 from .defaults import OTHER_GROUP, VALUE_RULES
 from .devices import Device, FaultSensor, ValueSensor
 from .entity import check_attributes, device_attributes, signal_status, state_of
 from .levels import device_level
+from .notify import targets_offered
 from .settings import (
     AFTER,
     ALL,
@@ -90,6 +107,17 @@ ATTR_TYPE = "type"
 ATTR_QUANTITY = "quantity"
 ATTR_NOTE = "note"
 ATTR_REPLACED = "replaced"
+SERVICE_ANSWER_BATTERY_CHANGE = "answer_battery_change"
+SERVICE_SET_MESSAGES = "set_messages"
+SERVICE_SET_PAGE = "set_page"
+ATTR_CHANGED = "changed"
+SERVICE_SET_GROUP = "set_group"
+SERVICE_REMOVE_GROUP = "remove_group"
+ATTR_DEVICES = groups.DEVICES
+ATTR_FIELDS = "fields"
+# The fields `reset_check` can take back on their own, as the select on the
+# page of a group does (#73).
+RESET_FIELDS = (LEVEL, AFTER)
 
 _TARGET = {
     vol.Required(ATTR_CHECK): cv.string,
@@ -135,13 +163,25 @@ SET_CHECK_SCHEMA = vol.All(
     _limits_in_range,
 )
 
-RESET_CHECK_SCHEMA = vol.Schema(_TARGET)
+RESET_CHECK_SCHEMA = vol.Schema(
+    {
+        **_TARGET,
+        # Only these go back to the default; without it the whole setting
+        # (ADR-0014 section 9).
+        vol.Optional(ATTR_FIELDS): vol.All(
+            cv.ensure_list, [vol.In(RESET_FIELDS)], vol.Length(min=1)
+        ),
+    }
+)
+
+# One device or several, each muted with the same check (ADR-0014 section 9).
+_DEVICE_IDS = vol.All(cv.ensure_list, [cv.string], vol.Length(min=1))
 
 # An own check without a device is muted by its check alone (#54).
 MUTE_SCHEMA = vol.All(
     vol.Schema(
         {
-            vol.Optional(ATTR_DEVICE_ID): cv.string,
+            vol.Optional(ATTR_DEVICE_ID): _DEVICE_IDS,
             vol.Optional(ATTR_CHECK): cv.string,
             # A date alone is read as midnight of that day; without one the
             # mute lasts until unmuted (#73).
@@ -154,7 +194,7 @@ MUTE_SCHEMA = vol.All(
 UNMUTE_SCHEMA = vol.All(
     vol.Schema(
         {
-            vol.Optional(ATTR_DEVICE_ID): cv.string,
+            vol.Optional(ATTR_DEVICE_ID): _DEVICE_IDS,
             vol.Optional(ATTR_CHECK): cv.string,
         }
     ),
@@ -199,6 +239,13 @@ SET_BATTERY_SCHEMA = vol.Schema(
     }
 )
 
+ANSWER_BATTERY_CHANGE_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_DEVICE_ID): cv.string,
+        vol.Required(ATTR_CHANGED): cv.boolean,
+    }
+)
+
 ACCEPT_SCHEMA = vol.All(
     vol.Schema(
         {
@@ -212,6 +259,33 @@ ACCEPT_SCHEMA = vol.All(
 CONFIRM_SCHEMA = vol.Schema({vol.Optional(ATTR_DEVICE_ID): cv.string})
 
 TEST_MESSAGE_SCHEMA = vol.Schema({vol.Optional(URGENT, default=False): cv.boolean})
+
+# The section *Messages* of the options; only the fields given change
+# (ADR-0014 section 9). An empty list of targets is no messages at all.
+SET_MESSAGES_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_TARGETS): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional(CONF_SUMMARY_TIME): cv.time,
+        vol.Optional(CONF_URGENT_BREAKS_THROUGH): cv.boolean,
+        vol.Optional(CONF_SAY_WHEN_OVER): cv.boolean,
+        vol.Optional(CONF_LANGUAGE): vol.In(LANGUAGES),
+    }
+)
+
+# The option of the page (ADR-0014 section 10): no expressions.
+SET_PAGE_SCHEMA = vol.Schema({vol.Required(CONF_PLAIN): cv.boolean})
+
+# A group of one's own (ADR-0014 section 9); level and waiting time stay with
+# `set_check`. An empty list of devices empties the group.
+SET_GROUP_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_GROUP_ID): cv.string,
+        vol.Optional(ATTR_NAME): cv.string,
+        vol.Optional(ATTR_DEVICES): vol.All(cv.ensure_list, [cv.string]),
+    }
+)
+
+REMOVE_GROUP_SCHEMA = vol.Schema({vol.Required(ATTR_GROUP_ID): cv.string})
 
 
 @callback
@@ -281,15 +355,43 @@ def async_setup_services(hass: HomeAssistant) -> None:
         _async_get_batteries,
         supports_response=SupportsResponse.ONLY,
     )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_ANSWER_BATTERY_CHANGE,
+        _async_answer_battery_change,
+        ANSWER_BATTERY_CHANGE_SCHEMA,
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_MESSAGES, _async_set_messages, SET_MESSAGES_SCHEMA
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SET_PAGE, _async_set_page, SET_PAGE_SCHEMA
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_SET_GROUP,
+        _async_set_group,
+        SET_GROUP_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_REMOVE_GROUP, _async_remove_group, REMOVE_GROUP_SCHEMA
+    )
 
 
-def _data(hass: HomeAssistant) -> IntegrationData:
+def _entry(hass: HomeAssistant) -> ConfigEntry[IntegrationData]:
     entry = next(iter(hass.config_entries.async_loaded_entries(DOMAIN)), None)
     if entry is None:
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="not_loaded"
         )
-    return entry.runtime_data
+    return entry
+
+
+def _data(hass: HomeAssistant) -> IntegrationData:
+    return _entry(hass).runtime_data
 
 
 def _coordinator(hass: HomeAssistant) -> IntegrationCoordinator:
@@ -306,6 +408,136 @@ async def _async_test_message(call: ServiceCall) -> ServiceResponse:
     return {"failed": failed}
 
 
+async def _async_set_messages(call: ServiceCall) -> None:
+    """Change the options of the messages as the gear does; every other
+    option stays. A change reloads the entry, as the gear does; the same
+    values do not."""
+    hass = call.hass
+    entry = _entry(hass)
+    given = call.data
+    if not given:
+        raise _refused(Invalid("no_message_field"))
+    options = dict(entry.options)
+    if CONF_TARGETS in given:
+        # A chosen target that is gone may stay chosen; a new one must exist.
+        offered = set(targets_offered(hass, options.get(CONF_TARGETS, ())))
+        for target in given[CONF_TARGETS]:
+            if target not in offered:
+                raise _refused(Invalid("unknown_target", target=target))
+        options[CONF_TARGETS] = list(dict.fromkeys(given[CONF_TARGETS]))
+    if CONF_SUMMARY_TIME in given:
+        # As the time selector of the gear stores it.
+        options[CONF_SUMMARY_TIME] = given[CONF_SUMMARY_TIME].strftime("%H:%M:%S")
+    for key in (CONF_URGENT_BREAKS_THROUGH, CONF_SAY_WHEN_OVER):
+        if key in given:
+            options[key] = given[key]
+    if CONF_LANGUAGE in given:
+        # `auto` is stored as a missing key, as in the gear.
+        if given[CONF_LANGUAGE] == LANGUAGE_AUTO:
+            options.pop(CONF_LANGUAGE, None)
+        else:
+            options[CONF_LANGUAGE] = given[CONF_LANGUAGE]
+    hass.config_entries.async_update_entry(entry, options=options)
+
+
+async def _async_set_page(call: ServiceCall) -> None:
+    """Change the option of the page; every other option stays. Off is stored
+    as a missing key, so the entry of one who updates is the same as a new one.
+    A change does not reload the entry: the page and the sidebar work their
+    content out anew (ADR-0014 section 10)."""
+    hass = call.hass
+    entry = _entry(hass)
+    options = dict(entry.options)
+    if call.data[CONF_PLAIN]:
+        options[CONF_PLAIN] = True
+    else:
+        options.pop(CONF_PLAIN, None)
+    hass.config_entries.async_update_entry(entry, options=options)
+
+
+def _own_group(coordinator: IntegrationCoordinator, given: str) -> ConfigSubentry:
+    """The subentry of a group of one's own; raises `Invalid` for an
+    automatic group, by its id or key, and for none at all."""
+    entry = coordinator.config_entry
+    subentry = entry.subentries.get(given)
+    if subentry is None or subentry.subentry_type != groups.SUBENTRY_TYPE:
+        if given in coordinator.devices.group_ids:
+            raise Invalid("not_own_group", group_id=given)
+        raise Invalid("unknown_group", group_id=given)
+    if groups.row(subentry.data) is not groups.OWN:
+        raise Invalid("not_own_group", group_id=given)
+    return subentry
+
+
+async def _async_set_group(call: ServiceCall) -> ServiceResponse:
+    """Add a group of one's own, or change its name or devices, by the rules
+    of its form (`group_edit`). Nothing reloads the entry."""
+    hass = call.hass
+    coordinator = _coordinator(hass)
+    entry = coordinator.config_entry
+    watcher = coordinator.devices
+    data = call.data
+    group_id = data.get(ATTR_GROUP_ID)
+    try:
+        subentry = None if group_id is None else _own_group(coordinator, group_id)
+        if subentry is not None and not {ATTR_NAME, ATTR_DEVICES} & data.keys():
+            raise Invalid("no_group_field")
+        name = None
+        if ATTR_NAME in data or subentry is None:
+            name = str(data.get(ATTR_NAME, "")).strip()
+            error = group_edit.name_error(entry, name, group_id)
+            if error == group_edit.NO_NAME:
+                raise Invalid("no_group_name")
+            if error == group_edit.NAME_EXISTS:
+                raise Invalid("group_name_exists", name=name)
+        device_ids = None
+        if ATTR_DEVICES in data:
+            for device_id in data[ATTR_DEVICES]:
+                if watcher.main_of(device_id) not in watcher.raw:
+                    raise Invalid("unknown_device", device_id=device_id)
+            device_ids = group_edit.chosen_once(data[ATTR_DEVICES], watcher.main_of)
+    except Invalid as err:
+        raise _refused(err) from err
+    if device_ids is not None:
+        group_edit.take_devices(hass, entry, watcher.main_of, device_ids, group_id)
+    if subentry is None:
+        subentry = ConfigSubentry(
+            data=MappingProxyType({groups.DEVICES: device_ids or []}),
+            subentry_type=groups.SUBENTRY_TYPE,
+            title=str(name),
+            unique_id=uuid4().hex,
+        )
+        hass.config_entries.async_add_subentry(entry, subentry)
+        return {ATTR_GROUP_ID: subentry.subentry_id}
+    if name is not None:
+        group_edit.rename(hass, entry, subentry.subentry_id, name)
+    hass.config_entries.async_update_subentry(
+        entry,
+        subentry,
+        title=subentry.title if name is None else name,
+        data={
+            **subentry.data,
+            groups.DEVICES: (
+                list(groups.chosen(subentry.data)) if device_ids is None else device_ids
+            ),
+        },
+    )
+    return {ATTR_GROUP_ID: subentry.subentry_id}
+
+
+async def _async_remove_group(call: ServiceCall) -> None:
+    """Delete a group of one's own as Home Assistant does: its devices go back
+    to their automatic group, its settings are forgotten."""
+    coordinator = _coordinator(call.hass)
+    try:
+        subentry = _own_group(coordinator, call.data[ATTR_GROUP_ID])
+    except Invalid as err:
+        raise _refused(err) from err
+    call.hass.config_entries.async_remove_subentry(
+        coordinator.config_entry, subentry.subentry_id
+    )
+
+
 async def _async_accept(call: ServiceCall) -> None:
     coordinator = _coordinator(call.hass)
     if (incident_id := call.data.get(ATTR_INCIDENT_ID)) is not None:
@@ -319,21 +551,29 @@ async def _async_accept(call: ServiceCall) -> None:
         return
 
     device_id = call.data[ATTR_DEVICE_ID]
-    registry_id = next(
-        (
-            rid
-            for rid, check in (coordinator.data or {}).items()
-            if check.device_id == device_id
-        ),
-        None,
-    )
-    if registry_id is None:
+    # The page sends the main device; the sensor may sit on another registry
+    # entry of the same device, and there may be several (#194).
+    main = coordinator.devices.main_of(device_id)
+    registry_ids = [
+        rid
+        for rid, check in (coordinator.data or {}).items()
+        if coordinator.devices.main_of(check.device_id) == main
+    ]
+    if not registry_ids:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="unknown_device",
             translation_placeholders={"device_id": device_id},
         )
-    if coordinator.incidents.open_problem(registry_id) is None:
+    registry_id = next(
+        (
+            rid
+            for rid in registry_ids
+            if coordinator.incidents.open_problem(rid) is not None
+        ),
+        None,
+    )
+    if registry_id is None:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
             translation_key="no_open_incident",
@@ -513,7 +753,8 @@ def _needs_level(
     """A check that is not there by default needs a level on its sensor,
     device, group or all devices: `offline` of a device not checked by
     default, an `unset` fault. A group may stay without one: its level is
-    that of its devices. The level is looked up as the device does (#119)."""
+    that of its devices. The level is looked up as the device does (#119);
+    a service only by its own (#138)."""
     if key.id is None or key.scope == GROUP:
         return
     devices = coordinator.devices
@@ -529,6 +770,10 @@ def _needs_level(
         device_id = found[0].id
         group_id = devices.group_of(device_id)[0]
         level = changed.resolve(key.check, device_id, key.id, group_id).level
+    elif key.check == OFFLINE and raw[key.id].service:
+        # Only a level of the service itself switches `offline` on, not one
+        # of its group or all devices (#133, #138).
+        level = changed.checks.get(Key(OFFLINE, DEVICE, key.id), Setting()).level
     elif key.check == OFFLINE:
         group_id, group = devices.group_of(key.id)
         # The library may switch the check on or off for a model (#103).
@@ -536,7 +781,7 @@ def _needs_level(
         from_library = None if found is None else found.level
         if from_library is None:
             # The group of the device decides, one of one's own too.
-            if not raw[key.id].service and group.default is not None:
+            if group.default is not None:
                 return
         elif from_library != OFF:
             return
@@ -595,31 +840,41 @@ async def _async_reset_check(call: ServiceCall) -> None:
             key = Key(check, ALL)
     except Invalid as err:
         raise _refused(err) from err
-    if coordinator.devices.settings.reset(key):
+    found = coordinator.devices.settings
+    if ATTR_FIELDS in data:
+        changed = found.reset_fields(key, *data[ATTR_FIELDS])
+    else:
+        changed = found.reset(key)
+    if changed:
         coordinator.async_settings_changed()
 
 
-def _muted_device(
+def _muted_devices(
     coordinator: IntegrationCoordinator, data: Mapping[str, Any]
-) -> tuple[str, str | None]:
-    """The main id and the check of a mute; the check one the device has.
+) -> tuple[list[str], str | None]:
+    """The main ids and the check of a mute, each main id once; the check one
+    every device has. Raises `Invalid` for the first device that is unknown
+    or lacks the check, so that nothing is muted.
 
     An own check without a device is a device of its own: its check alone
     (#54).
     """
-    device_id = data.get(ATTR_DEVICE_ID)
-    if device_id is None:
+    device_ids = data.get(ATTR_DEVICE_ID)
+    if device_ids is None:
         check = data[ATTR_CHECK]
         if check not in coordinator.health.get(check, {}):
             raise Invalid("check_needs_device", check=check)
-        return check, None
-    main = coordinator.devices.main_of(device_id)
-    if main not in coordinator.health:
-        raise Invalid("unknown_device", device_id=device_id)
+        return [check], None
     check = data.get(ATTR_CHECK)
-    if check is not None and check not in coordinator.health[main]:
-        raise Invalid("check_not_on_device", device_id=device_id, check=check)
-    return main, check
+    mains: dict[str, None] = {}
+    for device_id in device_ids:
+        main = coordinator.devices.main_of(device_id)
+        if main not in coordinator.health:
+            raise Invalid("unknown_device", device_id=device_id)
+        if check is not None and check not in coordinator.health[main]:
+            raise Invalid("check_not_on_device", device_id=device_id, check=check)
+        mains[main] = None
+    return list(mains), check
 
 
 def _moment(value: date | datetime) -> datetime:
@@ -634,28 +889,34 @@ def _moment(value: date | datetime) -> datetime:
 
 async def _async_mute(call: ServiceCall) -> None:
     coordinator = _coordinator(call.hass)
+    found = coordinator.devices.settings
+    until = call.data.get(ATTR_UNTIL)
+    end = settings.FOREVER if until is None else _moment(until)
+    now = dt_util.utcnow()
     try:
-        main, check = _muted_device(coordinator, call.data)
-        until = call.data.get(ATTR_UNTIL)
-        coordinator.devices.settings.mute(
-            main,
-            check,
-            settings.FOREVER if until is None else _moment(until),
-            dt_util.utcnow(),
-        )
+        mains, check = _muted_devices(coordinator, call.data)
+        if end <= now:
+            raise Invalid("in_the_past", until=end.isoformat())
     except Invalid as err:
         raise _refused(err) from err
+    for main in mains:
+        found.mute(main, check, end, now)
+    # Once for the whole list: 200 devices are one recompute.
     coordinator.async_settings_changed()
 
 
 async def _async_unmute(call: ServiceCall) -> None:
+    """Not checked against the devices: a mute of a device that is gone can
+    still be ended."""
     coordinator = _coordinator(call.hass)
-    if (device_id := call.data.get(ATTR_DEVICE_ID)) is None:
-        main, check = call.data[ATTR_CHECK], None
+    if (device_ids := call.data.get(ATTR_DEVICE_ID)) is None:
+        mains, check = [call.data[ATTR_CHECK]], None
     else:
-        main = coordinator.devices.main_of(device_id)
+        mains = list(dict.fromkeys(map(coordinator.devices.main_of, device_ids)))
         check = call.data.get(ATTR_CHECK)
-    if coordinator.devices.settings.unmute(main, check):
+    found = coordinator.devices.settings
+    # A list, not `any()`: every mute is ended, not only up to the first.
+    if any([found.unmute(main, check) for main in mains]):
         coordinator.async_settings_changed()
 
 
@@ -762,8 +1023,26 @@ async def _async_set_battery(call: ServiceCall) -> None:
     if replaced is not None:
         # A detected change left out is taken back (#95).
         questions.replaced_by_hand(found, main, replaced, dt_util.utcnow())
-    coordinator.devices.async_batteries_changed()
-    coordinator.async_update_listeners()
+    coordinator.async_batteries_changed()
+
+
+async def _async_answer_battery_change(call: ServiceCall) -> None:
+    """Yes or No to the open question about a device, as the phone and the
+    buttons answer it (ADR-0011 section 4, ADR-0014 section 9). Unlike the
+    button No, it never takes back a change entered without asking."""
+    coordinator = _coordinator(call.hass)
+    device_id = call.data[ATTR_DEVICE_ID]
+    main = coordinator.devices.main_of(device_id)
+    data = coordinator.devices.batteries
+    now = dt_util.utcnow()
+    if main not in coordinator.devices.raw:
+        raise _refused(Invalid("unknown_device", device_id=device_id))
+    question = questions.open_question(data, main, now)
+    if question is None or not questions.answer(
+        data, question.id, call.data[ATTR_CHANGED], now
+    ):
+        raise _refused(Invalid("no_open_question", device_id=device_id))
+    coordinator.async_batteries_changed()
 
 
 async def _async_get_batteries(call: ServiceCall) -> ServiceResponse:

@@ -125,3 +125,40 @@ def test_an_own_problem_still_counts_in_the_house() -> None:
     unknown = CheckResult(Answer.UNKNOWN)
     assert house_entry([alone["offline"], unknown]) is None
     assert house_entry([CheckResult(Answer.OK)]) is Answer.OK
+
+
+def test_an_attempt_keeps_the_time_not_loaded() -> None:
+    """`setup_in_progress` after a failed setup is an attempt (#142)."""
+    later = T0 + timedelta(minutes=5)
+    assert causes.not_loaded_since("setup_retry", None, T0) == T0
+    assert causes.not_loaded_since("setup_in_progress", T0, later) == T0
+    assert causes.not_loaded_since("setup_retry", T0, later) == T0
+    assert causes.not_loaded_since("migration_error", None, T0) == T0
+    # Every start passes through it without a failure before.
+    assert causes.not_loaded_since("setup_in_progress", None, T0) is None
+    for over in ("loaded", "not_loaded", "unload_in_progress", None):
+        assert causes.not_loaded_since(over, T0, later) is None
+
+
+def test_every_entry_of_an_integration() -> None:
+    """Three or more entries with one device, all not loaded (#142)."""
+    one = T0 + timedelta(minutes=1)
+    two = T0 + timedelta(minutes=2)
+    assert causes.whole([("roborock", T0), ("roborock", two), ("roborock", one)]) == {
+        "roborock": two
+    }
+    assert causes.whole([("roborock", T0), ("roborock", T0), ("roborock", None)]) == {}
+    assert causes.whole([("roborock", T0), ("roborock", T0)]) == {}
+    relays = [("shelly", None)] * 135 + [("shelly", T0)] * 3
+    assert causes.whole(relays) == {}
+
+
+def test_an_integration_is_listed_once_with_its_earliest_start() -> None:
+    now = T0 + timedelta(minutes=20)
+    late = now - timedelta(minutes=14)
+    found = [("hue", T0 + timedelta(minutes=3)), ("hue", T0), ("zha", late)]
+    assert causes.integrations(found, now) == [("hue", T0)]
+    assert causes.integrations(found, now + timedelta(minutes=1)) == [
+        ("hue", T0),
+        ("zha", late),
+    ]

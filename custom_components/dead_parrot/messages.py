@@ -12,19 +12,26 @@ the incidents: a problem is one check of one device.
   device is gone is only cleared.
 - **Once a day:** at the time of the summary, only if a `daily` or `critical`
   problem is there that no summary has named yet. A problem that ended and
-  comes back is new again.
+  comes back is new again. A battery change entered without asking is one
+  line of the next summary that is sent anyway; it never causes one (#96).
+- **A question** about a battery change (#96, ADR-0011 section 4): each open
+  question once, as a notification of its own. At most three a day; more on
+  one day are a single notification that names the first three devices. When
+  a question closes, answered anywhere or after 14 days, its notification is
+  cleared.
 
-The numbers were set by the owner in #52.
+The numbers were set by the owner in #52 and #96.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Any
 
+from .batteries import Question
 from .levels import Answer, CheckResult, Level
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,11 +42,18 @@ BATCH = timedelta(seconds=30)
 # until this long after it: 08:00 until 12:00.
 SUMMARY_LATE = timedelta(hours=4)
 SUMMARY_TIME = time(8, 0)
+# A problem whose check was switched off is remembered this long (#200).
+SILENCED_FOR = timedelta(days=30)
 
 CRITICAL = "critical"
 OVER = "over"
 CLEAR = "clear"
 SUMMARY = "summary"
+QUESTION = "question"
+
+# ADR-0011 section 4, set by the owner in #96: at most three questions a day,
+# each with its own buttons.
+QUESTIONS_A_DAY = 3
 
 # The key of a problem in the summary that is no check of a device: an
 # integration that is not loaded, by domain.
@@ -80,13 +94,30 @@ class Ended:
 
 
 @dataclass(frozen=True, slots=True)
+class Silenced:
+    """A problem that was sent or summarized and whose check is switched off.
+
+    Nothing is said about it (#200). `since` is its start, `sent` whether a
+    critical message had named it, `at` when its check went away. When the
+    check is on again and the same problem is there, it is not new.
+    """
+
+    since: datetime | None
+    sent: bool
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class Message:
     """One message to every target.
 
     `critical` carries the new problems, `over` those that ended, `clear`
     nothing; all three replace the notification with the same `tag`. A
     `summary` carries the new problems, the number of known ones that are
-    still open and the integrations that are not loaded, `(domain, since)`.
+    still open and the integrations that are not loaded, `(domain, since)`,
+    and the battery changes entered without asking, `(device, moment)`. A
+    `question` carries one question, answered with its buttons, or the
+    first three of four or more, without buttons; `total` is how many.
     """
 
     kind: str
@@ -96,6 +127,14 @@ class Message:
     known: int = 0
     integrations: tuple[tuple[str, datetime], ...] = ()
     urgent: bool = False
+    entered: tuple[tuple[str, datetime], ...] = ()
+    questions: tuple[Question, ...] = ()
+    total: int = 0
+
+    @property
+    def buttons(self) -> bool:
+        """A question with Yes and No on the companion app."""
+        return self.kind == QUESTION and self.total == 1
 
 
 @dataclass
@@ -108,6 +147,12 @@ class State:
     `summary_day` the last local day whose summary time was handled.
     `pending` are new critical problems waiting for the 30 seconds, with the
     moment each was first seen; they are not kept over a restart.
+    `asked` are the ids of the questions of each question notification on the
+    phone, by tag; `asked_day` the local day of the last one and
+    `asked_today` how many questions had buttons that day. `told` are the
+    changes entered without asking that a summary has named (#96).
+    `silenced` are the problems named before whose check is switched off
+    for now (#200).
     """
 
     sent: dict[str, dict[Key, Problem]] = field(default_factory=dict)
@@ -115,6 +160,11 @@ class State:
     summarized: dict[Key, datetime | None] = field(default_factory=dict)
     summary_day: date | None = None
     pending: dict[Key, datetime] = field(default_factory=dict)
+    asked: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    asked_day: date | None = None
+    asked_today: int = 0
+    told: set[tuple[str, datetime]] = field(default_factory=set)
+    silenced: dict[Key, Silenced] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +205,60 @@ def move(state: State, old: str, new: str) -> None:
     }
     state.summarized = {key(k): since for k, since in state.summarized.items()}
     state.pending = {key(k): since for k, since in state.pending.items()}
+    state.told = {key(k) for k in state.told}
+    state.silenced = {key(k): v for k, v in state.silenced.items()}
+
+
+def forget(state: State, exists: Callable[[str], bool]) -> None:
+    """Drop what is remembered of a device that is gone (#200)."""
+    state.silenced = {
+        k: v for k, v in state.silenced.items() if k[0] == INTEGRATION or exists(k[0])
+    }
+
+
+def _silence(
+    state: State,
+    health: Mapping[str, Mapping[str, CheckResult]],
+    found: Mapping[Key, Problem],
+    now: datetime,
+) -> None:
+    """Remember the problems whose check went away, and take back those whose
+    check is on again with the same problem (#200).
+
+    A switched-off check ends nothing: it is not reported as over, and when
+    it is on again within the same problem, that problem is not new.
+    """
+    for members in state.sent.values():
+        for key, problem in members.items():
+            if key not in state.silenced and _gone(health, key):
+                state.silenced[key] = Silenced(problem.since, True, now)
+    for key, since in state.summarized.items():
+        if key[0] != INTEGRATION and _gone(health, key):
+            old = state.silenced.get(key)
+            state.silenced[key] = old or Silenced(since, False, now)
+    on_phone = {key for members in state.sent.values() for key in members}
+    back: dict[Key, Problem] = {}
+    for key, kept in list(state.silenced.items()):
+        if now - kept.at >= SILENCED_FOR:
+            del state.silenced[key]
+        elif not _gone(health, key):
+            del state.silenced[key]
+            problem = found.get(key)
+            if (
+                kept.sent
+                and problem is not None
+                and problem.level is Level.CRITICAL
+                and problem.since == kept.since
+                and key not in on_phone
+            ):
+                back[key] = problem
+    if back:
+        first = min(back.values(), key=lambda p: p.key)
+        state.sent[_tag(first, now)] = back
+
+
+def _gone(health: Mapping[str, Mapping[str, CheckResult]], key: Key) -> bool:
+    return key[1] not in health.get(key[0], {})
 
 
 def _counted(result: CheckResult) -> bool:
@@ -221,6 +325,15 @@ def summary_moment(day: date, at: time, tz: tzinfo) -> datetime:
     return datetime.combine(day, at, tzinfo=tz)
 
 
+def last_due(now: datetime, at: time, tz: tzinfo) -> datetime:
+    """The latest summary moment at or before `now`."""
+    local = now.astimezone(tz)
+    moment = summary_moment(local.date(), at, tz)
+    if moment > now:
+        moment = summary_moment(local.date() - timedelta(days=1), at, tz)
+    return moment
+
+
 def decide(
     state: State,
     health: Mapping[str, Mapping[str, CheckResult]],
@@ -228,13 +341,19 @@ def decide(
     now: datetime,
     tz: tzinfo,
     options: Options = Options(),
+    *,
+    questions: Iterable[Question] = (),
+    entered: Iterable[tuple[str, datetime]] = (),
 ) -> Decision:
     """The messages to send now; `state` is updated as if they were sent.
 
     Called after the startup grace only, and only with a target: without
-    one nothing is decided and nothing is remembered.
+    one nothing is decided and nothing is remembered. `questions` are the
+    open questions about battery changes, `entered` the changes entered
+    without asking that can still be taken back (#96).
     """
     found = problems(health)
+    _silence(state, health, found, now)
     messages = _ended(state, health, now, options)
     critical = {k: p for k, p in found.items() if p.level is Level.CRITICAL}
     messages += _critical(state, critical, now, options)
@@ -245,7 +364,10 @@ def decide(
         for name, result in results.items()
         if result.answer is Answer.UNKNOWN
     }
-    messages += _summary(state, found, unknown, integrations, now, tz, options)
+    messages += _summary(
+        state, found, unknown, integrations, tuple(entered), now, tz, options
+    )
+    messages += _questions(state, tuple(questions), now, tz)
     wake_at = min(state.pending.values()) + BATCH if state.pending else None
     return Decision(messages, wake_at)
 
@@ -299,10 +421,13 @@ def _summary(
     found: Mapping[Key, Problem],
     unknown: set[Key],
     integrations: tuple[tuple[str, datetime], ...],
+    entered: tuple[tuple[str, datetime], ...],
     now: datetime,
     tz: tzinfo,
     options: Options,
 ) -> list[Message]:
+    # A change taken back, or older than 30 days, is forgotten.
+    state.told &= set(entered)
     current: dict[Key, datetime | None] = {k: p.since for k, p in found.items()}
     current |= {(INTEGRATION, domain): since for domain, since in integrations}
     # A problem that ended and comes back counts as new. One that answers
@@ -311,12 +436,15 @@ def _summary(
     state.summarized = {
         k: s
         for k, s in state.summarized.items()
-        if k in unknown or (k in current and (k[0] == INTEGRATION or current[k] == s))
+        if k in unknown
+        or k in state.silenced
+        or (k in current and (k[0] == INTEGRATION or current[k] == s))
     }
-    local = now.astimezone(tz)
-    day = local.date()
-    moment = summary_moment(day, options.summary_time, tz)
-    if state.summary_day == day or not moment <= now < moment + SUMMARY_LATE:
+    # The last due time may be yesterday's: a summary at 22:00 is still due at
+    # 00:30, after midnight.
+    moment = last_due(now, options.summary_time, tz)
+    day = moment.astimezone(tz).date()
+    if state.summary_day == day or not now < moment + SUMMARY_LATE:
         return []
     state.summary_day = day
     new = [p for k, p in found.items() if k not in state.summarized]
@@ -327,8 +455,11 @@ def _summary(
     ]
     known = sum(k in state.summarized for k in found)
     state.summarized |= current
+    # An entered change waits for a summary that is sent anyway.
     if not new and not new_integrations:
         return []
+    told = tuple(sorted(set(entered) - state.told))
+    state.told |= set(told)
     new.sort(key=lambda p: (-p.level.rank, p.key))
     return [
         Message(
@@ -336,8 +467,47 @@ def _summary(
             problems=tuple(new),
             known=known,
             integrations=integrations,
+            entered=told,
         )
     ]
+
+
+def question_tag(question: Question) -> str:
+    return f"dead_parrot_question_{question.id}"
+
+
+def _questions(
+    state: State, questions: tuple[Question, ...], now: datetime, tz: tzinfo
+) -> list[Message]:
+    """A notification per new question, or one for four or more; a
+    notification whose questions are all closed is cleared."""
+    open_ids = {q.id for q in questions}
+    messages = []
+    for tag, ids in list(state.asked.items()):
+        if not open_ids & set(ids):
+            del state.asked[tag]
+            messages.append(Message(CLEAR, tag))
+    on_phone = {key for ids in state.asked.values() for key in ids}
+    new = [q for q in questions if q.id not in on_phone]
+    if not new:
+        return messages
+    day = now.astimezone(tz).date()
+    if state.asked_day != day:
+        state.asked_day, state.asked_today = day, 0
+    if state.asked_today + len(new) <= QUESTIONS_A_DAY:
+        state.asked_today += len(new)
+        for question in new:
+            tag = question_tag(question)
+            state.asked[tag] = (question.id,)
+            messages.append(Message(QUESTION, tag, questions=(question,), total=1))
+        return messages
+    # Unique and stable over a restart, as the tag of a critical message.
+    tag = f"dead_parrot_questions_{int(now.timestamp())}"
+    state.asked[tag] = tuple(q.id for q in new)
+    state.asked_today = QUESTIONS_A_DAY
+    shown = tuple(new[:QUESTIONS_A_DAY])
+    messages.append(Message(QUESTION, tag, questions=shown, total=len(new)))
+    return messages
 
 
 # --- stored -----------------------------------------------------------------
@@ -381,6 +551,25 @@ def to_json(state: State) -> dict[str, Any]:
         "summary_day": (
             None if state.summary_day is None else state.summary_day.isoformat()
         ),
+        "asked": {tag: list(ids) for tag, ids in sorted(state.asked.items())},
+        "asked_day": (
+            None if state.asked_day is None else state.asked_day.isoformat()
+        ),
+        "asked_today": state.asked_today,
+        "told": [
+            {"device": device_id, "moment": moment.isoformat()}
+            for device_id, moment in sorted(state.told)
+        ],
+        "silenced": [
+            {
+                "device": device_id,
+                "check": name,
+                "since": None if kept.since is None else kept.since.isoformat(),
+                "sent": kept.sent,
+                "at": kept.at.isoformat(),
+            }
+            for (device_id, name), kept in sorted(state.silenced.items())
+        ],
     }
 
 
@@ -466,6 +655,44 @@ def from_json(data: Any) -> State:
         state.summary_day = None if day is None else date.fromisoformat(day)
     except _UNREADABLE:
         _LOGGER.warning("Dropping an unreadable summary day")
+    asked = data.get("asked")
+    for tag, ids in asked.items() if isinstance(asked, Mapping) else ():
+        if isinstance(ids, list) and ids and all(isinstance(i, str) for i in ids):
+            state.asked[str(tag)] = tuple(ids)
+        else:
+            _LOGGER.warning("Dropping an unreadable question on the phone")
+    try:
+        day = data.get("asked_day")
+        state.asked_day = None if day is None else date.fromisoformat(day)
+        count = data.get("asked_today", 0)
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise TypeError("asked_today")
+        state.asked_today = count
+    except _UNREADABLE:
+        _LOGGER.warning("Dropping an unreadable count of questions")
+        state.asked_day, state.asked_today = None, 0
+    told = data.get("told")
+    for item in told if isinstance(told, list) else ():
+        try:
+            device_id = item["device"]
+            if not isinstance(device_id, str):
+                raise TypeError("device")
+            state.told.add((device_id, _require(_moment(item["moment"]))))
+        except _UNREADABLE:
+            _LOGGER.warning("Dropping an unreadable entered change")
+    silenced = data.get("silenced")
+    for item in silenced if isinstance(silenced, list) else ():
+        try:
+            device_id, name = item["device"], item["check"]
+            if not isinstance(device_id, str) or not isinstance(name, str):
+                raise TypeError("key")
+            state.silenced[(device_id, name)] = Silenced(
+                _moment(item.get("since")),
+                item.get("sent") is True,
+                _require(_moment(item["at"])),
+            )
+        except _UNREADABLE:
+            _LOGGER.warning("Dropping an unreadable silenced problem")
     return state
 
 

@@ -266,6 +266,10 @@ def test_english() -> None:
         (timedelta(hours=47), DE, True, "47 Stunden"),
         (timedelta(days=2), DE, True, "2 Tagen"),
         (timedelta(days=2), DE, False, "2 Tage"),
+        # "seit" and "vor" take the dative: 1 and 2 of hour and day
+        (timedelta(hours=2), DE, True, "2 Stunden"),
+        (timedelta(hours=24), DE, True, "24 Stunden"),
+        (timedelta(days=3), DE, True, "3 Tagen"),
         (timedelta(days=1, hours=23), EN, False, "47 hours"),
         (timedelta(days=3), EN, True, "3 days"),
         (timedelta(minutes=1), EN, True, "1 minute"),
@@ -298,14 +302,44 @@ def test_the_area_is_added_unless_the_name_has_it() -> None:
         (None, "Acme", "TH-1", "Acme TH-1"),
         ("", "Acme", None, "Acme"),
         (None, None, "TH-1", "TH-1"),
-        (None, None, None, "abc123"),
-        (None, "", "", "abc123"),
+        (None, "Acme", "Acme TH-1", "Acme TH-1"),
+        (None, "Acme", "ACME th-1", "ACME th-1"),
+        (None, "Acme", "Acme", "Acme"),
+        (None, "Acme", "Acme-TH1", "Acme-TH1"),
+        (None, "Acm", "Acme TH-1", "Acm Acme TH-1"),
+        (None, "Acme", "Acme1 TH", "Acme Acme1 TH"),
+        (None, "Acme", "BLU Acme", "Acme BLU Acme"),
     ],
 )
 def test_a_device_without_a_name_is_named_by_its_make(
     name: str | None, manufacturer: str | None, model: str | None, expected: str
 ) -> None:
-    assert texts.device_name(name, manufacturer, model, "abc123") == expected
+    for lang in (texts.DE, texts.EN):
+        assert texts.device_name(name, manufacturer, model, None, "MQTT", lang) == (
+            expected
+        )
+
+
+@pytest.mark.parametrize(
+    ("entity", "integration", "de", "en"),
+    [
+        ("Garden Lamp", "MQTT", "Garden Lamp", "Garden Lamp"),
+        (None, "MQTT", "MQTT-Gerät", "MQTT device"),
+        ("", "Shelly", "Shelly-Gerät", "Shelly device"),
+        (None, "", "Gerät", "Device"),
+    ],
+)
+def test_a_device_without_name_make_or_entity_is_named_by_its_integration(
+    entity: str | None, integration: str, de: str, en: str
+) -> None:
+    for manufacturer, model in ((None, None), ("", "")):
+        for lang, expected in ((texts.DE, de), (texts.EN, en)):
+            found = texts.device_name(
+                None, manufacturer, model, entity, integration, lang
+            )
+            assert found == expected
+            # The registry id is never shown (#201).
+            assert "abc123" not in found
 
 
 def test_five_devices_of_one_kind_are_one_line() -> None:
@@ -335,3 +369,222 @@ def test_more_than_eight_lines_are_cut() -> None:
     assert len(lines) == 8
     assert lines[5] == "und 7 weitere"
     assert lines[6:] == ["Nicht geladen: hue", "Weiterhin offen: 2 bekannte Probleme"]
+
+
+# --- the sentence on top of the page (#143) ---------------------------------
+
+H = texts.Headline
+AT = datetime(2026, 12, 10, 8, 12, tzinfo=UTC)
+HEADLINES = [
+    (
+        H(texts.EMPTY),
+        ("Noch nichts zu überwachen", "Nothing to watch yet"),
+        (
+            "Sobald Home Assistant Geräte hat, erscheinen sie hier.",
+            "Devices show here as soon as Home Assistant has some.",
+        ),
+    ),
+    (
+        H(CRITICAL, critical=1),
+        ("1 Gerät braucht dich jetzt", "1 device needs you now"),
+        ("Sonst ist heute nichts zu tun.", "Nothing else to do today."),
+    ),
+    (
+        H(CRITICAL, critical=2, daily=9),
+        ("2 Geräte brauchen dich jetzt", "2 devices need you now"),
+        ("9 weitere kannst du heute ansehen.", "You can look at 9 more today."),
+    ),
+    (
+        H(CRITICAL, critical=2, daily=1, integrations=1),
+        ("2 Geräte brauchen dich jetzt", "2 devices need you now"),
+        (
+            "1 weiteres kannst du heute ansehen. 1 Integration läuft nicht.",
+            "You can look at 1 more today. 1 integration is not running.",
+        ),
+    ),
+    (
+        H(CRITICAL, critical=1, integrations=2),
+        ("1 Gerät braucht dich jetzt", "1 device needs you now"),
+        ("2 Integrationen laufen nicht.", "2 integrations are not running."),
+    ),
+    (
+        H(texts.STARTING, judged_from=AT),
+        ("Home Assistant ist gerade gestartet", "Home Assistant has just started"),
+        ("Geräte werden ab 08:12 beurteilt.", "Devices are judged from 08:12 on."),
+    ),
+    (
+        H(texts.STARTING, missing=6),
+        ("Home Assistant ist gerade gestartet", "Home Assistant has just started"),
+        (
+            "Gleich werden die Geräte beurteilt. 6 sind noch nicht wieder da.",
+            "Devices are judged in a moment. 6 are not back yet.",
+        ),
+    ),
+    (
+        H(texts.STARTING, judged_from=AT, missing=1),
+        ("Home Assistant ist gerade gestartet", "Home Assistant has just started"),
+        (
+            "Geräte werden ab 08:12 beurteilt. 1 ist noch nicht wieder da.",
+            "Devices are judged from 08:12 on. 1 is not back yet.",
+        ),
+    ),
+    (
+        H(texts.UNKNOWN),
+        ("Noch lässt sich kein Gerät beurteilen", "No device can be judged yet"),
+        (
+            "Das dauert nach dem Einrichten einen Moment.",
+            "This takes a moment after setup.",
+        ),
+    ),
+    (
+        H(texts.DAILY, daily=9, integrations=1),
+        ("Nichts Dringendes", "Nothing urgent"),
+        (
+            "9 Geräte solltest du heute ansehen. 1 Integration läuft nicht.",
+            "9 devices to look at today. 1 integration is not running.",
+        ),
+    ),
+    (
+        H(texts.DAILY, daily=1),
+        ("Nichts Dringendes", "Nothing urgent"),
+        ("1 Gerät solltest du heute ansehen.", "1 device to look at today."),
+    ),
+    (
+        H(texts.DAILY, integrations=2),
+        ("Nichts Dringendes", "Nothing urgent"),
+        ("2 Integrationen laufen nicht.", "2 integrations are not running."),
+    ),
+    (
+        H(texts.FINE, things=3, checked=212),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("3 Dinge gut zu wissen.", "3 things good to know."),
+    ),
+    (
+        H(texts.FINE, things=1, checked=212, unknown=4),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "1 Ding gut zu wissen. 4 nicht beurteilbar.",
+            "1 thing good to know. 4 cannot be judged.",
+        ),
+    ),
+    # What "fine" does not cover (#169).
+    (
+        H(texts.FINE, checked=212, unknown=71, muted=5),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "212 Geräte geprüft. 71 nicht beurteilbar, 5 stumm.",
+            "212 devices checked. 71 cannot be judged, 5 muted.",
+        ),
+    ),
+    (
+        H(texts.FINE, checked=212, unknown=71),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "212 Geräte geprüft. 71 nicht beurteilbar.",
+            "212 devices checked. 71 cannot be judged.",
+        ),
+    ),
+    (
+        H(texts.FINE, things=3, checked=212, muted=5),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("3 Dinge gut zu wissen. 5 stumm.", "3 things good to know. 5 muted."),
+    ),
+    (
+        H(texts.FINE, checked=212, unknown=1, muted=1),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "212 Geräte geprüft. 1 nicht beurteilbar, 1 stumm.",
+            "212 devices checked. 1 cannot be judged, 1 muted.",
+        ),
+    ),
+    (
+        H(texts.FINE, checked=1, muted=1),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("1 Gerät geprüft. 1 stumm.", "1 device checked. 1 muted."),
+    ),
+    # Other rows do not name the muted ones.
+    (
+        H(texts.DAILY, daily=1, muted=5),
+        ("Nichts Dringendes", "Nothing urgent"),
+        ("1 Gerät solltest du heute ansehen.", "1 device to look at today."),
+    ),
+    (
+        H(CRITICAL, critical=1, muted=5),
+        ("1 Gerät braucht dich jetzt", "1 device needs you now"),
+        ("Sonst ist heute nichts zu tun.", "Nothing else to do today."),
+    ),
+    (
+        H(texts.FINE, checked=212),
+        ("Alles in Ordnung", "Everything is fine"),
+        ("212 Geräte geprüft.", "212 devices checked."),
+    ),
+    (
+        H(texts.FINE, checked=1, unknown=1),
+        ("Alles in Ordnung", "Everything is fine"),
+        (
+            "1 Gerät geprüft. 1 nicht beurteilbar.",
+            "1 device checked. 1 cannot be judged.",
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize(("found", "titles", "subtitles"), HEADLINES)
+@pytest.mark.parametrize("index", [0, 1])
+def test_headline(
+    found: texts.Headline,
+    titles: tuple[str, str],
+    subtitles: tuple[str, str],
+    index: int,
+) -> None:
+    lang = (DE, EN)[index]
+    names = Names(tz=UTC)
+    assert texts.headline(found, lang, names) == (titles[index], subtitles[index])
+
+
+def test_headline_has_no_sharp_s() -> None:
+    for _, titles, subtitles in HEADLINES:
+        assert "ß" not in titles[0] + subtitles[0]
+
+
+@pytest.mark.parametrize(
+    ("lang", "domains", "title"),
+    [
+        (EN, ("hue",), "1 integration is not running"),
+        (EN, ("hue", "unifi"), "2 integrations are not running"),
+        (DE, ("hue",), "1 Integration läuft nicht"),
+        (DE, ("hue", "unifi"), "2 Integrationen laufen nicht"),
+    ],
+)
+def test_a_summary_of_integrations_alone_has_its_own_title(
+    lang: str, domains: tuple[str, ...], title: str
+) -> None:
+    message = Message(SUMMARY, integrations=tuple((d, NOW) for d in domains))
+    assert render(message, lang, NOW, NAMES)[0] == title
+
+
+def test_integration_subtitle_singular_and_plural() -> None:
+    minutes = timedelta(minutes=13)
+    assert texts.integration_subtitle(1, minutes, DE) == (
+        "Integration läuft nicht · 1 Gerät · seit 13 Minuten"
+    )
+    assert texts.integration_subtitle(3, minutes, EN) == (
+        "integration is not running · 3 devices · for 13 minutes"
+    )
+
+
+def test_integration_reasons_in_german() -> None:
+    assert texts.integration_text(texts.RETRY, ("a", "a", "b"), DE) == (
+        "Home Assistant kann die Integration nicht starten und versucht es weiter. "
+        "Grund laut Home Assistant: «a» Grund laut Home Assistant: «b»"
+    )
+
+
+def test_question_texts_without_levels() -> None:
+    from custom_components.dead_parrot.batteries import Question
+
+    question = Question("q", "d", NOW, True, NOW)
+    assert texts.question_texts(question, EN, NOW, NAMES) == (
+        "Battery replaced on 10 December?",
+        "",
+    )

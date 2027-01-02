@@ -21,6 +21,7 @@ from custom_components.dead_parrot.const import DOMAIN
 from custom_components.dead_parrot.store import SETTINGS_KEY, SETTINGS_VERSION
 
 from .helpers import add_device
+from .test_battery_fault import _ids
 from .test_device_page import LIGHT, LOCK, _call, _choose, _select
 from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
     T0,
@@ -32,7 +33,10 @@ from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
     _since,
     _unmark_sources,
 )
+from .test_no_false_all_clear import DISK, PERCENT
+from .test_notify import PHONE, _options, _phone, _with
 from .test_offline_after import _number
+from .test_own_checks import SERVICE, _named, _until
 
 
 def _group_ids(entry: MockConfigEntry) -> dict[str, str]:
@@ -225,6 +229,83 @@ async def test_critical_for_the_group_reports_after_15_minutes(
     assert _health(hass, lamp).state == "critical"
     assert _since(hass, lamp) == T0
     assert _health(hass, lamp).attributes["checks"]["offline"]["adjusted"] is True
+
+
+async def _server_and_lamp(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> tuple[dr.DeviceEntry, dr.DeviceEntry, list]:
+    phone = _phone(hass)
+    server = _named(
+        hass,
+        _loaded(hass, add_device(hass, "systemmonitor", (DISK,), entry_type=SERVICE)),
+        "Server",
+    )
+    (disk,) = _ids(hass, server)
+    hass.states.async_set(disk, "50", PERCENT)
+    lamp = _loaded(hass, add_device(hass, "hue", (LIGHT,)))
+    await _with(hass, config_entry, _options(PHONE))
+    return server, lamp, phone
+
+
+@pytest.mark.parametrize("target", [{"group_id": "other"}, {}])
+async def test_a_level_for_a_group_or_all_does_not_reach_a_service(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, target
+) -> None:
+    freezer.move_to(T0)
+    server, lamp, phone = await _server_and_lamp(hass, config_entry)
+    assert "server" not in _group_ids(config_entry)
+    await _call(hass, "set_check", check="offline", level="critical", **target)
+
+    assert set(_health(hass, server).attributes["checks"]) == {"value:disk"}
+    assert _select(hass, server).state == "default_off"
+    assert _select(hass, server).attributes["options"][0] == "default_off"
+    assert _select(hass, lamp).state == "default_critical"
+    assert _health(hass, lamp).attributes["checks"]["offline"]["adjusted"] is True
+    _set_all(hass, server, STATE_UNAVAILABLE)
+    await _until(hass, freezer, timedelta(minutes=21))
+    assert set(_health(hass, server).attributes["checks"]) == {"value:disk"}
+    assert phone == []
+
+
+@pytest.mark.parametrize("target", [{"group_id": "other"}, {}])
+async def test_a_waiting_time_alone_needs_a_level_of_the_service_itself(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer, target
+) -> None:
+    freezer.move_to(T0)
+    server, lamp, _ = await _server_and_lamp(hass, config_entry)
+    await _call(hass, "set_check", check="offline", level="critical", **target)
+
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass, "set_check", check="offline", device_id=server.id, after=5)
+    assert err.value.translation_key == "needs_level"
+    assert len((await _call(hass, "get_settings"))["checks"]) == 1
+    # A normal device in the same group takes the level of its group.
+    await _call(hass, "set_check", check="offline", device_id=lamp.id, after=5)
+
+    await _call(
+        hass, "set_check", check="offline", device_id=server.id, level="info", after=5
+    )
+    assert _select(hass, server).state == "info"
+    assert _number(hass, server).state == "5"
+    await _call(hass, "set_check", check="offline", device_id=server.id, after=30)
+    assert _number(hass, server).state == "30"
+    assert _select(hass, server).state == "info"
+
+
+async def test_a_level_for_the_service_itself_switches_offline_on(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    server, _, phone = await _server_and_lamp(hass, config_entry)
+    await _call(
+        hass, "set_check", check="offline", device_id=server.id, level="critical"
+    )
+    offline = _health(hass, server).attributes["checks"]["offline"]
+    assert offline["adjusted"] is True
+    _set_all(hass, server, STATE_UNAVAILABLE)
+    await _until(hass, freezer, timedelta(minutes=21))
+    assert _health(hass, server).attributes["checks"]["offline"]["level"] == "critical"
+    assert [call.data["title"] for call in phone] == ["Server"]
 
 
 async def test_the_actions_know_the_group(

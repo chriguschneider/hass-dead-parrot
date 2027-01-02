@@ -29,6 +29,19 @@ AFTER = timedelta(minutes=15)
 # makes `offline` of its devices `unknown` with this reason.
 INTEGRATION_AFTER = timedelta(minutes=15)
 INTEGRATION = "integration"
+# Set by the owner in #142: an integration whose entries with one device each
+# are all not loaded is the cause once it has at least this many.
+WHOLE = 3
+
+# docs/upstream.md, "Config entries that do not load": the states of a config
+# entry, by their value, that stay so without help. `not_loaded` is part of
+# every start (#46).
+NOT_LOADED = frozenset(
+    {"setup_retry", "setup_error", "migration_error", "failed_unload"}
+)
+# Every new attempt passes through this state; after a state above it does
+# not end the time an entry is not loaded (#142).
+ATTEMPT = "setup_in_progress"
 
 # The problems of what a device hangs on that explain the device's.
 CAUSING = frozenset({OFFLINE, DROPOUTS})
@@ -89,6 +102,78 @@ def track(
             if span.active(now):
                 tracked[device_id] = span
     return tracked
+
+
+def not_loaded(state: str | None, since: datetime | None) -> bool:
+    """Whether a config entry is not loaded; `state` is None for one that is
+    removed or disabled, `since` the start kept of its time not loaded."""
+    return state in NOT_LOADED or (state == ATTEMPT and since is not None)
+
+
+def not_loaded_since(
+    state: str | None, since: datetime | None, now: datetime
+) -> datetime | None:
+    """The start of the time a config entry is not loaded, None once over."""
+    if not not_loaded(state, since):
+        return None
+    return now if since is None else since
+
+
+def whole(entries: Iterable[tuple[str, datetime | None]]) -> dict[str, datetime]:
+    """The domains of which every entry is not loaded, and since when all are.
+
+    `entries` has, for each entry with one device and a checked `offline`,
+    its domain and the start of its time not loaded (None while loaded).
+    Fewer than three such entries are devices, not an integration (#142).
+    """
+    starts: dict[str, list[datetime | None]] = {}
+    for domain, since in entries:
+        starts.setdefault(domain, []).append(since)
+    found = {}
+    for domain, sinces in starts.items():
+        known = [s for s in sinces if s is not None]
+        if len(sinces) >= WHOLE and len(known) == len(sinces):
+            found[domain] = max(known)
+    return found
+
+
+def integrations(
+    entries: Iterable[tuple[str, datetime]], now: datetime
+) -> list[tuple[str, datetime]]:
+    """The integrations not loaded for 15 minutes, each once with its
+    earliest start, by domain."""
+    earliest: dict[str, datetime] = {}
+    for domain, since in entries:
+        if now - since >= INTEGRATION_AFTER:
+            earliest[domain] = min(since, earliest.get(domain, since))
+    return sorted(earliest.items())
+
+
+@dataclass(frozen=True, slots=True)
+class NotRunning:
+    """An integration that is not loaded, from the first minute (ADR-0014
+    section 5): its earliest start, whether `integrations` lists it already,
+    and its config entries."""
+
+    domain: str
+    since: datetime
+    listed: bool
+    entries: tuple[str, ...]
+
+
+def not_running(
+    entries: Iterable[tuple[str, datetime, Iterable[str]]], now: datetime
+) -> list[NotRunning]:
+    """The integrations not loaded, by the rule of `integrations` but without
+    its 15 minutes; `entries` has domain, start and config entry ids."""
+    found: dict[str, tuple[datetime, set[str]]] = {}
+    for domain, since, entry_ids in entries:
+        earliest, ids = found.get(domain, (since, set()))
+        found[domain] = (min(since, earliest), ids | set(entry_ids))
+    return [
+        NotRunning(domain, since, now - since >= INTEGRATION_AFTER, tuple(sorted(ids)))
+        for domain, (since, ids) in sorted(found.items())
+    ]
 
 
 def explain(
