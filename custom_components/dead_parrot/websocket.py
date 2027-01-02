@@ -67,18 +67,31 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import Integration, async_get_integrations
 from homeassistant.util import dt as dt_util
 
-from . import causes, groups, incidents, overview, questions, settings, texts
+from . import (
+    batteries,
+    causes,
+    groups,
+    incidents,
+    overview,
+    questions,
+    settings,
+    texts,
+)
 from .checks import OFFLINE, dropouts
 from .checks.offline import WAITING
 from .const import (
+    CONF_EXCLUDED_DEVICES,
     CONF_LANGUAGE,
     CONF_PLAIN,
+    CONF_RADIOS_OFF,
     CONF_SAY_WHEN_OVER,
+    CONF_SETUP_STEP,
     CONF_SUMMARY_TIME,
     CONF_TARGETS,
     CONF_URGENT_BREAKS_THROUGH,
     DOMAIN,
     LANGUAGE_AUTO,
+    RADIOS,
     SIGNAL_HEALTH,
 )
 from .defaults import GROUP_KEYS
@@ -145,12 +158,24 @@ def _settings(page: Page) -> dict[str, Any]:
     muted = _muted(hass, coordinator, page.now, lang, page.house.plain)
     summary = messages[CONF_SUMMARY_TIME][:5]
     chosen = sum(1 for target in messages[CONF_TARGETS] if target["chosen"])
+    found_devices = _watching(hass, coordinator)
+    found_batteries = _batteries(hass, coordinator)
+    types_missing = sum(1 for b in found_batteries if b["type"] is None)
+    step = coordinator.config_entry.data.get(CONF_SETUP_STEP)
     return {
         "messages": messages,
         "groups": found_groups,
         "muted": muted,
         "page": {CONF_PLAIN: page.house.plain},
+        "devices": found_devices,
+        "batteries": found_batteries,
+        "battery_types": batteries.options(coordinator.devices.battery_types()),
+        "setup": {"pending": step is not None, "step": step or 0},
         "areas": {
+            "devices": texts.devices_line(
+                found_devices["checked"], len(found_devices["left_out"]), lang
+            ),
+            "batteries": texts.batteries_line(types_missing, lang),
             "messages": texts.messages_line(chosen, summary, lang),
             "groups": texts.groups_line(
                 len(found_groups), sum(1 for g in found_groups if g["own"]), lang
@@ -703,6 +728,67 @@ def _messages(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
         CONF_SAY_WHEN_OVER: options.over,
         CONF_LANGUAGE: entry.options.get(CONF_LANGUAGE, LANGUAGE_AUTO),
     }
+
+
+@callback
+def _watching(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator
+) -> dict[str, Any]:
+    """How many devices are checked, those left out that are still in the
+    registry, and every radio with its switch."""
+    options = coordinator.config_entry.options
+    dev_reg = dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+    left_out = []
+    for device_id in options.get(CONF_EXCLUDED_DEVICES, ()):
+        if (device := dev_reg.async_get(device_id)) is None:
+            continue
+        area = (
+            None if device.area_id is None else area_reg.async_get_area(device.area_id)
+        )
+        left_out.append(
+            {
+                "device_id": device_id,
+                "name": device.name_by_user or device.name or device_id,
+                "room": None if area is None else area.name,
+            }
+        )
+    left_out.sort(key=lambda d: (d["name"].casefold(), d["device_id"]))
+    off = options.get(CONF_RADIOS_OFF, ())
+    return {
+        "checked": len(coordinator.devices.raw),
+        "left_out": left_out,
+        "radios": [{"radio": radio, "on": radio not in off} for radio in RADIOS],
+    }
+
+
+@callback
+def _batteries(
+    hass: HomeAssistant, coordinator: IntegrationCoordinator
+) -> list[dict[str, Any]]:
+    """Every checked device with a battery and the type it needs."""
+    watcher = coordinator.devices
+    result = []
+    for device_id, device in watcher.raw.items():
+        if (
+            not device.battery
+            or (found := device_name_of(hass, coordinator, device_id)) is None
+        ):
+            continue
+        kind = watcher.battery_kind(device_id)
+        result.append(
+            {
+                "device_id": device_id,
+                "name": found.name,
+                "room": found.area,
+                "type": None if kind is None else kind.type,
+                "quantity": None if kind is None else kind.quantity,
+                # null when entered by hand, else where the type comes from.
+                "source": None if kind is None else kind.source,
+            }
+        )
+    result.sort(key=lambda b: (b["name"].casefold(), b["device_id"]))
+    return result
 
 
 def _minutes(after: timedelta) -> int:

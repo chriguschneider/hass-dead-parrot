@@ -61,6 +61,7 @@ def unit_of(radio: str) -> str:
     """The unit of a radio's signal, as its sensor reports it."""
     return UNIT_LQI if radio == RADIO_ZIGBEE else UNIT_DBM
 
+
 # docs/upstream.md, "Signal sensors in the registries": the RSSI sensor of a
 # Z-Wave node. The controller's background noise has other translation keys
 # (`signal_noise`, `avg_signal_noise`) and is left out.
@@ -76,6 +77,11 @@ CONF_RADIOS_OFF = "radios_off"
 CONF_EXCLUDED_DEVICES = "excluded_devices"
 CONF_GONE_AFTER = "gone_after"
 CONF_SHARED_MIN_DEVICES = "shared_min_devices"
+# Not an option: the key of `entry.data` that only a new installation has, the
+# step (1 to 5) it is at, until the five steps are finished (ADR-0014
+# section 8).
+CONF_SETUP_STEP = "setup_step"
+SETUP_STEPS = 5
 
 # Messages (ADR-0008 section 7, #52): kept flat in the options, shown in a
 # section of their own.

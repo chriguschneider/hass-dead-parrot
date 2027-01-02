@@ -238,6 +238,37 @@ set_page:
       required: true
       selector:
         boolean:
+set_watching:
+  fields:
+    leave_out:
+      selector:
+        device:
+          multiple: true
+    check_again:
+      selector:
+        device:
+          multiple: true
+    radios:
+      example: '["wifi", "zigbee"]'
+      selector:
+        select:
+          multiple: true
+          options:
+            - wifi
+            - bluetooth
+            - zwave
+            - zigbee
+set_setup:
+  fields:
+    step:
+      selector:
+        number:
+          min: 1
+          max: 5
+          mode: box
+    done:
+      selector:
+        boolean:
 set_group:
   fields:
     group_id:

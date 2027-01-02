@@ -46,6 +46,7 @@ from .checks import BATTERY
 from .const import (
     CONF_LANGUAGE,
     CONF_SAY_WHEN_OVER,
+    CONF_SETUP_STEP,
     CONF_SUMMARY_TIME,
     CONF_TARGETS,
     CONF_URGENT_BREAKS_THROUGH,
@@ -270,6 +271,11 @@ class Notifier:
     @callback
     def _async_evaluate(self, *_: Any) -> None:
         if not self.targets or self._coordinator.data is None:
+            return
+        # A new installation sends nothing, and marks nothing as sent, until
+        # its five steps are finished; then `SIGNAL_HEALTH` looks at once
+        # (ADR-0014 section 8).
+        if CONF_SETUP_STEP in self._entry.data:
             return
         now = dt_util.utcnow()
         # Nothing is sent during the startup grace (#52).

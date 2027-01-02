@@ -44,6 +44,7 @@ from .const import (
     CONF_RADIOS,
     CONF_RADIOS_OFF,
     CONF_SAY_WHEN_OVER,
+    CONF_SETUP_STEP,
     CONF_SHARED_MIN_DEVICES,
     CONF_SUMMARY_TIME,
     CONF_TARGETS,
@@ -102,7 +103,11 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(title="Dead Parrot", data={})
+            # Only a new installation is pending: an entry without the key is
+            # set up (ADR-0014 section 8).
+            return self.async_create_entry(
+                title="Dead Parrot", data={CONF_SETUP_STEP: 1}
+            )
         return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
 
 
@@ -122,6 +127,16 @@ class IntegrationOptionsFlow(OptionsFlow):
                 errors[CONF_RADIOS] = "no_radio"
             else:
                 given = user_input[SECTION_MESSAGES]
+                # Who uses the gear has set it up (ADR-0014 section 8).
+                if CONF_SETUP_STEP in self.config_entry.data:
+                    self.hass.config_entries.async_update_entry(
+                        self.config_entry,
+                        data={
+                            k: v
+                            for k, v in self.config_entry.data.items()
+                            if k != CONF_SETUP_STEP
+                        },
+                    )
                 return self.async_create_entry(
                     data={
                         # What is off: a radio added later is on (#62).

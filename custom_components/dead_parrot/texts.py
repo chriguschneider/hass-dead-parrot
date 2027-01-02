@@ -1346,6 +1346,25 @@ def groups_line(count: int, own: int, lang: str) -> str:
     return text
 
 
+def devices_line(checked: int, left_out: int, lang: str) -> str:
+    """What is watched: "42 geprüft, 5 ausgelassen"."""
+    if lang == DE:
+        return f"{checked} geprüft, {left_out} ausgelassen"
+    return f"{checked} checked, {left_out} left out"
+
+
+def batteries_line(missing: int, lang: str) -> str:
+    """What is missing of the battery types: "2 Typen fehlen"."""
+    if not missing:
+        return "alle Typen eingetragen" if lang == DE else "every type entered"
+    return _counted(
+        missing,
+        lang,
+        ("1 Typ fehlt", "{n} Typen fehlen"),
+        ("1 type missing", "{n} types missing"),
+    )
+
+
 def muted_line(count: int, lang: str) -> str:
     """What is muted: "2 Probleme"; "nichts" without a mute."""
     if not count:
