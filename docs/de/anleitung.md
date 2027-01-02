@@ -686,6 +686,47 @@ data:
     critical: 90
 ```
 
+### Updates
+
+Die Prüfung `update` sagt, ob die Updates eines Geräts automatisch installiert
+werden dürfen und wie lange eine neue Version zuerst wartet
+([ADR-0013](../adr/0013-updates-one-after-the-other.md)). Dead Parrot
+installiert nie selbst etwas; vorerst zeigt sich die Einstellung nur in `mode`
+von `dead_parrot.get_updates`.
+
+| Feld | Bedeutung |
+|---|---|
+| `install` | `automatic` oder `manual`. |
+| `wait` | Ganze Tage, die eine Version wartet, bevor sie installiert werden darf, 0 bis 60. |
+| `level` | `critical`, `daily`, `info` oder `off`: die Stufe eines fehlgeschlagenen Updates (später). |
+
+- Sie lässt sich für ein Gerät, eine Gruppe (eine automatische mit ihrem
+  Schlüssel, eine eigene mit ihrer ID) oder alle Geräte setzen. Jedes Feld
+  kommt vom ersten, das es setzt: Gerät, Gruppe, alle; sonst `manual`, 7 Tage
+  und `daily`. `after`, `limits`, `count` und `urgent` werden für `update`
+  abgelehnt, `install` und `wait` für jede andere Prüfung. Ein Gerät ohne
+  Update-Entität hat keine Prüfung `update`.
+- **Am Anfang ist alles `manual`,** auch nach einem Update von Dead Parrot mit
+  früher gespeicherten Einstellungen: Kein Gerät wird aktualisiert, nur weil
+  Dead Parrot installiert oder aktualisiert wurde.
+- **Manche Geräte sind nie automatisch,** was auch eingestellt ist: Schlösser,
+  Garagentore und Tore, Ventile, Thermostate und Warmwasserbereiter sowie jedes
+  Gerät, das nicht zu einer bekannten Integration gehört oder an dem andere
+  hängen. In einer Gruppe auf `automatic` bleibt ein solches Gerät `manual`,
+  und `why` von `get_updates` nennt den Grund; die anderen Geräte sind
+  `automatic`.
+- Die Gruppen auf der Seite in der Seitenleiste zeigen weiterhin nur `offline`.
+
+```yaml
+# Jedes Z-Wave-Gerät der Gartengruppe wartet 3 Tage und darf dann automatisch sein.
+action: dead_parrot.set_check
+data:
+  check: update
+  group_id: 0123456789abcdef0123456789abcdef  # Garten
+  install: automatic
+  wait: 3
+```
+
 ### Bekanntes stummschalten
 
 `dead_parrot.mute` schaltet ein ganzes Gerät oder eine seiner Prüfungen
@@ -941,8 +982,8 @@ angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:
 | `dead_parrot.accept` | Administratoren: «Das ist jetzt normal» für einen Vorfall (`incident_id`) oder ein Gerät (`device_id`). Eine Automation hat keinen Benutzer und darf sie aufrufen. |
 | `dead_parrot.confirm` | Administratoren: «Dieses Gerät kenne ich»: ein neues Gerät (`device_id`) oder ohne Gerät alle neuen. Eine Automation hat keinen Benutzer und darf sie aufrufen. |
 | `dead_parrot.get_devices` | Gibt jedes überwachte Gerät zurück, mit `device_id`, `name`, `area`, `health` (der Zustand seines Zustandssensors, `null` für unbekannt), `new`, `muted` (`true`, solange das ganze Gerät stumm ist), `muted_until` (null, wenn es nicht oder ohne Ende stumm ist) und `checks` wie auf dem Zustandssensor. Ein Gerät mit Signalsensor hat dazu `signal`: `radio`, `entity`, `usual`, `spread`, `current`, `unit` (`dBm`, oder `lqi` bei Zigbee) und `status` (`normal`, `better`, `weaker`, `gone`, `learning`, so wie der Sensor der Vorfälle es zählt). |
-| `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungs- oder Wertsensor (`entity_id`), ein Gerät (`device_id`), eine Gruppe (`group_id`, die ID ihres Untereintrags oder ihr Schlüssel; nur `offline`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`. Ersetzt nur die angegebenen Felder. |
-| `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät, eine Gruppe (`group_id`) oder alle entfernen. Mit `fields` (`level`, `after` oder beide) gehen nur diese auf den Standard zurück, der Rest der Einstellung bleibt. |
+| `dead_parrot.set_check` | Administratoren: eine Prüfung (`check`) für einen Störungs- oder Wertsensor (`entity_id`), ein Gerät (`device_id`), eine Gruppe (`group_id`, die ID ihres Untereintrags oder ihr Schlüssel; nur `offline` und `update`) oder alle ändern, mit `level`, `after`, `limits`, `count`, `urgent`, und für `update` `install` und `wait`. Ersetzt nur die angegebenen Felder. |
+| `dead_parrot.reset_check` | Administratoren: die Einstellung einer Prüfung für einen Störungs- oder Wertsensor, ein Gerät, eine Gruppe (`group_id`) oder alle entfernen. Mit `fields` (`level`, `after`, `install`, `wait`; eines oder mehrere) gehen nur diese auf den Standard zurück, der Rest der Einstellung bleibt. |
 | `dead_parrot.mute` | Administratoren: ein Gerät (`device_id`, eines oder eine Liste) oder eine seiner Prüfungen (`check`, dieselbe auf jedem Gerät der Liste) bis `until` stummschalten, ein Datum oder ein Zeitpunkt, ohne `until` bis zum Beenden; eine eigene Prüfung ohne Gerät nur mit ihrem `check`. Alles oder nichts: ein unbekanntes Gerät oder eines ohne die Prüfung lehnt die ganze Liste ab, und die Meldung nennt es. |
 | `dead_parrot.unmute` | Administratoren: eine Stummschaltung früher beenden, eines Geräts oder einer Liste; ohne `check` jede des Geräts. |
 | `dead_parrot.get_settings` | Administratoren: gibt jede Einstellung mit dem eingebauten Standard zurück, den sie ersetzt (für `offline` eines Geräts die Werte der Bibliothek über denen seiner Gruppe, dann mit `source: library`; eine Einstellung einer Gruppe mit `group_id`, ihrem Schlüssel `group` und `name`), jede Stummschaltung (`until` null ohne Ende), die eigenen Prüfungen (`own`, wenn es eine gibt) und unter `defaults` die eingebauten Standards für alle Geräte von `offline` (die Zeile «alles andere»), `dropouts`, `battery`, `signal` und die Wartezeit eines Störungssensors ohne Standard. Die Störungs- und die Wertetabelle stehen nicht in `defaults`, sondern oben. |

@@ -39,6 +39,7 @@ from .checks import (
     FAULT,
     OFFLINE,
     SIGNAL,
+    UPDATE,
     VALUE,
     battery,
     dropouts,
@@ -75,6 +76,8 @@ from .settings import (
     COUNT,
     DEVICE,
     GROUP,
+    INSTALL,
+    INSTALLS,
     LEVEL,
     LEVELS,
     LIMITS,
@@ -82,6 +85,7 @@ from .settings import (
     OFF,
     SENSOR,
     URGENT,
+    WAIT,
     Invalid,
     Key,
     Setting,
@@ -132,7 +136,7 @@ ATTR_DEVICES = groups.DEVICES
 ATTR_FIELDS = "fields"
 # The fields `reset_check` can take back on their own, as the select on the
 # page of a group does (#73).
-RESET_FIELDS = (LEVEL, AFTER)
+RESET_FIELDS = (LEVEL, AFTER, INSTALL, WAIT)
 
 _TARGET = {
     vol.Required(ATTR_CHECK): cv.string,
@@ -187,6 +191,10 @@ SET_CHECK_SCHEMA = vol.All(
                 vol.Range(min=settings.COUNT_RANGE[0], max=settings.COUNT_RANGE[1]),
             ),
             vol.Optional(URGENT): cv.boolean,
+            vol.Optional(INSTALL): vol.In(INSTALLS),
+            vol.Optional(WAIT): vol.All(
+                _coerce(int), vol.Range(min=0, max=settings.MAX_WAIT_DAYS)
+            ),
         }
     ),
     _limits_in_range,
@@ -863,6 +871,7 @@ def _target(
         BATTERY: device is not None and bool(device.battery),
         FAULT: device is not None and any(s.key == check for s in device.faults),
         VALUE: device is not None and any(s.key == check for s in device.values),
+        UPDATE: coordinator.devices.rollout.has_update(main),
     }
     if not has[kind]:
         raise Invalid("check_not_on_device", device_id=device_id, check=check)
@@ -930,6 +939,8 @@ async def _async_set_check(call: ServiceCall) -> None:
         limits=None if LIMITS not in data else settings.limits_from(data[LIMITS]),
         count=data.get(COUNT),
         urgent=data.get(URGENT),
+        install=data.get(INSTALL),
+        wait=data.get(WAIT),
     )
     try:
         if not setting.given():
@@ -1259,6 +1270,13 @@ def _built_in(coordinator: IntegrationCoordinator, key: Key) -> dict[str, Any]:
         }
     if kind == BATTERY:
         return settings.setting_to_json(Setting(limits=battery.STEPS))
+    if kind == UPDATE:
+        rule = settings.UpdateRule()
+        return {
+            INSTALL: rule.install,
+            WAIT: rule.wait.days,
+            LEVEL: rule.level,
+        }
     if kind == DROPOUTS:
         rule = dropouts.Rule()
         return {LEVEL: rule.level.value, COUNT: rule.limit}
@@ -1345,7 +1363,7 @@ async def _async_get_settings(call: ServiceCall) -> ServiceResponse:
     ]
     defaults: dict[str, Any] = {
         check: _built_in(coordinator, Key(check, ALL))
-        for check in (OFFLINE, DROPOUTS, BATTERY, SIGNAL)
+        for check in (OFFLINE, DROPOUTS, BATTERY, SIGNAL, UPDATE)
     }
     # A fault sensor without a default that gets a level waits this long.
     defaults[FAULT] = {AFTER: int(settings.FAULT_AFTER.total_seconds() // 60)}

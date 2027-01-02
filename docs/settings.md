@@ -246,8 +246,8 @@ changes its waiting time keeps the level set for all devices.
   holds for `dead_parrot.reset_check` and for an edited own
   check.
 - `dead_parrot.reset_check` removes the setting of one scope: what is below it
-  applies again. With `fields: [level]` or `[after]` only that field goes back
-  and the rest of the setting stays.
+  applies again. With `fields: [level]` or `[after]` (or `install`, `wait`)
+  only that field goes back and the rest of the setting stays.
 - `dead_parrot.get_settings` returns every setting with its registry id,
   name and entity id and the built-in default it replaces, and every mute
   with its device id, name, check and end (`until`, null without an end). A
@@ -299,6 +299,46 @@ data:
   limits:
     daily: 80
     critical: 90
+```
+
+## Updates
+
+The check `update` says whether the updates of a device may be installed
+automatically, and how long a new version waits first
+([ADR-0013](adr/0013-updates-one-after-the-other.md)). Nothing is installed by
+Dead Parrot itself; for now the setting only shows in `mode` of
+`dead_parrot.get_updates`.
+
+| Field | Meaning |
+|---|---|
+| `install` | `automatic` or `manual`. |
+| `wait` | Whole days a version waits before it may be installed, 0 to 60. |
+| `level` | `critical`, `daily`, `info` or `off`: the level of a failed update (later). |
+
+- It can be set for one device, one group (an automatic one, by its key, or
+  one of your own, by its id) or all devices. Each field comes from the first
+  that sets it: device, group, all; else `manual`, 7 days and `daily`.
+  `after`, `limits`, `count` and `urgent` are refused for `update`, and
+  `install` and `wait` for every other check. A device without an update
+  entity has no check `update`.
+- **Everything is `manual` at the start,** also after an update of Dead Parrot
+  with settings that were stored before: nobody's device is updated because
+  Dead Parrot was installed or updated.
+- **Some devices are never automatic,** whatever is set: locks, garage doors
+  and gates, valves, thermostats and water heaters, and any device that is
+  not of a known integration or that others hang on. In a group on
+  `automatic` such a device stays `manual` and `why` of `get_updates` says
+  why; the other devices are `automatic`.
+- The groups on the page in the sidebar still show `offline` only.
+
+```yaml
+# Every Z-Wave device of the garden group waits 3 days, then may be automatic.
+action: dead_parrot.set_check
+data:
+  check: update
+  group_id: 0123456789abcdef0123456789abcdef  # Garden
+  install: automatic
+  wait: 3
 ```
 
 ## Muting what is known

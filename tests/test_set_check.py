@@ -384,6 +384,7 @@ async def test_get_settings(
         "dropouts": {"level": "critical", "count": 5},
         "battery": {"limits": {"daily": 10.0, "info": 30.0}},
         "signal": {},
+        "update": {"install": "manual", "wait": 7, "level": "daily"},
         "fault": {"after": 5},
     }
 

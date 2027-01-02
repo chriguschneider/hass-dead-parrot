@@ -15,6 +15,7 @@ release notes.
 - **Who sees the page is chosen per person.** Administrators always see it, and at first only they do. Somebody who is switched on may read *Today* and *House*, without *Setup*, buttons, links or the reasons an integration gives; everybody else gets nothing from the server, and the entry goes from their sidebar. The switches come to the page in a later version. Entities, the card's view and Home Assistant's own rights stay as they are. *Requires restart.*
 
 - **`dead_parrot.get_updates` lists every open update** of a device with its versions, when it was first seen and why it cannot be automatic; for administrators, only with a response. Everything is `manual` for now, nothing is installed. Diagnostics count the open updates by reason, without names. *Requires restart.*
+- **Updates can be set to automatic or manual, with a waiting time.** `dead_parrot.set_check` and `dead_parrot.reset_check` take the new check `update` with `install` (`automatic` or `manual`) and `wait` (0 to 60 days) for a device, a group or all devices; `dead_parrot.get_settings` lists it and `get_updates` shows the real `mode`. Everything stays `manual` until you change it, and locks, garage doors, gates, valves and thermostats are never automatic. Nothing is installed yet. *Requires restart.*
 
 ### Changed
 

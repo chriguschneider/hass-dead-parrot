@@ -21,7 +21,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from . import updates
+from . import settings, updates
+from .checks import UPDATE
 from .store import UpdateRecords, UpdatesStore
 from .updates import OpenUpdate
 
@@ -32,8 +33,8 @@ if TYPE_CHECKING:
 # whether a device can have the controls of *Updates* (ADR-0013 section 1).
 _STATIC = frozenset({updates.INTEGRATION, updates.HANGS_ON_IT, updates.KIND})
 
-# What every update is until the settings exist (ADR-0013 section 1).
-MANUAL = "manual"
+# What an update is without a setting (ADR-0013 section 1).
+MANUAL = settings.MANUAL
 
 
 @dataclass
@@ -174,6 +175,31 @@ class Rollout:
         return [u for u in found if u is not None]
 
     @callback
+    def has_update(self, device_id: str) -> bool:
+        """Whether the device has an update entity the watcher follows."""
+        ent_reg = er.async_get(self.hass)
+        main = self._watcher.main_of(device_id)
+        return any(
+            (entry := ent_reg.async_get(entity_id)) is not None
+            and entry.device_id is not None
+            and self._watcher.main_of(entry.device_id) == main
+            for entity_id in self._watcher.update_entities
+        )
+
+    def _mode(self, update: OpenUpdate, why: str | None) -> str:
+        """`automatic` only when the settings say so and the rules of section 2
+        allow it: a reason why not is a rule, no setting goes past it."""
+        if why is not None:
+            return MANUAL
+        device_id = update.device_id
+        rule = self._watcher.settings.resolve(
+            UPDATE,
+            device_id,
+            group_id=None if device_id is None else self._watcher.group_id(device_id),
+        )
+        return settings.update_rule(rule).install
+
+    @callback
     def listing(self) -> list[dict[str, Any]]:
         """Every open update as `get_updates` shows it (ADR-0013 section 7).
 
@@ -200,6 +226,7 @@ class Rollout:
                 area_id = device.area_id
             area = None if area_id is None else area_reg.async_get_area(area_id)
             first_seen = self.seen.get(updates.seen_key(update))
+            why = updates.why_not(update)
             found.append(
                 {
                     "entity_id": entity_id,
@@ -211,8 +238,8 @@ class Rollout:
                     "first_seen": None
                     if first_seen is None
                     else first_seen.isoformat(),
-                    "mode": MANUAL,
-                    "why": updates.why_not(update),
+                    "mode": self._mode(update, why),
+                    "why": why,
                 }
             )
         found.sort(key=lambda u: (u["name"], u["entity_id"]))
