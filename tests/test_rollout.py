@@ -11,13 +11,16 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.dead_parrot import updates
+from custom_components.dead_parrot.const import CONF_EXCLUDED_DEVICES
 from custom_components.dead_parrot.rollout import Rollout
 from custom_components.dead_parrot.store import UPDATES_KEY
 
@@ -53,9 +56,7 @@ def _device(
 ) -> tuple[dr.DeviceEntry, str]:
     """A device with an update entity that offers `latest`, and its entity id."""
     device = add_device(hass, integration, (UPDATE, *extra), state=None)
-    dr.async_get(hass).async_update_device(
-        device.id, manufacturer="Acme", model=model
-    )
+    dr.async_get(hass).async_update_device(device.id, manufacturer="Acme", model=model)
     _loaded(hass, device)
     entity_id = next(
         e for e in device_entities(hass, device) if e.startswith("update.")
@@ -303,9 +304,7 @@ async def test_300_versions_found_at_once_write_the_store_once(
     hass: HomeAssistant, config_entry: MockConfigEntry, freezer, hass_storage
 ) -> None:
     freezer.move_to(T0)
-    found = [
-        _device(hass, model=f"Model {i}", latest=None)[1] for i in range(300)
-    ]
+    found = [_device(hass, model=f"Model {i}", latest=None)[1] for i in range(300)]
     await _setup(hass, config_entry)
     await _at(hass, freezer, timedelta(minutes=5))
     before = _writes(UPDATES_KEY)
@@ -347,3 +346,88 @@ async def test_removing_the_entry_removes_the_file(
     await hass.config_entries.async_remove(config_entry.entry_id)
     await hass.async_block_till_done()
     assert UPDATES_KEY not in hass_storage
+
+
+# --- get_updates (#227) ------------------------------------------------------
+
+
+async def _get_updates(hass: HomeAssistant, user_id: str | None = None) -> Any:
+    return await hass.services.async_call(
+        "dead_parrot",
+        "get_updates",
+        blocking=True,
+        return_response=True,
+        context=Context(user_id=user_id) if user_id else None,
+    )
+
+
+async def test_get_updates(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    area = ar.async_get(hass).async_create("Hall")
+    plain, plain_entity = _device(hass, "zwave_js")
+    dr.async_get(hass).async_update_device(plain.id, area_id=area.id)
+    lock, lock_entity = _device(hass, extra=(("lock", None),), model="Lock")
+    network, network_entity = _device(hass, "unifi", model="Switch")
+    # An update entity without a device, and one with a skipped version (`off`).
+    loose = er.async_get(hass).async_get_or_create(
+        "update", "zwave_js", "loose", suggested_object_id="loose"
+    )
+    _offer(hass, loose.entity_id, latest="2.0")
+    skipped, skipped_entity = _device(hass, "zwave_js", model="Skipped")
+    _offer(hass, skipped_entity, state="off")
+    await _setup(hass, config_entry)
+
+    found = {u["entity_id"]: u for u in (await _get_updates(hass))["updates"]}
+
+    assert set(found) == {plain_entity, lock_entity, network_entity, loose.entity_id}
+    assert found[plain_entity] == {
+        "entity_id": plain_entity,
+        "device_id": plain.id,
+        "name": plain.name,
+        "area": "Hall",
+        "installed_version": "1.0",
+        "latest_version": "1.1",
+        "first_seen": T0.isoformat(),
+        "mode": "manual",
+        "why": None,
+    }
+    assert found[lock_entity]["why"] == updates.KIND
+    assert found[network_entity]["why"] == updates.INTEGRATION
+    assert all(u["mode"] == "manual" for u in found.values())
+    assert found[loose.entity_id]["device_id"] is None
+    assert found[loose.entity_id]["area"] is None
+    assert found[loose.entity_id]["latest_version"] == "2.0"
+
+
+async def test_get_updates_leaves_out_a_device(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    freezer.move_to(T0)
+    _, kept = _device(hass, "zwave_js")
+    out, _ = _device(hass, "zwave_js", model="Out")
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={**config_entry.options, CONF_EXCLUDED_DEVICES: [out.id]},
+    )
+    await _setup(hass, config_entry)
+
+    found = (await _get_updates(hass))["updates"]
+    assert [u["entity_id"] for u in found] == [kept]
+
+
+async def test_get_updates_is_for_administrators_with_a_response(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_read_only_user,
+    hass_admin_user,
+) -> None:
+    await _setup(hass, config_entry)
+    with pytest.raises(Unauthorized):
+        await _get_updates(hass, hass_read_only_user.id)
+    assert await _get_updates(hass, hass_admin_user.id) == {"updates": []}
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            "dead_parrot", "get_updates", blocking=True, return_response=False
+        )

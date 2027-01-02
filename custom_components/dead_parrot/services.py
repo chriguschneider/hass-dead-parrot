@@ -110,6 +110,7 @@ ATTR_STEPS = "steps"
 ATTR_VALUE = "value"
 SERVICE_SET_BATTERY = "set_battery"
 SERVICE_GET_BATTERIES = "get_batteries"
+SERVICE_GET_UPDATES = "get_updates"
 ATTR_TYPE = "type"
 ATTR_QUANTITY = "quantity"
 ATTR_NOTE = "note"
@@ -405,6 +406,13 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_GET_BATTERIES,
         _async_get_batteries,
+        supports_response=SupportsResponse.ONLY,
+    )
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_GET_UPDATES,
+        _async_get_updates,
         supports_response=SupportsResponse.ONLY,
     )
     async_register_admin_service(
@@ -1155,6 +1163,11 @@ async def _async_answer_battery_change(call: ServiceCall) -> None:
     ):
         raise _refused(Invalid("no_open_question", device_id=device_id))
     coordinator.async_batteries_changed()
+
+
+async def _async_get_updates(call: ServiceCall) -> ServiceResponse:
+    """Every open update, all of them `manual` for now (ADR-0013 section 7)."""
+    return {"updates": _coordinator(call.hass).devices.rollout.listing()}
 
 
 async def _async_get_batteries(call: ServiceCall) -> ServiceResponse:

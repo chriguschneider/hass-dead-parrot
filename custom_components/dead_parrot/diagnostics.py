@@ -114,9 +114,17 @@ async def async_get_config_entry_diagnostics(
             "batteries": _batteries(coordinator),
             # Integrations and counts only, as `devices_by_integration` (#100).
             "updates": updates_attributes(coordinator.devices.updates),
+            # Counts by reason only, no names (ADR-0013 section 9).
+            "open_updates": _open_updates(coordinator),
         },
         TO_REDACT,
     )
+
+
+def _open_updates(coordinator: IntegrationCoordinator) -> dict[str, int]:
+    """Open updates by the reason they are not automatic, `none` if they could be."""
+    listing = coordinator.devices.rollout.listing()
+    return dict(Counter(u["why"] or "none" for u in listing))
 
 
 def _batteries(coordinator: IntegrationCoordinator) -> dict[str, Any]:

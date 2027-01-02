@@ -655,6 +655,10 @@
       "name": "Batterien abrufen",
       "description": "Liefert jedes Gerät mit Batterie: Stand, Typ, Anzahl, Notiz und jeden Wechsel. Nur für Administratoren."
     },
+    "get_updates": {
+      "name": "Updates abrufen",
+      "description": "Liefert jedes offene Update eines Geräts mit Versionen, dem Zeitpunkt, an dem es zuerst gesehen wurde, seiner Betriebsart (vorerst manuell) und dem Grund, warum es nicht automatisch sein kann. Für Administratoren."
+    },
     "answer_battery_change": {
       "name": "Batteriewechsel beantworten",
       "description": "Beantwortet die offene Frage, ob die Batterie eines Geräts gewechselt wurde, wie Ja und Nein auf der Geräteseite und auf dem Telefon. Abgelehnt ohne offene Frage. Nur für Administratoren.",

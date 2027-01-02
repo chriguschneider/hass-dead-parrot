@@ -198,6 +198,7 @@ set_battery:
       selector:
         object:
 get_batteries:
+get_updates:
 answer_battery_change:
   fields:
     device_id:

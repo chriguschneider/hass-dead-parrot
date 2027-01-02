@@ -13,6 +13,8 @@ release notes.
 
 - **Setup: a new installation is set up step by step.** Until the five steps are finished, or the options are saved once, Dead Parrot sends no message; at the end it looks at once. The new actions `dead_parrot.set_watching` (leave devices out, check them again, switch radios) and `dead_parrot.set_setup` come with it, and the tab *Setup* carries the devices, battery types and steps for the page. An installation that existed before is set up. *Requires restart.*
 
+- **`dead_parrot.get_updates` lists every open update** of a device with its versions, when it was first seen and why it cannot be automatic; for administrators, only with a response. Everything is `manual` for now, nothing is installed. Diagnostics count the open updates by reason, without names. *Requires restart.*
+
 ### Changed
 
 - **Setup: five areas, and messages with switches.** The first view of *Setup* has *Devices*, *Groups*, *Battery types*, *Messages* and *Muted*, each with a line on what is set. *Devices* shows how many devices are checked, those left out (*Check again*), a switch for each radio and the form *Leave a device out*; *Battery types* lists each device with a battery and lets you choose its type. Under *Send to* every target is a switch that works at once, without *Save*. *Frontend only (browser reload).*
