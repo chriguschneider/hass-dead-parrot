@@ -188,6 +188,20 @@
           }
         }
       },
+      "updates": {
+        "name": "Updates",
+        "state": {
+          "default_automatic": "Default: automatic",
+          "default_manual": "Default: manual",
+          "automatic": "Automatic",
+          "manual": "Manual"
+        },
+        "state_attributes": {
+          "wait": {
+            "name": "Waiting time (days)"
+          }
+        }
+      },
       "battery_type": {
         "name": "Battery type",
         "state": {
@@ -253,6 +267,9 @@
     "number": {
       "offline_after": {
         "name": "Offline after"
+      },
+      "update_waiting_time": {
+        "name": "Update waiting time"
       },
       "battery_quantity": {
         "name": "Battery quantity",
@@ -410,6 +427,9 @@
     },
     "quantity_not_whole": {
       "message": "The battery quantity must be a whole number, not {value}."
+    },
+    "wait_not_whole": {
+      "message": "The waiting time must be a whole number of days, not {value}."
     },
     "after_not_whole": {
       "message": "The waiting time must be a whole number of minutes, not {value}."

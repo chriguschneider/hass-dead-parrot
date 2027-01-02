@@ -7,7 +7,7 @@ renamed device shows up without a reload (ADR-0005).
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from datetime import datetime
 from typing import Any
 
@@ -490,8 +490,14 @@ class GroupEntity(CoordinatorEntity[IntegrationCoordinator]):
         await super().async_added_to_hass()
         self._written = self._snapshot()
 
+    def _shown(self) -> bool:
+        """False while the group is about to lose this entity."""
+        return True
+
     @callback
     def _handle_coordinator_update(self) -> None:
+        if not self._shown():
+            return
         snapshot = self._snapshot()
         if snapshot == self._written:
             return
@@ -509,23 +515,36 @@ def async_follow_groups(
     entry: IntegrationConfigEntry,
     make: Callable[[ConfigSubentry], list[Entity]],
     async_add_entities: AddConfigEntryEntitiesCallback,
+    wanted: Callable[[], Collection[str]] | None = None,
 ) -> None:
     """The entities of every group, added to its subentry; one added later
     gets them on the next run. Home Assistant removes those of a deleted
-    subentry."""
+    subentry.
+
+    With `wanted`, a group has them only while its subentry id is in what it
+    returns: they come with the first reason and are removed from the registry
+    with the last (#128).
+    """
     coordinator = entry.runtime_data.coordinator
-    added: set[str] = set()
+    added: dict[str, list[Entity]] = {}
 
     @callback
     def _sync() -> None:
         found = {*group_ids(entry).values(), *own_groups(entry)}
-        added.intersection_update(found)
-        for subentry_id in sorted(found - added):
+        keep = found if wanted is None else found & set(wanted())
+        ent_reg = er.async_get(coordinator.hass)
+        for subentry_id in [s for s in added if s not in keep]:
+            for entity in added.pop(subentry_id):
+                # Only what was registered; a deleted subentry took them.
+                if ent_reg.async_get(entity.entity_id) is not None:
+                    ent_reg.async_remove(entity.entity_id)
+        for subentry_id in sorted(keep - added.keys()):
             subentry = entry.subentries[subentry_id]
             if groups.row(subentry.data) is None:
                 continue
-            added.add(subentry_id)
-            async_add_entities(make(subentry), config_subentry_id=subentry_id)
+            entities = make(subentry)
+            added[subentry_id] = entities
+            async_add_entities(entities, config_subentry_id=subentry_id)
 
     _sync()
     entry.async_on_unload(coordinator.async_add_listener(_sync))

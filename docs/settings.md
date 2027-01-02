@@ -49,6 +49,9 @@ the other way round.
   mute ends. Off ends the mute of the device; a mute of a single check is not
   shown here and stays.
 
+A device that could be installed automatically has a fourth control,
+*Updates*; see [Updates](#updates).
+
 A device whose only check is switched off has no Health sensor, as nobody
 checks it, and nothing to mute: it keeps *When offline* alone. Its default
 option, or another level, switches the check on again and brings Health and
@@ -78,6 +81,10 @@ under *Devices*, with:
 - **Offline after** (`number.dead_parrot_<group>_offline_after`): that
   waiting time, 1 to 20160 minutes. Setting it is `dead_parrot.set_check`
   with `check: offline`, `group_id` and `after`.
+- **Updates** (`select.dead_parrot_<group>_updates`) and **Update waiting
+  time** (`number.dead_parrot_<group>_update_waiting_time`), only while the
+  group has a device that could be installed automatically; see
+  [Updates](#updates).
 - **Devices** (`sensor.dead_parrot_<group>_devices`, diagnostic): how many
   devices are in the group. Dead Parrot's own devices are never counted or
   watched.
@@ -336,6 +343,21 @@ Dead Parrot itself; for now the setting only shows in `mode`, `due` and
   before Thread, Zigbee and Z-Wave), then the one due the longest, then by
   name; `position` 1 is the next one. A device with a `daily` or `critical`
   problem is passed over until that is over and does not hold back the others.
+- **On the device page.** A group shows `select.dead_parrot_<group>_updates`
+  (*Updates*: `default_manual` or `default_automatic`, `automatic`, `manual`)
+  and `number.dead_parrot_<group>_update_waiting_time` (0 to 60 days), a
+  device only `select.<device>_updates`, whose attribute `wait` is the waiting
+  time that applies. Both are under *Configuration*, for administrators only,
+  and show the same as `set_check`, in both directions. The first option
+  says what the default is; choosing it takes back `install` of that scope,
+  on a group `wait` too. A change on a group changes the default option of its
+  devices, and nothing is reloaded. A device has the select only while it
+  could be installed automatically (not a lock, valve, thermostat, water
+  heater, garage door, gate or door, not a bridge, not of an unknown
+  integration); a group has both controls only while it has such a device. A
+  valve added to a device takes its select away and removing it brings it back;
+  what was set stays stored and has no effect meanwhile. A waiting time for one
+  device is set with `set_check`.
 - The groups on the page in the sidebar still show `offline` only.
 
 ```yaml

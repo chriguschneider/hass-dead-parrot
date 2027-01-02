@@ -20,6 +20,9 @@
       "when_offline": {
         "default": "mdi:lan-disconnect"
       },
+      "updates": {
+        "default": "mdi:update"
+      },
       "battery_type": {
         "default": "mdi:battery-outline"
       }
@@ -59,6 +62,9 @@
     "number": {
       "offline_after": {
         "default": "mdi:timer-outline"
+      },
+      "update_waiting_time": {
+        "default": "mdi:timer-sand"
       },
       "battery_quantity": {
         "default": "mdi:counter"

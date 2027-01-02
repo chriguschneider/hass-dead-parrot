@@ -44,12 +44,18 @@ GROUP_SETTINGS = frozenset(
     {
         "select.dead_parrot_<group>_when_offline",
         "number.dead_parrot_<group>_offline_after",
+        "select.dead_parrot_<group>_updates",
+        "number.dead_parrot_<group>_update_waiting_time",
     }
 )
+# On the page of a group only, never on a device (#128).
+GROUP_ONLY = frozenset({("number", "update_waiting_time")})
 
 
 def _entity(domain: str, key: str) -> str:
     if domain == "sensor" and key in GROUP_SENSORS:
+        return f"{domain}.dead_parrot_<group>_{key}"
+    if (domain, key) in GROUP_ONLY:
         return f"{domain}.dead_parrot_<group>_{key}"
     if domain in DEVICE_PLATFORMS or key in DEVICE_BUTTONS:
         return f"{domain}.<device>_{key}"
