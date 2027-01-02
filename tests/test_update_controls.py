@@ -321,6 +321,37 @@ async def test_the_controls_of_a_group_come_with_its_first_device_and_go_with_th
     assert _select(hass, second) is None
 
 
+async def test_the_controls_of_a_group_without_a_device_go_after_a_restart(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer
+) -> None:
+    """#249: what an earlier run left in the registry is removed too."""
+    freezer.move_to(T0)
+    first, _ = _device(hass, "zwave_js")
+    await _setup(hass, config_entry)
+    group_id = _group_of(config_entry, first)
+    assert _group_select(hass, group_id) is not None
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    ent_reg = er.async_get(hass)
+    valve = ent_reg.async_get_or_create(
+        "valve",
+        "zwave_js",
+        "water",
+        config_entry=hass.config_entries.async_get_entry(first.config_entry_id),
+        device_id=first.id,
+    )
+    await _setup(hass, config_entry)
+    await _at(hass, freezer, timedelta(minutes=1))
+    assert _group_select(hass, group_id) is None
+    assert _group_number(hass, group_id) is None
+
+    ent_reg.async_remove(valve.entity_id)
+    await _at(hass, freezer, timedelta(minutes=2))
+    assert _group_select(hass, group_id) is not None
+    assert _group_number(hass, group_id) is not None
+
+
 async def test_a_change_does_not_reload_the_entry(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,

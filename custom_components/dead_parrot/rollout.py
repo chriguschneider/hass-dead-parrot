@@ -314,7 +314,12 @@ class Rollout:
         by_hand = self._held_by_hand(now)
         if run is not None:
             about = self._about(run.entity_id, run.installed, run.latest)
-            if stop is not None and stop.entity_id == run.entity_id:
+            # A stop older than the run is of an earlier attempt.
+            if (
+                stop is not None
+                and stop.entity_id == run.entity_id
+                and stop.at >= run.started
+            ):
                 state, since, reason = updates.STOPPED, stop.at, stop.reason
             else:
                 state, since = updates.RUNNING, run.started
@@ -519,6 +524,9 @@ class Rollout:
             self._records.seen = seen
             self._store.async_delay_save(self._records)
         ent_reg = er.async_get(self.hass)
+        # First: an install handed out that the owner ended counts as one
+        # started by hand at once, not at the next state change.
+        self._follow_owner()
         # Rebuilt from the entities followed: a hold of an entity that was
         # removed, disabled or left out goes with it.
         self._by_hand = {
@@ -526,7 +534,6 @@ class Rollout:
             for entity_id in self._watcher.update_entities
             if self._by_hand_now(entity_id, ent_reg)
         }
-        self._follow_owner()
 
     def _by_hand_now(self, entity_id: str, ent_reg: er.EntityRegistry) -> bool:
         """The entity says `in_progress` and is not the install handed out."""
