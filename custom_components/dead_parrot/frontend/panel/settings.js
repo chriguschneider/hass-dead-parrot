@@ -5,9 +5,9 @@
 // `set_check`, `reset_check`, `set_group` and `remove_group`.
 import * as kept from './state.js';
 import { labels } from './texts.js';
-import { SYMBOLS, el, jokeSheet, linkTo, mark, navigate, pressButton, quipped, reasonOf, savedMark, symbol, text } from './ui.js';
+import { FROM, SYMBOLS, el, goBackTo, jokeSheet, linkTo, mark, navigate, pressButton, quipped, reasonOf, savedMark, symbol, text, wayBack } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';
-import { groupsArea } from './groups.js';
+import { ID_PARTS as GROUP_ID_PARTS, NEW_PART, focusAfter, groupsArea, groupsPage, groupsView, leaveView, viewName } from './groups.js';
 
 // The areas, in the order of the first view: key, symbol and the label of its name.
 export const AREAS = Object.freeze([
@@ -16,8 +16,11 @@ export const AREAS = Object.freeze([
   Object.freeze({ key: 'muted', icon: 'muted', name: 'areaMuted' }),
 ]);
 
-/** The second parts of the address of the tab: one per area. */
-export const PARTS = Object.freeze(AREAS.map((area) => area.key));
+/** The second parts of the address of the tab: one per area, and the form of a new group. */
+export const PARTS = Object.freeze([...AREAS.map((area) => area.key), NEW_PART]);
+
+/** The second parts that carry an id: one group, and the form of a group. */
+export const ID_PARTS = GROUP_ID_PARTS;
 
 const INTEGRATION = '/config/integrations/integration/dead_parrot';
 export const SET_MESSAGES = 'dead_parrot.set_messages';
@@ -450,9 +453,6 @@ function humourRow(ctx) {
 
 // --- the first view -------------------------------------------------------------
 
-// What the history entry of an area remembers: the page it was opened from.
-const FROM = 'deadParrotFrom';
-
 function firstView(ctx) {
   const { words, content } = ctx;
   const areas = object(content.areas);
@@ -491,23 +491,14 @@ function firstView(ctx) {
 /** An area over the full page: the way back and its name, then its content. */
 function areaView(area, ctx) {
   const { words } = ctx;
-  const back = el(
-    'button',
-    { cls: 'btn icon', attrs: { type: 'button', 'aria-label': words.back, title: words.back, 'data-keep': 'area-back' } },
-    symbol(SYMBOLS.back, 24),
-  );
-  back.addEventListener('click', () => {
+  const back = () => {
     kept.keepFocus(`area:${area.key}`);
-    // Opened from the page: one step back, so that Back does not lead into the
-    // area again. Opened by its address there is nothing to go back to: replace.
-    if (history.state?.[FROM] === ctx.path) history.back();
-    else navigate(ctx.path, { replace: true });
-  });
-  const name = text('h1', words[area.name], { attrs: { tabindex: '-1', 'data-keep': 'area-name' } });
+    goBackTo(ctx.path);
+  };
   return el(
     'div',
     { cls: 'gap' },
-    el('div', { cls: 'way-back' }, back, name),
+    wayBack({ label: words.back, title: words[area.name], onBack: back }),
     { messages: messagesArea, groups: groupsArea, muted: mutedArea }[area.key](ctx),
   );
 }
@@ -515,9 +506,12 @@ function areaView(area, ctx) {
 /** The content of the tab, drawn into a new element. `part` is the area of the address, or null. */
 export function renderSettings(content, lang, { settings = null, part = null, hass = () => null } = {}) {
   const words = labels(lang);
-  const area = AREAS.find((found) => found.key === part) ?? null;
+  const sub = groupsView(part);
+  const area = AREAS.find((found) => found.key === (sub ? 'groups' : part)) ?? null;
   const open = area?.key ?? null;
   const before = kept.areaDrawn();
+  const view = area === null ? null : area.key === 'groups' ? viewName(sub) : area.key;
+  const viewBefore = kept.viewDrawn();
   if (before !== open) {
     // What was done in an area lasts until it is left; the focus goes to the
     // name of the area on the way in and to its row on the way back.
@@ -526,6 +520,16 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
     if (open !== null) kept.keepFocus('area-name');
     else if (typeof before === 'string') kept.keepFocus(`area:${before}`);
   }
+  if (viewBefore !== view) {
+    kept.setViewDrawn(view);
+    // A form that is left forgets what was typed in it.
+    leaveView(viewBefore);
+    if (before === open && open === 'groups') {
+      const focus = focusAfter(viewBefore, view);
+      if (focus !== undefined) kept.keepFocus(focus);
+    }
+  }
   const ctx = { lang, words, hass, content: object(content), path: settings ?? '' };
+  if (sub && sub.kind !== 'list') return groupsPage(ctx, sub);
   return area ? areaView(area, ctx) : firstView(ctx);
 }

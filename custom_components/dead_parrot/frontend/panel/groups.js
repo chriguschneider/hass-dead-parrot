@@ -3,7 +3,7 @@
 // (`groups`); this draws it, keeps what the user is doing in state.js and calls
 // `set_check`, `reset_check`, `set_group` and `remove_group`.
 import * as kept from './state.js';
-import { ask, el, pressButton, reasonOf, savedMark, text } from './ui.js';
+import { SYMBOLS, ask, el, goBackTo, goOn, pressButton, reasonOf, savedMark, symbol, text, wayBack } from './ui.js';
 import { errorLine, makeCalls } from './overview.js';
 
 export const SET_CHECK = 'dead_parrot.set_check';
@@ -94,7 +94,7 @@ function select(ctx, group, field, id, label, options, current, onPick) {
   const node = el(
     'select',
     {
-      attrs: { id, 'aria-disabled': busy ? 'true' : null, 'data-keep': `${field}:field` },
+      attrs: { id, 'aria-label': label, 'aria-disabled': busy ? 'true' : null, 'data-keep': `${field}:field` },
     },
     ...options.map(([value, name]) => {
       const option = el('option', { attrs: { value: String(value) } }, name);
@@ -111,18 +111,24 @@ function select(ctx, group, field, id, label, options, current, onPick) {
     }
     onPick(node.value);
   });
-  return el('label', { cls: 'field' }, text('span', label), node);
+  return el('span', { cls: 'select' }, node, el('span', { cls: 'symbol', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS['chevron-down'], 20)));
 }
 
-function fields(ctx, group) {
+/** One setting: what it is at the left, the control at the right. */
+const settingRow = (name, note, control) =>
+  el('div', { cls: 'row setting' }, el('div', { cls: 't' }, text('span', name), note ? text('small', note) : null), el('span', { cls: 'control' }, control));
+
+/** The rows When offline and Waiting time of a group: each works at once. */
+function settingRows(ctx, group) {
   const { words } = ctx;
   const id = group.group_id;
   const applied = appliedLevel(group);
   const sent = kept.sentOf(levelField(id));
-  const chosen = sent ?? (group.level_set ? group.level : DEFAULT);
+  // A group of one's own has no default to stand at: it has its level.
+  const chosen = sent ?? (group.own || group.level_set ? group.level : DEFAULT);
   const defaultLevel = levelOf(object(group.default).level);
   const levels = [
-    [DEFAULT, defaultLevel ? words.levelDefault(words[defaultLevel.word]) : words.levelDefault('')],
+    ...(group.own ? [] : [[DEFAULT, defaultLevel ? words.levelDefault(words[defaultLevel.word]) : words.levelDefault('')]]),
     ...LEVELS.map((level) => [level.value, words[level.word]]),
   ];
   const whenOffline = select(ctx, group, levelField(id), `f-level-${id}`, words.whenOffline, levels, chosen, (value) => {
@@ -146,7 +152,10 @@ function fields(ctx, group) {
           current,
           (value) => save(ctx, group, afterField(id), { action: SET_CHECK, data: { check: CHECK, group_id: id, after: Number(value) } }, Number(value)),
         );
-  return el('div', { cls: 'more-in' }, whenOffline, after, group.own ? ownActions(ctx, group) : null);
+  return [
+    settingRow(words.whenOffline, null, whenOffline),
+    after === null ? null : settingRow(words.after, words.afterMore, after),
+  ];
 }
 
 // --- a group of one's own: name and devices, and deleting ---------------------
@@ -189,7 +198,6 @@ function loadDevices(ctx) {
 }
 
 const closeForm = (id, focus) => {
-  kept.setOpen(formKey(id), false);
   for (const part of ['name', 'search', 'devices']) setDraftOf(id, part, null);
   for (const part of ['', ':name', ':devices']) kept.setError(`${formKey(id)}${part}`, null);
   kept.setDevicesState(null);
@@ -230,8 +238,10 @@ async function submit(ctx, group) {
   try {
     const answer = await makeCalls(ctx.hass(), [{ action: SET_GROUP, data }], { response: true });
     const found = id ?? answer?.response?.group_id;
-    closeForm(id, typeof found === 'string' && found ? `${rowKey(found)}:change` : ADD);
-    if (typeof found === 'string' && found) kept.setSavedRow(rowKey(found));
+    const made = typeof found === 'string' && found ? found : null;
+    closeForm(id, made === null ? ADD : `${rowKey(made)}:open`);
+    if (made !== null) kept.setSavedRow(rowKey(made));
+    goBackTo(id === null ? listPath(ctx) : pagePath(ctx, id));
   } catch (error) {
     const reason = error?.translation_key;
     const part = NAME_ERRORS.includes(reason) ? ':name' : DEVICES_ERRORS.includes(reason) ? ':devices' : '';
@@ -297,7 +307,7 @@ function groupForm(ctx, group) {
   const state = kept.devicesState();
   const cancel = () => {
     closeForm(id, id === null ? ADD : `${rowKey(id)}:edit`);
-    kept.changed();
+    goBackTo(id === null ? listPath(ctx) : pagePath(ctx, id));
   };
 
   const nameError = kept.errorOf(`${key}:name`);
@@ -395,7 +405,7 @@ function groupForm(ctx, group) {
   return box;
 }
 
-/** Deleting cannot be undone: it asks in place of the buttons. */
+/** Deleting cannot be undone: it asks in place of the button, and the list follows. */
 async function remove(ctx, group) {
   const key = `${rowKey(group.group_id)}:delete`;
   if (kept.isBusy(key)) return;
@@ -405,8 +415,8 @@ async function remove(ctx, group) {
   try {
     await makeCalls(ctx.hass(), [{ action: REMOVE_GROUP, data: { group_id: group.group_id } }]);
     kept.setAsking(null);
-    kept.setOpen(rowKey(group.group_id), false);
     kept.keepFocus(ADD);
+    goBackTo(listPath(ctx));
   } catch (error) {
     kept.setError(key, reasonOf(error));
   } finally {
@@ -415,118 +425,241 @@ async function remove(ctx, group) {
   }
 }
 
-/** Name and devices, and delete, under a group of one's own. */
-function ownActions(ctx, group) {
+/** Delete group, last on the page of a group of one's own. */
+function deleteSection(ctx, group) {
   const { words } = ctx;
-  const id = group.group_id;
-  const key = rowKey(id);
-  if (kept.isOpen(formKey(id))) return groupForm(ctx, group);
-  if (kept.asking() === key) {
-    const busy = kept.isBusy(`${key}:delete`);
-    const name = typeof group.name === 'string' ? group.name : '';
+  const key = rowKey(group.group_id);
+  if (kept.asking() !== key) {
     return el(
       'div',
-      { attrs: { style: 'display:grid;gap:8px' } },
-      ask({
-        question: words.deleteQuestion(name),
-        sentence: words.deleteSentence(Number.isInteger(group.devices) ? group.devices : 0),
-        keep: words.keep,
-        go: words.deleteGroup,
-        goCls: 'btn danger',
+      { cls: 'acts', attrs: { style: 'margin:0' } },
+      pressButton({
+        label: words.deleteGroup,
+        cls: 'btn plain',
         key: `${key}:delete`,
-        busy,
-        busyLabel: words.deleting,
-        onKeep: () => {
-          kept.setAsking(null);
-          kept.setError(`${key}:delete`, null);
-          kept.keepFocus(`${key}:delete`);
+        onPress: () => {
+          kept.setAsking(key);
+          kept.keepFocus(`${key}:delete|keep`);
           kept.changed();
         },
-        onGo: () => remove(ctx, group),
       }),
-      errorLine(kept.errorOf(`${key}:delete`)),
     );
   }
+  const name = typeof group.name === 'string' ? group.name : '';
   return el(
     'div',
-    { cls: 'acts', attrs: { style: 'margin:0' } },
-    pressButton({
-      label: words.nameAndDevices,
-      cls: 'btn plain',
-      key: `${key}:edit`,
-      onPress: () => {
-        kept.setOpen(formKey(id), true);
-        kept.keepFocus(`${formKey(id)}:name`);
-        kept.changed();
-      },
-    }),
-    pressButton({
-      label: words.deleteGroup,
-      cls: 'btn plain',
+    { attrs: { style: 'display:grid;gap:8px' } },
+    ask({
+      question: words.deleteQuestion(name),
+      sentence: words.deleteSentence(Number.isInteger(group.devices) ? group.devices : 0),
+      keep: words.keep,
+      go: words.deleteGroup,
+      goCls: 'btn danger',
       key: `${key}:delete`,
-      onPress: () => {
-        kept.setAsking(key);
-        kept.keepFocus(`${key}:delete|keep`);
+      busy: kept.isBusy(`${key}:delete`),
+      busyLabel: words.deleting,
+      onKeep: () => {
+        kept.setAsking(null);
+        kept.setError(`${key}:delete`, null);
+        kept.keepFocus(`${key}:delete`);
         kept.changed();
       },
+      onGo: () => remove(ctx, group),
     }),
+    errorLine(kept.errorOf(`${key}:delete`)),
   );
 }
 
-function groupRow(ctx, group) {
-  const { words } = ctx;
-  const id = group.group_id;
-  const key = rowKey(id);
-  const open = kept.isOpen(key);
-  const button = pressButton({
-    label: words.change,
-    key: `${key}:change`,
-    attrs: { 'aria-expanded': String(open) },
-    onPress: () => {
-      kept.setOpen(key, !open);
-      kept.keepFocus(`${key}:change`);
-      kept.changed();
-    },
-  });
-  return el(
-    'div',
-    { cls: 'row', attrs: { 'data-group': id } },
-    el(
-      'div',
-      { cls: 't' },
-      text('span', typeof group.name === 'string' ? group.name : ''),
-      text('small', lineOf(group, words)),
-      kept.savedRow() === key ? savedMark(words.saved) : null,
-    ),
-    button,
-    errorLine(kept.errorOf(key)),
-    open ? fields(ctx, group) : null,
-  );
+// --- the three levels: the list, a group, and its form ------------------------
+
+/** The second parts of the address that carry the id of a group, and the one of a new group. */
+export const ID_PARTS = Object.freeze(['group', 'editgroup']);
+export const NEW_PART = 'newgroup';
+const LIST_PART = 'groups';
+
+const listPath = (ctx) => `${ctx.path}/${LIST_PART}`;
+const pagePath = (ctx, id) => `${ctx.path}/group/${encodeURIComponent(id)}`;
+const editPath = (ctx, id) => `${ctx.path}/editgroup/${encodeURIComponent(id)}`;
+const newPath = (ctx) => `${ctx.path}/${NEW_PART}`;
+
+/**
+ * What a second part of the address says about groups: null when it is not
+ * about them, else `{ kind: 'list' | 'group' | 'edit' | 'new', id }`. The id
+ * is only compared with the ids of the content.
+ */
+export function groupsView(part) {
+  if (part === LIST_PART) return { kind: 'list', id: null };
+  if (part === NEW_PART) return { kind: 'new', id: null };
+  const [name, raw, ...rest] = typeof part === 'string' ? part.split('/') : [];
+  if (rest.length > 0 || !raw || !ID_PARTS.includes(name)) return null;
+  let id;
+  try {
+    id = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  return { kind: name === 'group' ? 'group' : 'edit', id };
 }
 
+/** The name of a view as the page keeps it, for telling when it changed. */
+export const viewName = (view) => (view === null || view.kind === 'list' ? LIST_PART : `${view.kind}/${view.id ?? ''}`);
+
+/** A form that is left (by Back too) forgets what was typed. */
+export function leaveView(before) {
+  const [kind, id] = typeof before === 'string' ? before.split('/') : [];
+  if (kind === 'edit') closeForm(id, null);
+  else if (kind === 'new') closeForm(null, null);
+}
+
+/** The control to give the focus to when the page of `before` is left for `now`, or undefined. */
+export function focusAfter(before, now) {
+  const [from, id] = typeof before === 'string' ? before.split('/') : [];
+  if (now === LIST_PART && (from === 'group' || from === 'edit')) return `${rowKey(id)}:open`;
+  if (from === 'edit' && now === `group/${id}`) return `${rowKey(id)}:edit`;
+  if (now !== LIST_PART) return 'area-name';
+  return undefined;
+}
+
+/** A row that leads on: its name, a line below it and the arrow. */
+function goRow(key, name, note, to, from, extra = null, cls = 'row') {
+  const node = el(
+    'button',
+    { cls, attrs: { type: 'button', 'data-keep': key } },
+    el('span', { cls: 't' }, text('span', name), text('small', note), extra),
+    el('span', { cls: 'sym', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS.go, 20)),
+  );
+  node.addEventListener('click', () => goOn(to, from));
+  return node;
+}
+
+/** The list: a note, a row per group that leads on, and Add a group of your own. */
 export function groupsArea(ctx) {
   const { words } = ctx;
   const found = list(ctx.content.groups).filter((group) => group && typeof group.group_id === 'string' && group.group_id);
+  const row = (group, pale) => {
+    const id = group.group_id;
+    const node = goRow(
+      `${rowKey(id)}:open`,
+      typeof group.name === 'string' ? group.name : '',
+      lineOf(group, words),
+      pagePath(ctx, id),
+      listPath(ctx),
+      kept.savedRow() === rowKey(id) ? savedMark(words.saved) : null,
+      pale ? 'row pale' : 'row',
+    );
+    node.setAttribute('data-group', id);
+    return node;
+  };
+  const off = found.filter((group) => appliedLevel(group) === OFF);
+  const on = found.filter((group) => appliedLevel(group) !== OFF);
+  const add = pressButton({
+    label: words.addGroup,
+    cls: 'btn plain',
+    key: ADD,
+    icon: SYMBOLS.plus,
+    onPress: () => goOn(newPath(ctx), listPath(ctx)),
+  });
   return el(
     'section',
     { cls: 'box', attrs: { 'data-box': 'groups' } },
     text('small', words.groupsNote, { attrs: { style: 'padding-bottom:8px;display:block' } }),
-    found.length ? found.map((group) => groupRow(ctx, group)) : text('p', words.noGroups),
-    kept.isOpen(formKey(null))
-      ? groupForm(ctx, null)
-      : el(
-          'div',
-          { cls: 'acts', attrs: { style: 'margin-top:8px' } },
-          pressButton({
-            label: words.addGroup,
-            cls: 'btn main',
-            key: ADD,
-            onPress: () => {
-              kept.setOpen(formKey(null), true);
-              kept.keepFocus(`${formKey(null)}:name`);
-              kept.changed();
-            },
-          }),
-        ),
+    found.length ? on.map((group) => row(group, false)) : text('p', words.noGroups),
+    off.length ? [text('h3', words.notChecked), off.map((group) => row(group, true))] : null,
+    found.some((group) => group.own) ? null : text('small', words.ownGroupsFor, { attrs: { style: 'padding:8px 0;display:block' } }),
+    el('div', { cls: 'acts', attrs: { style: 'margin-top:8px' } }, add),
   );
 }
+
+// The devices shown on the page of a group: the rest is a number.
+const MOST = 20;
+
+/** The devices of the group, with name and room. */
+function devicesBox(ctx, group) {
+  const { words } = ctx;
+  loadDevices(ctx);
+  const state = kept.devicesState();
+  let body;
+  if (state?.status === 'error') {
+    body = errorLine(`${words.devicesCannotLoad} ${state.error}`);
+  } else if (state?.status === 'done') {
+    const mine = state.list.filter((found) => found.group_id === group.group_id);
+    const rows = mine.slice(0, MOST).map((found) =>
+      el(
+        'div',
+        { cls: 'row', attrs: { 'data-device': found.device_id } },
+        el('div', { cls: 't' }, text('span', typeof found.name === 'string' ? found.name : ''), typeof found.room === 'string' && found.room ? text('small', found.room) : null),
+      ),
+    );
+    if (mine.length > MOST) rows.push(el('div', { cls: 'row' }, text('small', words.moreDevices(mine.length - MOST))));
+    body = rows.length ? rows : text('p', words.noDeviceYet);
+  } else {
+    body = el('div', { attrs: { 'aria-busy': 'true' } }, text('small', words.loadingDevices), el('div', { cls: 'loading', attrs: { style: 'height:44px;margin-top:8px' } }));
+  }
+  return el('section', { cls: 'box', attrs: { 'data-box': 'devices' } }, text('h2', words.groupDevices), body);
+}
+
+/** One group on a page of its own. */
+function groupPage(ctx, group) {
+  const { words } = ctx;
+  const id = group.group_id;
+  const key = rowKey(id);
+  const name = typeof group.name === 'string' ? group.name : '';
+  const count = words.devicesCount(Number.isInteger(group.devices) ? group.devices : 0);
+  return el(
+    'div',
+    { cls: 'gap' },
+    wayBack({ label: words.back, title: name, onBack: () => goBackTo(listPath(ctx)) }),
+    el(
+      'div',
+      {},
+      el(
+        'section',
+        { cls: 'box', attrs: { 'data-box': 'group' } },
+        group.own ? goRow(`${key}:edit`, words.nameAndDevices, `${name}, ${count}`, editPath(ctx, id), pagePath(ctx, id)) : null,
+        settingRows(ctx, group),
+      ),
+      el(
+        'div',
+        { attrs: { style: 'padding-top:8px' } },
+        kept.savedRow() === key ? savedMark(words.saved) : null,
+        errorLine(kept.errorOf(key)),
+      ),
+    ),
+    devicesBox(ctx, group),
+    group.own ? deleteSection(ctx, group) : null,
+  );
+}
+
+/** The form on a page of its own: a new group, or name and devices of one. */
+function formPage(ctx, group) {
+  const { words } = ctx;
+  const id = group?.group_id ?? null;
+  const back = () => {
+    closeForm(id, id === null ? ADD : `${rowKey(id)}:edit`);
+    goBackTo(id === null ? listPath(ctx) : pagePath(ctx, id));
+  };
+  return el(
+    'div',
+    { cls: 'gap' },
+    wayBack({ label: words.back, title: id === null ? words.newGroup : words.nameAndDevices, onBack: back }),
+    el('section', { cls: 'box' }, groupForm(ctx, group)),
+  );
+}
+
+/**
+ * A page behind the list: one group, its form, or the form of a new group. A
+ * group that is not there (deleted meanwhile) leads to the list.
+ */
+export function groupsPage(ctx, view) {
+  if (view.kind === 'new') return formPage(ctx, null);
+  const found = list(ctx.content.groups).find((group) => group && group.group_id === view.id);
+  if (!found) {
+    // Only while still on the page of a group: the address may have changed meanwhile.
+    queueMicrotask(() => {
+      if (/\/(group|editgroup)\//.test(window.location.pathname)) goBackTo(listPath(ctx));
+    });
+    return el('div', { cls: 'gap' }, groupsArea(ctx));
+  }
+  return view.kind === 'edit' ? formPage(ctx, found) : groupPage(ctx, found);
+}
+
