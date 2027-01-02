@@ -44,8 +44,8 @@ already has. It never reconnects, restarts or changes anything.
 > **Status: beta**, for people who like to test. Please report what you find
 > in the [issues](https://github.com/chriguschneider/hass-dead-parrot/issues).
 
-Administrators get a sidebar page: what needs you, the whole house, groups and
-messages; see [Settings](docs/settings.md#the-page-in-the-sidebar).
+A sidebar page shows what needs you and the whole house, and sets Dead Parrot
+up; see [Settings](docs/settings.md#the-page-in-the-sidebar).
 
 ![The Dead Parrot page in the sidebar](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page.png)
 
@@ -73,14 +73,12 @@ Dead Parrot needs Home Assistant **2026.10** or later.
 2. Restart Home Assistant.
 3. Settings → Devices & services → **Add integration** → *Dead Parrot*.
 
-There is one entry, and adding it needs no input. Set up the rest on the sidebar
-or integration page, without YAML.
+Adding it needs no input, and setting it up no YAML.
 
 ## First steps
 
-1. **Choose a phone.** Settings → Devices & services → Dead Parrot →
-   **Configure**, section **Messages**, **Targets**: pick
-   `notify.mobile_app_<your phone>`. Without a target nothing is sent.
+1. **Set it up.** Open *Dead Parrot* in the sidebar and follow the five steps;
+   choose your phone under *Messages*. Without a target nothing is sent.
 2. **Send a test message.** Developer tools → Actions →
    `dead_parrot.test_message`. Add `urgent: true` to see how an urgent one
    arrives on a silent phone.
@@ -167,7 +165,7 @@ connection changed:
 The largest change comes first. The bars show the usual level on the left and
 the current one on the right. Several devices that went bad together are one
 entry with a hint on the likely cause. Tap a device for its exact levels,
-**This is normal now** and **Open device**.
+**This is normal now** (administrators) and **Open device**.
 
 [`examples/dashboard.yaml`](examples/dashboard.yaml) lists open incidents
 as plain Markdown.
