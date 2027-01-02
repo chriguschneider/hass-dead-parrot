@@ -3,7 +3,8 @@ outages and the new devices in `.storage/dead_parrot.devices`, changed checks
 and mutes in `.storage/dead_parrot.settings`, what was sent to the phone in
 `.storage/dead_parrot.messages`, battery type, changes and open questions
 about a change in `.storage/dead_parrot.batteries`, when each version of an
-update was first seen in `.storage/dead_parrot.updates`.
+update was first seen, the running install and the failed attempts in
+`.storage/dead_parrot.updates`.
 
 Nothing else is stored: levels come from long-term statistics (ADR-0002).
 Incidents are keyed by entity registry id, devices by device registry id, so a
@@ -14,14 +15,14 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
-from . import batteries, incidents, messages, settings
+from . import batteries, incidents, messages, settings, updates
 from .checks import battery
 from .const import DOMAIN
 from .levels import Answer, CheckResult, Level
@@ -446,12 +447,84 @@ UPDATES_VERSION = 1
 @dataclass
 class UpdateRecords:
     """`seen` is the moment each model and version was first seen offered,
-    by `updates.seen_key` (ADR-0013 section 3)."""
+    by `updates.seen_key` (ADR-0013 section 3); `running` the install handed
+    out, `queue` its stop and the failed attempts per entity (section 9)."""
 
     seen: dict[str, datetime] = field(default_factory=dict)
+    running: updates.Run | None = None
+    queue: updates.Queue = field(default_factory=updates.Queue)
 
     def to_json(self) -> dict[str, Any]:
-        return {"seen": {k: at.isoformat() for k, at in sorted(self.seen.items())}}
+        run, stop = self.running, self.queue.stop
+        return {
+            "seen": {k: at.isoformat() for k, at in sorted(self.seen.items())},
+            "running": None
+            if run is None
+            else {
+                "entity_id": run.entity_id,
+                "installed": run.installed,
+                "latest": run.latest,
+                "started": run.started.isoformat(),
+                "limit": run.limit.total_seconds(),
+            },
+            "stop": None
+            if stop is None
+            else {
+                "entity_id": stop.entity_id,
+                "version": stop.version,
+                "reason": stop.reason,
+                "at": stop.at.isoformat(),
+            },
+            "failures": {
+                k: {"version": f.version, "count": f.count, "last": f.last.isoformat()}
+                for k, f in sorted(self.queue.failures.items())
+            },
+        }
+
+
+def _run(value: Any) -> updates.Run | None:
+    if not isinstance(value, dict):
+        return None
+    started = _moment(value.get("started"))
+    limit = value.get("limit")
+    texts = [value.get(k) for k in ("entity_id", "installed", "latest")]
+    if (
+        started is None
+        or isinstance(limit, bool)
+        or not isinstance(limit, int | float)
+        or limit <= 0
+        or not all(isinstance(t, str) for t in texts)
+    ):
+        return None
+    return updates.Run(*texts, started, timedelta(seconds=limit))
+
+
+def _stop(value: Any) -> updates.Stop | None:
+    if not isinstance(value, dict):
+        return None
+    at = _moment(value.get("at"))
+    texts = [value.get(k) for k in ("entity_id", "version", "reason")]
+    if at is None or not all(isinstance(t, str) for t in texts):
+        return None
+    return updates.Stop(*texts, at)
+
+
+def _failures(value: Any) -> dict[str, updates.Failures]:
+    found: dict[str, updates.Failures] = {}
+    for key, item in value.items() if isinstance(value, dict) else ():
+        if not isinstance(item, dict):
+            continue
+        last = _moment(item.get("last"))
+        version, count = item.get("version"), item.get("count")
+        if (
+            last is not None
+            and isinstance(version, str)
+            and isinstance(count, int)
+            and not isinstance(count, bool)
+            and count > 0
+        ):
+            found[str(key)] = updates.Failures(version, count, last)
+    return found
 
 
 class UpdatesStore:
@@ -474,10 +547,16 @@ class UpdatesStore:
             _LOGGER.warning("Stored updates are unreadable, starting empty: %s", err)
             data = None
         records = UpdateRecords()
-        seen = data.get("seen") if isinstance(data, dict) else None
+        if not isinstance(data, dict):
+            return records
+        seen = data.get("seen")
         for key, value in seen.items() if isinstance(seen, dict) else ():
             if (moment := _moment(value)) is not None:
                 records.seen[str(key)] = moment
+        records.running = _run(data.get("running"))
+        records.queue = updates.Queue(
+            _stop(data.get("stop")), _failures(data.get("failures"))
+        )
         return records
 
     @callback
