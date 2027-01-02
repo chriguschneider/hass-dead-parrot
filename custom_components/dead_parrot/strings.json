@@ -247,7 +247,16 @@
           "entity_id": { "name": "Update entity" },
           "installed_version": { "name": "Installed version" },
           "latest_version": { "name": "Latest version" },
-          "due": { "name": "Due" }
+          "due": { "name": "Due" },
+          "since": { "name": "Since" },
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "failed": "Failed",
+              "not_back": "Not back",
+              "hangs": "Hangs"
+            }
+          }
         }
       },
       "devices": {
@@ -710,6 +719,10 @@
     "get_updates": {
       "name": "Get updates",
       "description": "Returns every open update of a device with its versions, when it was first seen, its mode, why it cannot be automatic, whether it is due and its place in the order. For administrators."
+    },
+    "take_update": {
+      "name": "Take update",
+      "description": "Hands out the next due update, one at a time: its update entity, device, name and versions. Whoever takes it must install it, e.g. with update.install; Dead Parrot installs nothing. Without one, entity_id is null and reason says why: nothing_due, running, stopped or starting. For administrators."
     },
     "answer_battery_change": {
       "name": "Answer battery change",

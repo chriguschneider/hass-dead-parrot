@@ -115,6 +115,7 @@ ATTR_VALUE = "value"
 SERVICE_SET_BATTERY = "set_battery"
 SERVICE_GET_BATTERIES = "get_batteries"
 SERVICE_GET_UPDATES = "get_updates"
+SERVICE_TAKE_UPDATE = "take_update"
 ATTR_TYPE = "type"
 ATTR_QUANTITY = "quantity"
 ATTR_NOTE = "note"
@@ -423,6 +424,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_GET_UPDATES,
         _async_get_updates,
+        supports_response=SupportsResponse.ONLY,
+    )
+    # Only with a response: an update taken and not read would hold the
+    # queue until its time limit (ADR-0013 section 4).
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_TAKE_UPDATE,
+        _async_take_update,
         supports_response=SupportsResponse.ONLY,
     )
     async_register_admin_service(
@@ -1181,6 +1191,39 @@ async def _async_answer_battery_change(call: ServiceCall) -> None:
 async def _async_get_updates(call: ServiceCall) -> ServiceResponse:
     """Every open update, all of them `manual` for now (ADR-0013 section 7)."""
     return {"updates": _coordinator(call.hass).devices.rollout.listing()}
+
+
+async def _async_take_update(call: ServiceCall) -> ServiceResponse:
+    """The next due update, stored as running before this answers; whoever
+    takes it installs it. Dead Parrot calls no action of `update` (ADR-0002,
+    ADR-0013 section 4)."""
+    coordinator = _coordinator(call.hass)
+    update, reason = await coordinator.devices.rollout.async_take()
+    entry = (
+        None if update is None else er.async_get(call.hass).async_get(update.entity_id)
+    )
+    if update is None or entry is None:
+        answer: dict[str, Any] = {
+            "entity_id": None,
+            "device_id": None,
+            "name": None,
+            "installed_version": None,
+            "latest_version": None,
+            "reason": reason,
+        }
+    else:
+        answer = {
+            "entity_id": entry.entity_id,
+            "device_id": update.device_id,
+            "name": update.name,
+            "installed_version": update.installed,
+            "latest_version": update.latest,
+            "reason": None,
+        }
+    if update is not None:
+        # The sensor says `running` at once.
+        async_dispatcher_send(call.hass, SIGNAL_HEALTH)
+    return answer
 
 
 async def _async_get_batteries(call: ServiceCall) -> ServiceResponse:

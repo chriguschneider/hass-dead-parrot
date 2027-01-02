@@ -118,9 +118,23 @@ async def async_get_config_entry_diagnostics(
             "updates": updates_attributes(coordinator.devices.updates),
             # Counts by reason only, no names (ADR-0013 section 9).
             "open_updates": _open_updates(coordinator),
+            "rollout": _rollout(coordinator),
         },
         TO_REDACT,
     )
+
+
+def _rollout(coordinator: IntegrationCoordinator) -> dict[str, Any]:
+    """The install handed out, the stop and the failed attempts, counted;
+    the reason of the stop is no name (ADR-0013 section 9)."""
+    rollout = coordinator.devices.rollout
+    stop = rollout.queue.stop
+    return {
+        "running": int(rollout.running is not None),
+        "stopped": int(stop is not None),
+        "stop_reason": None if stop is None else stop.reason,
+        "failed": len(rollout.queue.failures),
+    }
 
 
 def _open_updates(coordinator: IntegrationCoordinator) -> dict[str, int]:

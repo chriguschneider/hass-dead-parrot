@@ -83,6 +83,9 @@
     },
     "get_updates": {
       "service": "mdi:update"
+    },
+    "take_update": {
+      "service": "mdi:hand-extended-outline"
     }
   }
 }
