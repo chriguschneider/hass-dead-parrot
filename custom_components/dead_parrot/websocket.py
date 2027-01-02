@@ -262,6 +262,11 @@ def ws_subscribe(
             return True
         if (unsubscribe := connection.subscriptions.pop(msg_id, None)) is not None:
             unsubscribe()
+            # The frontend library ignores an error on a subscription that has
+            # answered: the page is told as an event first.
+            connection.send_message(
+                websocket_api.event_message(msg_id, {"state": "revoked"})
+            )
         _unauthorized(connection, msg_id)
         return False
 

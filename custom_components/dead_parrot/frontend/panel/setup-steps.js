@@ -9,7 +9,7 @@ import * as kept from './state.js';
 import { SYMBOLS, el, logo, navigate, pressButton, reasonOf, symbol, text } from './ui.js';
 import { errorLine, makeCalls, statusField } from './overview.js';
 import { levelRow, levelShown } from './groups.js';
-import { checkedCounts, leftOutList, radioRows, typeRow } from './setup-devices.js';
+import { checkedCounts, leftOutList, radioRows, radiosOf, typeRow } from './setup-devices.js';
 import { pageLine, seersBox, thisPageBox } from './setup-seers.js';
 
 export const SET_SETUP = 'dead_parrot.set_setup';
@@ -186,7 +186,7 @@ function stepBody(ctx, step, rows, buttons) {
       stepBox(
         ctx,
         1,
-        text('p', words.stepDevicesNote(all)),
+        text('p', words.stepDevicesNote(all, all - checked)),
         leftOutList(ctx, stepPath(ctx, 1)),
         sub(words.radiosBox),
         radioRows(ctx),
@@ -252,7 +252,7 @@ function summary(ctx, rows) {
   const facts = rows.messageFacts(ctx);
   const names = facts.targets;
   const found = list(content.groups).filter((group) => group && typeof group.group_id === 'string');
-  const radios = list(object(content.devices).radios).filter((item) => item && item.on === true);
+  const radios = radiosOf(ctx).filter((item) => item.on === true);
   const missing = missingTypes(ctx).length;
   const areas = object(content.areas);
   const item = (symbolPath, name, line, step, out = false) => {

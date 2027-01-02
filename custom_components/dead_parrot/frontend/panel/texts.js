@@ -183,7 +183,12 @@ const LABELS = Object.freeze({
       'Wer bekommt die Meldungen, und wann?',
       'Wer soll die Seite sehen?',
     ]),
-    stepDevicesNote: (count) => `Gefunden: ${count === 1 ? '1 Gerät' : `${count} Geräte`}. Alle werden geprüft, nimm nur weg, was nicht geprüft werden soll.`,
+    stepDevicesNote: (count, out) => {
+      const found = `Gefunden: ${count === 1 ? '1 Gerät' : `${count} Geräte`}.`;
+      if (!out) return `${found} Alle werden geprüft, nimm nur weg, was nicht geprüft werden soll.`;
+      const checked = count - out === 1 ? '1 wird' : `${count - out} werden`;
+      return `${found} ${checked} geprüft, ${out === 1 ? '1 ist' : `${out} sind`} ausgelassen. Nimm nur weg, was nicht geprüft werden soll.`;
+    },
     stepGroupsNote: '«Sofort melden» ist für das, was nicht warten kann.',
     stepGroupsLater: 'Wartezeiten und eigene Gruppen findest du in der Übersicht.',
     stepCannotGo: 'Der Schritt liess sich nicht speichern.',
@@ -384,7 +389,11 @@ const LABELS = Object.freeze({
       'Who gets the messages, and when?',
       'Who should see the page?',
     ]),
-    stepDevicesNote: (count) => `Found: ${count === 1 ? '1 device' : `${count} devices`}. All are checked, take away only what should not be.`,
+    stepDevicesNote: (count, out) => {
+      const found = `Found: ${count === 1 ? '1 device' : `${count} devices`}.`;
+      if (!out) return `${found} All are checked, take away only what should not be.`;
+      return `${found} ${count - out} ${count - out === 1 ? 'is' : 'are'} checked, ${out} ${out === 1 ? 'is' : 'are'} left out. Take away only what should not be.`;
+    },
     stepGroupsNote: '“Report at once” is for what cannot wait.',
     stepGroupsLater: 'Waiting times and groups of your own are in the overview.',
     stepCannotGo: 'The step could not be saved.',

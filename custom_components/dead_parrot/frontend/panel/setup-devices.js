@@ -18,6 +18,8 @@ export const LEAVE_OUT_PART = 'leaveout';
 // From this many devices the form has a search field.
 const SEARCH_FROM = 10;
 const LEFT_OUT = 'left_out';
+// The order and the symbols of the radios in the shared design; others follow.
+const RADIOS = Object.freeze({ zigbee: 'link-variant', wifi: 'web', bluetooth: 'radar', zwave: 'home' });
 const PICKS = 'leaveout:picks';
 const SEARCH = 'leaveout:search';
 const FORM = 'form:leaveout';
@@ -159,10 +161,19 @@ export function checkedBox(ctx) {
   );
 }
 
+/** The radios of the content, in the order they are shown. */
+export function radiosOf(ctx) {
+  const order = Object.keys(RADIOS);
+  const place = (item) => (order.includes(item.radio) ? order.indexOf(item.radio) : order.length);
+  return list(object(ctx.content.devices).radios)
+    .filter((item) => item && typeof item.radio === 'string')
+    .sort((a, b) => place(a) - place(b));
+}
+
 /** The rows of the radios: one switch each; every switch sends the full list of those that stay on. */
 export function radioRows(ctx) {
   const { words } = ctx;
-  const radios = list(object(ctx.content.devices).radios).filter((item) => item && typeof item.radio === 'string');
+  const radios = radiosOf(ctx);
   const key = (radio) => `radio:${radio}`;
   const on = (item) => (kept.sentOf(key(item.radio)) ?? item.on) === true;
   return radios.map((item) => {
@@ -178,11 +189,26 @@ export function radioRows(ctx) {
         run(ctx, {
           busyKey: key(item.radio),
           box: 'radios',
-          call: { action: SET_WATCHING, data: { radios: radios.filter((one) => (one === item ? wanted : on(one))).map((one) => one.radio) } },
+          // In the order the server gives them, whatever the order shown.
+          call: {
+            action: SET_WATCHING,
+            data: {
+              radios: list(object(ctx.content.devices).radios)
+                .filter((one) => typeof one?.radio === 'string' && (one.radio === item.radio ? wanted : on(one)))
+                .map((one) => one.radio),
+            },
+          },
           done: () => kept.setSent(key(item.radio), wanted),
         }),
     });
-    return el('div', { cls: 'row', attrs: { 'data-radio': item.radio } }, el('div', { cls: 't' }, text('span', name, { attrs: { id } })), node);
+    const icon = RADIOS[item.radio] && el('span', { cls: 'round', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS[RADIOS[item.radio]], 20));
+    return el(
+      'div',
+      { cls: 'row setting', attrs: { 'data-radio': item.radio } },
+      icon || null,
+      el('div', { cls: 't' }, text('span', name, { attrs: { id } })),
+      el('span', { cls: 'control' }, node),
+    );
   });
 }
 
@@ -415,6 +441,8 @@ export function batteriesArea(ctx) {
       text('h2', words.batteriesMissing),
       missing.length ? missing.map((item) => typeRow(ctx, item)) : text('p', found.length ? words.everyTypeEntered : words.noBatteries),
     ),
-    el('section', { cls: 'box', attrs: { 'data-box': 'entered' } }, text('h2', words.batteriesEntered), entered.map((item) => typeRow(ctx, item))),
+    entered.length
+      ? el('section', { cls: 'box', attrs: { 'data-box': 'entered' } }, text('h2', words.batteriesEntered), entered.map((item) => typeRow(ctx, item)))
+      : null,
   );
 }
