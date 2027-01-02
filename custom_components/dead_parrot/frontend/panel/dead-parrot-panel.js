@@ -197,7 +197,7 @@ class DeadParrotPanel extends HTMLElement {
     this._sub = null;
     this._drawn = null;
     this._replaced = null;
-    // The address of Setup that was left for somebody who only reads.
+    // The address of the settings tab that was left for somebody who only reads.
     this._kicked = null;
     this._slow = false;
     this._slowTimer = null;
@@ -353,7 +353,7 @@ class DeadParrotPanel extends HTMLElement {
       navigate(tab.path, { replace: true });
     }
     const admin = Boolean(hass?.user?.is_admin);
-    // Somebody who is no administrator only reads: no Setup, its address leads to the first tab.
+    // Somebody who is no administrator only reads: no settings tab, its address leads to the first tab.
     const away = Boolean(hass) && !admin && Boolean(tab.adminOnly) && tabsFor(false).length > 0;
     if (away) {
       tab = tabsFor(false)[0];
@@ -581,7 +581,7 @@ class DeadParrotPanel extends HTMLElement {
       return [emptyTab(content.title, content.subtitle, labels(lang).openIntegration, admin ? internal(content.link) : null)];
     }
     const stale = lostAt === null ? null : staleNotice(lang, lostAt, this._hass);
-    // Somebody who only reads has no Setup, and no page of Home Assistant is linked for them.
+    // Somebody who only reads has no settings tab, and no page of Home Assistant is linked for them.
     const settings = admin ? (available().find((found) => found.key === 'settings')?.path ?? null) : null;
     const drawn = tab.render(content, lang, { stale, settings, part, reader: !admin, hass: () => this._hass });
     return [

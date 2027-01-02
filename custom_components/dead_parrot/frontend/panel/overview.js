@@ -412,7 +412,7 @@ export function renderOverview(content, lang, { stale = null, hass = () => null,
     ? el('section', { cls: 'box', attrs: { 'data-box': 'know' } }, text('h2', words.know), rows(know, 'know', ctx))
     : null;
   const count = Number.isInteger(content?.muted) && content.muted > 0 ? words.mutedCount(content.muted) : null;
-  // Nobody who only reads has Setup: the line about muted devices is no link.
+  // Nobody who only reads has the settings tab: the line about muted devices is no link.
   const path = reader ? null : internal(settings);
   // The area `muted` of the settings tab (its address is the tab's, and this).
   const mutedPath = path ? `${path}/muted` : null;

@@ -1,8 +1,8 @@
 // Who sees the page (ADR-0014 section 2, amendment 2027-01-02): the box *This
-// page* of the first view of Setup and the page behind its row, `…/setup/seers`.
+// page* of the first view of the settings tab and the page behind its row (the part `seers`).
 // The data and the saving are two commands of Python (`dead_parrot/viewers`
 // and `dead_parrot/viewers/save`, viewers.py); this only draws them. Both
-// parts are exported so that another module can show them (step 6 of #220).
+// parts are exported so that another module can show them (step 6 of the series).
 import * as kept from './state.js';
 import { FROM, SYMBOLS, el, goBackTo, linkTo, navigate, reasonOf, savedMark, switchButton, symbol, text, wayBack } from './ui.js';
 import { errorLine } from './overview.js';
@@ -18,8 +18,8 @@ const seerKey = (id) => `seer:${id}`;
 
 const list = (value) => (Array.isArray(value) ? value : []);
 
-// Round letters: a colour of our own per person, the same one each time.
-const PERSON_COLOURS = Object.freeze(['#b26a00', '#1565c0', '#2e7d32', '#6a1b9a', '#c62828', '#00838f', '#546e7a', '#ad1457']);
+// Round letters: a colour per person from the colours of the page, the same one each time.
+const PERSON_COLOURS = Object.freeze(['var(--accent)', 'var(--ok)', 'var(--danger)', 'var(--secondary-text-color)']);
 
 function colourOf(name, id) {
   let sum = 0;
@@ -59,8 +59,8 @@ export function loadViewers(ctx) {
     );
 }
 
-/** Forget what was loaded: the next view asks again. */
-export const forgetViewers = () => kept.setViewersState(null);
+/** Forget what was loaded: the next draw asks again. Never called while drawing, or two elements would ask each other. */
+const forgetViewers = () => kept.setViewersState(null);
 
 /**
  * Send one change and show the result in its row: busy meanwhile, Saved after,
@@ -139,7 +139,11 @@ export function thisPageBox(ctx, { seersPath, extra = [] }) {
     ),
     el('span', { cls: 'sym', attrs: { 'aria-hidden': 'true' } }, symbol(SYMBOLS.go, 20)),
   );
-  who.addEventListener('click', () => navigate(seersPath, { state: { [FROM]: ctx.path } }));
+  who.addEventListener('click', () => {
+    // The page asks anew: it is only drawn, never loaded, by a draw of the first view.
+    forgetViewers();
+    navigate(seersPath, { state: { [FROM]: ctx.path } });
+  });
   // The page cannot be loaded: the rows that need it say so.
   const failed = state?.status === 'error' ? errorLine(`${words.viewersCannotLoad} ${state.error}`) : null;
   return el(

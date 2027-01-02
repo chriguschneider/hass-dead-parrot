@@ -11,7 +11,7 @@ import { FROM, SYMBOLS, el, goBackTo, jokeSheet, mark, navigate, pressButton, qu
 import { errorLine, makeCalls } from './overview.js';
 import { ID_PARTS as GROUP_ID_PARTS, NEW_PART, focusAfter, groupsArea, groupsPage, groupsView, leaveView, viewName } from './groups.js';
 import { LEAVE_OUT_PART, batteriesArea, closeLeaveOut, devicesArea, leaveOutPage } from './setup-devices.js';
-import { SEERS_PART, forgetViewers, seersPage, thisPageBox } from './setup-seers.js';
+import { SEERS_PART, seersPage, thisPageBox } from './setup-seers.js';
 
 // The areas, in the order of the first view: key, symbol and the label of its name.
 export const AREAS = Object.freeze([
@@ -490,8 +490,6 @@ export function renderSettings(content, lang, { settings = null, part = null, ha
     // A form that is left forgets what was typed in it.
     leaveView(viewBefore);
     if (viewBefore === LEAVE_OUT_PART) closeLeaveOut();
-    // The first view and its page ask anew who sees the page.
-    if (open === null) forgetViewers();
     if (open === null && seers) kept.keepFocus('area-name');
     else if (open === null && viewBefore === SEERS_PART) kept.keepFocus('seers:open');
     if (before === open && open === 'groups') {

@@ -1118,9 +1118,13 @@ die Einrichtung, und eine Installation, die es schon vorher gab, ist
 eingerichtet. Die Funkarten und die ausgelassenen Geräte lassen sich auch auf
 der Seite ändern (`dead_parrot.set_watching`); das Zahnrad behält sie ebenfalls.
 
-Blenden Sie die Seite mit «Seitenleiste bearbeiten» in Home Assistant aus oder
-verschieben Sie sie. Die Zahl im Eintrag und das Symbol stehen im
-Abschnitt [Der Eintrag in der Seitenleiste](#der-eintrag-in-der-seitenleiste).
+Das Feld *Diese Seite* hat der Reihe nach den Schalter *In der Seitenleiste
+zeigen*, die Zeile *Wer die Seite sieht* (die Namen der eingeschalteten Personen
+oder *nur Administratoren*), *Alle anderen Optionen* und den Schalter für den
+Humor. Jedes gilt sofort und sagt *Gespeichert*. Verschieben Sie die Seite mit
+«Seitenleiste bearbeiten» in Home Assistant. Die Zahl im Eintrag und das Symbol
+stehen im Abschnitt
+[Der Eintrag in der Seitenleiste](#der-eintrag-in-der-seitenleiste).
 
 ### Wer die Seite sieht
 
@@ -1129,9 +1133,15 @@ Assistant. **Administratoren sehen sie immer; am Anfang nur sie.** Wer
 eingeschaltet ist (Option `viewers`), darf nur lesen: *Heute* und *Haus*, ohne
 *Einrichten*, ohne Knöpfe, die etwas ändern, ohne Links auf Seiten von Home
 Assistant und ohne die Gründe, die eine Integration nennt, wenn sie nicht läuft
-(sie können eine Adresse oder ein Konto enthalten). Die Schalter dafür kommen
-in einer späteren Version auf die Seite selbst; das Zahnrad behält sie beim
-Speichern, und eine Änderung lädt Dead Parrot nicht neu.
+(sie können eine Adresse oder ein Konto enthalten). Wer ausgeschaltet ist, sieht
+*Diese Seite ist für dich nicht freigegeben.* Die Schalter sind auf der Seite
+selbst, unter *Einrichten → Diese Seite → Wer die Seite sieht*: eine Zeile pro
+Person mit einem runden Buchstaben und dem Namen (unter dem Namen eines
+Administrators steht *Administrator*, er hat das Wort *immer* und keinen
+Schalter), gespeichert sofort; bei jemandem, dessen Seitenleiste noch nicht
+erreicht wurde, steht, dass der Eintrag verschwindet, wenn die Person Home
+Assistant das nächste Mal öffnet. Das Zahnrad behält sie beim Speichern, und
+eine Änderung lädt Dead Parrot nicht neu.
 
 - **Das Schloss ist auf dem Server.** Alle anderen bekommen nichts von der
   Seite, und wer ausgeschaltet wird, während die Seite offen ist, bekommt sofort
