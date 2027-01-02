@@ -139,6 +139,12 @@ Section 5 is the answer, as far as it only **shows**. Solving is section 12.
   (`/dead_parrot/panel/<hash>/`). A changed file has a new address. `?v=` as for
   the card is not enough: modules that import each other do not pass it on.
 
+*Amendment 2027-01-02: who sees the page is chosen per person. Administrators
+always; at first only they. Others who are switched on read only: no action, no
+Setup, no reasons of integrations. `accept` and `confirm` are for administrators
+now. Hiding the entry uses the frontend's user store, which is no public
+interface; the lock on the server does not depend on it.* (#224)
+
 ### 3. The page decides nothing
 
 The rule of ADR-0007 holds. What belongs in which block, what is merged, the

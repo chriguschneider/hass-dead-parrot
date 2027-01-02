@@ -79,3 +79,6 @@ ADR-0007 replaces "No card in v0.1". Only additions, no name changes:
 `fields`. New, for administrators: `answer_battery_change`, `set_group`,
 `remove_group`, `set_messages`, `set_page`. `accept` is also called from the page. No name
 changes. Decided by: ADR-0014.
+
+*Amendment 2027-01-02: `accept` and `confirm` are for administrators; an automation,
+which has no user, may still call both (ADR-0014 section 2, #224).*

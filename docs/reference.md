@@ -85,8 +85,8 @@ lower case with `_` for spaces ([settings.md](settings.md#groups-of-your-own)).
 
 | Action | What it does |
 |---|---|
-| `dead_parrot.accept` | "This is normal now" for one incident (`incident_id`) or one device (`device_id`). |
-| `dead_parrot.confirm` | "I know this device": one new device (`device_id`), or every new device without one. |
+| `dead_parrot.accept` | Administrators: "This is normal now" for one incident (`incident_id`) or one device (`device_id`). An automation has no user and may call it. |
+| `dead_parrot.confirm` | Administrators: "I know this device": one new device (`device_id`), or every new device without one. An automation has no user and may call it. |
 | `dead_parrot.get_devices` | Returns every watched device with `device_id`, `name`, `area`, `health` (the state of its Health sensor, `null` for unknown), `new`, `muted` (`true` while the whole device is muted), `muted_until` (null when not muted or muted without an end) and `checks` as on the Health sensor. A device with a signal sensor also has `signal`: `radio`, `entity`, `usual`, `spread`, `current`, `unit` (`dBm`, or `lqi` for Zigbee) and `status` (`normal`, `better`, `weaker`, `gone`, `learning`, as the incidents sensor counts it). |
 | `dead_parrot.set_check` | Administrators: change a check (`check`) for one fault or value sensor (`entity_id`), one device (`device_id`), one group (`group_id`, the id of its config subentry or its key; `offline` only) or all, with `level`, `after`, `limits`, `count`, `urgent`. Replaces only the fields given. |
 | `dead_parrot.reset_check` | Administrators: remove the setting of a check for one fault or value sensor, one device, one group (`group_id`) or all. With `fields` (`level`, `after` or both) only these go back to the default and the rest of the setting stays. |
@@ -127,4 +127,6 @@ reloads the integration; open incidents stay.
 | `say_when_over` | Section *Messages*: replace a critical message by one that says it is over and how long it lasted. Off: it is only removed. | on |
 | `language` | Section *Messages*: language of the messages, `auto` (that of Home Assistant), `de` or `en`. | `auto` |
 | `plain` | The page: no expressions that allude to the parrot, and plain symbols in the sidebar. Not in the form of the options, but kept when it saves: change it with `dead_parrot.set_page`. Messages, entities and the card are plain either way. | off |
+| `viewers` | The page: the users who are no administrators and may read the page, switched on one by one under *Setup*. Administrators always see it. See [settings.md](settings.md#who-sees-the-page). Not in the form of the options, but kept when it saves; a change does not reload the integration. | none: administrators only |
+| `show_in_sidebar` | The page: `false` takes its entry out of the sidebar of everybody; its address still works. Stored only when off. Not in the form of the options, but kept when it saves; a change does not reload the integration. | on |
 | `setup_step` | Not an option: a new installation stores the step (1 to 5) of its setup in the data of the entry, not in the options, until the setup is finished. Without it the installation is set up and sends messages. Change it with `dead_parrot.set_setup`; saving the options removes it. Not in the form. | none |

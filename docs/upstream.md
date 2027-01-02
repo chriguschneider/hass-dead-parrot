@@ -471,6 +471,30 @@ tried in `tests/test_panel.py` against 2026.10.4 (#148); the frontend points are
   height of the page. Seen in Home Assistant 2026.12.4: with it on, the head went
   under the notch.
 
+Who sees the page (#224). The server side read in the source of Home Assistant
+2026.10.4 and tried in `tests/test_viewers.py`; the frontend side from the design
+the owner's extensions share, tried by another extension of the owner on
+2026.12.4. **No public interface**: try it again after a big update.
+
+- `homeassistant/components/frontend/storage.py`, `async_user_store(hass,
+  user_id)`: the store `frontend.user_data_<user_id>` that the commands
+  `frontend/get_user_data` and `frontend/set_user_data` use; `async_set_item`
+  saves and tells every subscriber at once, so an open sidebar changes without a
+  reload.
+- *Edit sidebar* writes the key `sidebar` there, with `hiddenPanels` (the paths of
+  hidden pages) and `panelOrder`. Without that key on the server the browser uses
+  its own list, `sidebarHiddenPanels` in `localStorage` (JSON), and a list on the
+  server, an empty one too, covers it. The page where a user starts stays visible.
+- `get_panels` leaves out a panel with `require_admin` for other users;
+  `async_register_built_in_panel(..., update=True)` changes `require_admin` and
+  `show_in_sidebar` at once. `show_in_sidebar=False` keeps the address working.
+- `homeassistant/auth/__init__.py`: `user_added`, `user_updated` and `user_removed`
+  on the bus, with `user_id`. `async_get_users` includes users Home Assistant made
+  itself (`system_generated`) and inactive ones.
+- `homeassistant/helpers/service.py`, `async_register_admin_service`: refuses a
+  call whose context has a user who is no administrator with `Unauthorized`; a call
+  without a user (an automation) passes.
+
 ## Config entries that do not load
 
 Read in the source of Home Assistant 2026.10.4,
