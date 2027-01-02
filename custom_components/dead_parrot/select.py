@@ -16,7 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import batteries, groups
-from .checks import OFFLINE
+from .checks import OFFLINE, UPDATE
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
@@ -33,14 +33,21 @@ from .settings import (
     AFTER,
     DEVICE,
     GROUP,
+    INSTALL,
+    INSTALLS,
     LEVEL,
     OFF,
+    WAIT,
     Invalid,
     Key,
     Setting,
+    UpdateRule,
+    update_rule,
 )
 
 PARALLEL_UPDATES = 0
+
+UPDATES = "updates"
 
 BATTERY_TYPE = "battery_type"
 # Takes back the type and quantity that were entered (#82).
@@ -83,6 +90,22 @@ async def async_setup_entry(
         entry,
         lambda subentry: [GroupWhenOfflineSelect(coordinator, entry, subentry)],
         async_add_entities,
+    )
+    rollout = coordinator.devices.rollout
+    async_follow_devices(
+        hass,
+        entry,
+        SELECT_DOMAIN,
+        f"_{UPDATES}",
+        rollout.async_automatic,
+        lambda device: DeviceUpdatesSelect(coordinator, device),
+        async_add_entities,
+    )
+    async_follow_groups(
+        entry,
+        lambda subentry: [GroupUpdatesSelect(coordinator, entry, subentry)],
+        async_add_entities,
+        rollout.async_automatic_groups,
     )
 
 
@@ -261,6 +284,132 @@ class GroupWhenOfflineSelect(GroupEntity, _LevelSelect):
             self.current_option,
             self.extra_state_attributes,
         )
+
+
+class _InstallSelect(SelectEntity):
+    """Selects `automatic` or `manual` for *Updates* of one scope (ADR-0013
+    section 1). The default option takes back `install`, on a group `wait`
+    too."""
+
+    coordinator: IntegrationCoordinator
+    _takes_back: tuple[str, ...] = (INSTALL,)
+
+    @property
+    def _setting_key(self) -> Key:
+        raise NotImplementedError
+
+    def _default_install(self) -> str:
+        """What applies without a setting of this scope."""
+        raise NotImplementedError
+
+    def _async_changed(self) -> None:
+        raise NotImplementedError
+
+    @property
+    def options(self) -> list[str]:
+        return [f"{DEFAULT_PREFIX}{self._default_install()}", *INSTALLS]
+
+    @property
+    def current_option(self) -> str | None:
+        setting = self.coordinator.devices.settings.checks.get(self._setting_key)
+        if setting is None or setting.install is None:
+            return f"{DEFAULT_PREFIX}{self._default_install()}"
+        return setting.install
+
+    async def async_select_option(self, option: str) -> None:
+        await async_require_admin(self.hass, self._context)
+        found = self.coordinator.devices.settings
+        key = self._setting_key
+        if option.startswith(DEFAULT_PREFIX):
+            if not found.reset_fields(key, *self._takes_back):
+                return
+        else:
+            try:
+                changed = found.with_fields(key, Setting(install=option))
+            except Invalid as err:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=err.key,
+                    translation_placeholders=err.placeholders or None,
+                ) from err
+            self.coordinator.devices.settings = changed
+        self._async_changed()
+
+
+class DeviceUpdatesSelect(DeviceSettingEntity, _InstallSelect):
+    """*Updates* of one device that could be automatic; the attribute `wait`
+    is the waiting time that applies, in days. A waiting time of its own is set
+    with `set_check`."""
+
+    def __init__(
+        self, coordinator: IntegrationCoordinator, device: dr.DeviceEntry
+    ) -> None:
+        super().__init__(coordinator, device, UPDATES)
+
+    @property
+    def _setting_key(self) -> Key:
+        return Key(UPDATE, DEVICE, self._device_id)
+
+    def _rule(self, own: bool = True) -> UpdateRule:
+        devices = self.coordinator.devices
+        return update_rule(
+            devices.settings.resolve(
+                UPDATE,
+                self._device_id if own else None,
+                group_id=devices.group_id(self._device_id),
+            )
+        )
+
+    def _default_install(self) -> str:
+        return self._rule(own=False).install
+
+    def _shown(self) -> bool:
+        return self._device_id in self.coordinator.devices.rollout.automatic
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._shown()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"wait": self._rule().wait.days}
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (
+            self.available,
+            self.options,
+            self.current_option,
+            self.extra_state_attributes,
+        )
+
+
+class GroupUpdatesSelect(GroupEntity, _InstallSelect):
+    """*Updates* of one group with a device that could be automatic."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _takes_back = (INSTALL, WAIT)
+
+    def __init__(
+        self,
+        coordinator: IntegrationCoordinator,
+        entry: IntegrationConfigEntry,
+        subentry: ConfigSubentry,
+    ) -> None:
+        super().__init__(coordinator, entry, subentry, SELECT_DOMAIN, UPDATES)
+
+    @property
+    def _setting_key(self) -> Key:
+        return Key(UPDATE, GROUP, self._group_id)
+
+    def _default_install(self) -> str:
+        found = self.coordinator.devices.settings
+        return update_rule(found.resolve(UPDATE, None)).install
+
+    def _shown(self) -> bool:
+        return self._group_id in self.coordinator.devices.rollout.automatic_groups
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (self.available, self.options, self.current_option)
 
 
 class BatteryTypeSelect(BatteryEntity, SelectEntity):

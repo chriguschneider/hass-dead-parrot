@@ -723,6 +723,21 @@ installiert nie selbst etwas; vorerst zeigt sich die Einstellung nur in `mode`,
   fällige, dann nach Name; `position` 1 ist das nächste. Ein Gerät mit einem
   Problem der Stufe `daily` oder `critical` wird übergangen, bis es vorbei ist,
   und hält die anderen nicht auf.
+- **Auf der Geräteseite.** Eine Gruppe zeigt `select.dead_parrot_<group>_updates`
+  (*Updates*: `default_manual` oder `default_automatic`, `automatic`, `manual`)
+  und `number.dead_parrot_<group>_update_waiting_time` (0 bis 60 Tage), ein
+  Gerät nur `select.<device>_updates`, dessen Attribut `wait` die Wartezeit
+  ist, die gilt. Beide stehen unter *Konfiguration*, nur für Administratoren,
+  und zeigen dasselbe wie `set_check`, in beide Richtungen. Die erste Auswahl
+  sagt, welcher Standard gilt; ihn zu wählen nimmt `install` dieses Bereichs
+  zurück, bei einer Gruppe auch `wait`. Eine Änderung an einer Gruppe ändert
+  die Standard-Auswahl ihrer Geräte, und nichts wird neu geladen. Ein Gerät hat
+  den Select nur, solange es automatisch installiert werden könnte (kein
+  Schloss, Ventil, Thermostat, Warmwasserspeicher, Garagentor, Tor oder Tür,
+  keine Bridge, keine unbekannte Integration); eine Gruppe hat beide nur,
+  solange sie ein solches Gerät hat. Ein Ventil, das einem Gerät hinzugefügt
+  wird, nimmt seinen Select weg, und entfernt bringt es ihn zurück; was
+  gesetzt war, bleibt gespeichert und wirkt derweil nicht.
 - Die Gruppen auf der Seite in der Seitenleiste zeigen weiterhin nur `offline`.
 
 ```yaml
@@ -960,6 +975,7 @@ und es löst kein Ereignis aus.
 | `button.dead_parrot_accept_all` | «Das ist jetzt normal» für alle offenen Vorfälle. |
 | `select.<device>_when_offline` | Auf der Geräteseite jedes Geräts, das nicht ausgelassen ist, mit oder ohne Zustandssensor, unter *Konfiguration*: die Stufe von `offline`. Der Standard dieses Geräts (`default_critical`, `default_daily`, `default_info` oder `default_off`: die Stufe seiner Gruppe, nach einer Einstellung für die Gruppe oder für alle Geräte und nach der Gerätebibliothek), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die jetzt gilt, in Minuten, null, solange die Prüfung aus ist; `source` ist `library`, wenn die Bibliothek die Stufe oder die Wartezeit gibt, die der Standard zurückbringt, sonst `default`. Eine Stufe behält die für dieses Gerät gesetzte Wartezeit; der Standard nimmt Stufe und Wartezeit zurück. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `number.<device>_offline_after` | Auf denselben Geräten, unter *Konfiguration*: die Wartezeit von `offline`, die für dieses Gerät gilt, in Minuten, 1 bis 20160. Sie setzt `after` dieses Geräts. Nicht verfügbar, solange die Prüfung aus ist. Nur Administratoren. |
+| `select.<device>_updates` | Auf der Geräteseite eines Geräts, das automatisch installiert werden könnte, unter *Konfiguration*: ein Gerät, an dem nichts hängt, einer bekannten Integration, ohne Schloss, Ventil, Thermostat, Warmwasserspeicher oder Garagentor, Tor oder Tür unter seinen Entitäten. Optionen: der Standard (`default_manual` oder `default_automatic`, nur der, der gilt: seine Gruppe, nach einer Einstellung für alle Geräte), `automatic`, `manual`. Alles beginnt mit `default_manual`. Das Attribut `wait` ist die Wartezeit, die gilt, in Tagen. Eine Auswahl ist `dead_parrot.set_check` mit `check: update`, diesem Gerät und `install`; der Standard nimmt `install` dieses Geräts zurück. Sie fehlt, solange das Gerät etwa ein Ventil hat, und kommt ohne es zurück; eine Einstellung bleibt gespeichert und wirkt derweil nicht. Eine Wartezeit für ein einzelnes Gerät setzt `set_check` mit `wait`. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
 | `switch.<device>_muted` | Auf der Geräteseite jedes Geräts mit Zustandssensor, unter *Konfiguration*: ein, solange das ganze Gerät stumm ist, mit dem Attribut `until` (null ohne Ende). Ein schaltet es stumm, bis es ausgeschaltet wird; aus beendet die Stummschaltung des Geräts, nicht die seiner Prüfungen. Nur Administratoren. |
 | `select.<device>_battery_type` | Auf der Geräteseite jedes Geräts mit der Prüfung `battery`, unter *Konfiguration*: der Batterietyp, den es braucht; unbekannt, solange nichts einen nennt. Optionen: die üblichen Typen, `Rechargeable`, jeder andere Typ, der im Haus gespeichert ist oder von einem Gerät oder der Bibliothek für ein Gerät im Haus genannt wird, und `not_entered`, das Typ und Anzahl zurücknimmt. Ein nicht eingetragener Typ hat das Attribut `source` (`sensor`, `same_model` oder `library`). Nur Administratoren; siehe [Batterietyp und Wechsel](#batterietyp-und-wechsel). |
 | `number.<device>_battery_quantity` | Auf denselben Geräten: wie viele Batterien, 1 bis 100; unbekannt, solange nichts eine Anzahl nennt. Eine nicht eingetragene Anzahl kommt mit dem Typ und hat dieselbe `source`. Nur Administratoren. |
@@ -969,6 +985,8 @@ und es löst kein Ereignis aus.
 | `button.<device>_battery_change_no` | Auf denselben Geräten: Nein auf die offene Frage, nichts wird eingetragen. Ohne Frage nimmt er einen Wechsel, den Dead Parrot selbst eingetragen hat, 30 Tage lang zurück. Sonst nicht verfügbar. Nur Administratoren. |
 | `select.dead_parrot_<group>_when_offline` | Auf der Seite jeder Gruppe, unter dem Gerät Dead Parrot, unter *Konfiguration*: die Stufe von `offline` für ihre Geräte. Der Standard der Gruppe (`default_…`: die Tabelle nach einer Einstellung für alle Geräte), dann `critical`, `daily`, `info`, `off`. Das Attribut `after` ist die Wartezeit, die für ihre Geräte gilt, in Minuten. Der Standard nimmt Stufe und Wartezeit der Gruppe zurück. Nur Administratoren; siehe [Gruppen](#gruppen). |
 | `number.dead_parrot_<group>_offline_after` | Auf derselben Seite: die Wartezeit von `offline` für ihre Geräte, in Minuten, 1 bis 20160. Sie setzt `after` der Gruppe. Nur Administratoren. |
+| `select.dead_parrot_<group>_updates` | Auf der Seite jeder Gruppe mit einem Gerät, das automatisch installiert werden könnte ([ADR-0013](../adr/0013-updates-one-after-the-other.md)), unter *Konfiguration*: `automatic` oder `manual` für ihre Geräte. Die erste Auswahl ist der Standard (`default_manual` oder `default_automatic`, nur der, der gilt). Alles beginnt mit `default_manual`. Eine Auswahl ist `dead_parrot.set_check` mit `check: update`, `group_id` und `install`; der Standard nimmt `install` und `wait` der Gruppe zurück. Sie kommt mit dem ersten solchen Gerät und geht mit dem letzten. Nur Administratoren; siehe [Auf der Geräteseite](#auf-der-geräteseite). |
+| `number.dead_parrot_<group>_update_waiting_time` | Auf derselben Seite, mit demselben Select: die Wartezeit der Updates für ihre Geräte, in ganzen Tagen, 0 bis 60. Sie setzt `wait` der Gruppe. Nur Administratoren. |
 | `sensor.dead_parrot_<group>_devices` | Auf derselben Seite, Diagnose: wie viele Geräte in der Gruppe sind. |
 
 Ein Vorfall, der 14 Tage offen ist, bleibt in der Liste (`ongoing`), zählt aber
@@ -976,7 +994,7 @@ nicht mehr.
 
 Die Entitäts-IDs sind in jeder Sprache von Home Assistant die englischen oben,
 und die IDs des Zustandssensors und der Bedienelemente eines Geräts enden nach
-dem Namen des Geräts auf `_health`, `_when_offline`, `_offline_after`, `_muted`,
+dem Namen des Geräts auf `_health`, `_when_offline`, `_offline_after`, `_updates`, `_muted`,
 `_battery_type`, `_battery_quantity`, `_battery_replaced`,
 `_battery_replaced_now`, `_battery_change_yes` und `_battery_change_no`; die
 angezeigten Namen sind übersetzt. `<group>` ist der Schlüssel einer Gruppe:

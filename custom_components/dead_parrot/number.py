@@ -18,7 +18,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import batteries, groups
-from .checks import OFFLINE
+from .checks import OFFLINE, UPDATE
 from .const import DOMAIN
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 from .entity import (
@@ -30,9 +30,20 @@ from .entity import (
     async_follow_groups,
     async_require_admin,
 )
-from .settings import DEVICE, GROUP, MAX_AFTER, Invalid, Key, Setting
+from .settings import (
+    DEVICE,
+    GROUP,
+    MAX_AFTER,
+    MAX_WAIT_DAYS,
+    Invalid,
+    Key,
+    Setting,
+    update_rule,
+)
 
 PARALLEL_UPDATES = 0
+
+UPDATE_WAITING_TIME = "update_waiting_time"
 
 BATTERY_QUANTITY = "battery_quantity"
 OFFLINE_AFTER = "offline_after"
@@ -68,6 +79,13 @@ async def async_setup_entry(
         entry,
         lambda subentry: [GroupOfflineAfterNumber(coordinator, entry, subentry)],
         async_add_entities,
+    )
+    rollout = coordinator.devices.rollout
+    async_follow_groups(
+        entry,
+        lambda subentry: [GroupUpdateWaitNumber(coordinator, entry, subentry)],
+        async_add_entities,
+        rollout.async_automatic_groups,
     )
 
 
@@ -182,6 +200,60 @@ class GroupOfflineAfterNumber(GroupEntity, _AfterNumber):
 
     def _snapshot(self) -> tuple[Any, ...]:
         return (self.available, self._minutes())
+
+
+class GroupUpdateWaitNumber(GroupEntity, NumberEntity):
+    """The waiting time of *Updates* that applies to the devices of one group,
+    in days; setting it is `set_check` with this group and `wait`."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_mode = NumberMode.BOX
+    _attr_native_min_value = 0
+    _attr_native_max_value = MAX_WAIT_DAYS
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = UnitOfTime.DAYS
+
+    def __init__(
+        self,
+        coordinator: IntegrationCoordinator,
+        entry: IntegrationConfigEntry,
+        subentry: ConfigSubentry,
+    ) -> None:
+        super().__init__(
+            coordinator, entry, subentry, NUMBER_DOMAIN, UPDATE_WAITING_TIME
+        )
+
+    def _shown(self) -> bool:
+        return self._group_id in self.coordinator.devices.rollout.automatic_groups
+
+    def _days(self) -> int:
+        found = self.coordinator.devices.settings
+        return update_rule(
+            found.resolve(UPDATE, None, group_id=self._group_id)
+        ).wait.days
+
+    @property
+    def native_value(self) -> int:
+        return self._days()
+
+    def _snapshot(self) -> tuple[Any, ...]:
+        return (self.available, self._days())
+
+    async def async_set_native_value(self, value: float) -> None:
+        await async_require_admin(self.hass, self._context)
+        days = _whole(value, "wait_not_whole")
+        devices = self.coordinator.devices
+        try:
+            devices.settings = devices.settings.with_fields(
+                Key(UPDATE, GROUP, self._group_id), Setting(wait=days)
+            )
+        except Invalid as err:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key=err.key,
+                translation_placeholders=err.placeholders or None,
+            ) from err
+        self._async_changed()
 
 
 class BatteryQuantityNumber(BatteryEntity, NumberEntity):

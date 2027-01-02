@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Updates on the device page.** A group has `select.dead_parrot_<group>_updates` and `number.dead_parrot_<group>_update_waiting_time` (0 to 60 days), a device that could be installed automatically `select.<device>_updates`: *Automatic* or *Manual*, everything starts as *Manual*. They show the same as `dead_parrot.set_check` with `check: update`, for administrators only. Locks, garage doors and gates, valves, thermostats, bridges and network equipment have none. Nothing is installed by Dead Parrot itself. *Requires restart.*
+
 ## [v0.1.0-beta.5] — 2027-01-02
 
 ![On the left the overview of Setup on a computer, with its five areas and the box on the page itself; on the right the first of the five steps of Step by step on a phone, asking which devices Dead Parrot should not check.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page-setup.png)

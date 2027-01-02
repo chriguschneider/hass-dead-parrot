@@ -107,6 +107,8 @@ class Rollout:
         self._records = UpdateRecords()
         # The time line of the running install, kept in memory only.
         self._samples: list[updates.Sample] = []
+        self._automatic: frozenset[str] = frozenset()
+        self._automatic_groups: frozenset[str] = frozenset()
 
     @property
     def seen(self) -> dict[str, datetime]:
@@ -327,30 +329,65 @@ class Rollout:
         found.sort(key=lambda u: (u["name"], u["entity_id"]))
         return found
 
+    def _automatic_devices(self, only: str | None = None) -> set[str]:
+        """The main ids of the devices with an update entity that could be
+        automatic, or just `only`'s when given."""
+        registries = _Registries.read(self.hass)
+        found: set[str] = set()
+        for entity_id in self._watcher.update_entities:
+            entry = registries.ent_reg.async_get(entity_id)
+            if entry is None or entry.device_id is None:
+                continue
+            main = self._watcher.main_of(entry.device_id)
+            if main in found or (only is not None and main != only):
+                continue
+            state = self.hass.states.get(entity_id) or State(entity_id, STATE_UNKNOWN)
+            # A state without a latest version, e.g. `unavailable`, still counts.
+            attributes = {**state.attributes, "latest_version": ""}
+            update = self._open_update(
+                entity_id, State(entity_id, state.state, attributes), registries
+            )
+            if update is not None and updates.why_not(update) not in _STATIC:
+                found.add(main)
+        return found
+
     @callback
     def could_be_automatic(self, device_id: str) -> bool:
         """Whether any update entity of the device could be automatic: none of
         the reasons `integration`, `hangs_on_it` and `kind` holds. The version
         offered now is left out, so the controls do not come and go with it."""
-        registries = _Registries.read(self.hass)
         main = self._watcher.main_of(device_id)
-        for entity_id in self._watcher.update_entities:
-            state = self.hass.states.get(entity_id) or State(entity_id, STATE_UNKNOWN)
-            entry = registries.ent_reg.async_get(entity_id)
-            if (
-                entry is None
-                or entry.device_id is None
-                or self._watcher.main_of(entry.device_id) != main
-            ):
-                continue
-            # A state without a latest version, e.g. `unavailable`, still counts.
-            attributes = {**state.attributes, "latest_version": ""}
-            found = self._open_update(
-                entity_id, State(entity_id, state.state, attributes), registries
-            )
-            if found is not None and updates.why_not(found) not in _STATIC:
-                return True
-        return False
+        return main in self._automatic_devices(main)
+
+    @property
+    def automatic(self) -> frozenset[str]:
+        """What `async_automatic` found last."""
+        return self._automatic
+
+    @callback
+    def async_automatic(self) -> frozenset[str]:
+        """The devices that have the controls of *Updates*, read again. The
+        platforms ask once per run before their entities look, which then read
+        `automatic` instead of every registry again."""
+        raw = self._watcher.raw
+        self._automatic = frozenset(self._automatic_devices() & raw.keys())
+        self._automatic_groups = frozenset(
+            group_id
+            for device_id in self._automatic
+            if (group_id := self._watcher.group_id(device_id)) is not None
+        )
+        return self._automatic
+
+    @callback
+    def async_automatic_groups(self) -> frozenset[str]:
+        """The groups with such a device, read again."""
+        self.async_automatic()
+        return self._automatic_groups
+
+    @property
+    def automatic_groups(self) -> frozenset[str]:
+        """The subentry ids of the groups with such a device, as found last."""
+        return self._automatic_groups
 
     @callback
     def refresh(self) -> None:
