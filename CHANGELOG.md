@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Setup → Groups: every group has its own page.** The list only leads on; a press on a row opens the group with *When offline*, *Waiting time*, its devices and, for a group of your own, *Name and devices* and *Delete group*. Each setting works at once. A group of your own is made and renamed on a page of its own, and the pages have addresses that work with Back. *Frontend only (browser reload).*
+
 ### Fixed
 
 - **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*

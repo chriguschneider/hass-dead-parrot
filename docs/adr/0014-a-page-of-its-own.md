@@ -343,6 +343,9 @@ JavaScript draws, translates fixed labels and calls actions.
   ("1 Empfänger", "1 recipient"), as a target is not always a phone. A group of one's own
   cannot take the name an automatic group has on the page in German or English, whatever
   the case.
+- **Amendment 2027-01-02 (approved for the beta):** Setup has three levels, areas, a
+  list, one thing. A list only leads on. Every group has its own page with an address of
+  its own, and a group of one's own is made and renamed on a page of its own.
 
 ### 9. New and wider actions, for administrators
 

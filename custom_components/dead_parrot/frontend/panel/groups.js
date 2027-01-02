@@ -201,7 +201,7 @@ const closeForm = (id, focus) => {
   for (const part of ['name', 'search', 'devices']) setDraftOf(id, part, null);
   for (const part of ['', ':name', ':devices']) kept.setError(`${formKey(id)}${part}`, null);
   kept.setDevicesState(null);
-  kept.keepFocus(focus);
+  if (focus !== undefined) kept.keepFocus(focus);
 };
 
 /** The devices chosen: the list not yet saved, else those now in the group. */
@@ -507,8 +507,8 @@ export const viewName = (view) => (view === null || view.kind === 'list' ? LIST_
 /** A form that is left (by Back too) forgets what was typed. */
 export function leaveView(before) {
   const [kind, id] = typeof before === 'string' ? before.split('/') : [];
-  if (kind === 'edit') closeForm(id, null);
-  else if (kind === 'new') closeForm(null, null);
+  if (kind === 'edit') closeForm(id);
+  else if (kind === 'new') closeForm(null);
 }
 
 /** The control to give the focus to when the page of `before` is left for `now`, or undefined. */
