@@ -42,6 +42,18 @@ from .test_devices import (  # noqa: F401  (`_unmark_sources` is a fixture)
 
 LIGHT = ("light", None)
 ICONS = "sidebar-icons.js"
+PANEL_MODULES = (
+    "dead-parrot-panel.js",
+    "tabs.js",
+    "overview.js",
+    "house.js",
+    "settings.js",
+    "groups.js",
+    "ui.js",
+    "texts.js",
+    "state.js",
+    "sidebar-icons.js",
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -89,15 +101,7 @@ async def test_files_are_served_as_javascript(
     module_url = _panel(hass).config["_panel_custom"]["module_url"]
     base = module_url.rsplit("/", 1)[0]
     client = await hass_client()
-    for name in (
-        "dead-parrot-panel.js",
-        "tabs.js",
-        "overview.js",
-        "ui.js",
-        "texts.js",
-        "state.js",
-        "sidebar-icons.js",
-    ):
+    for name in PANEL_MODULES:
         response = await client.get(f"{base}/{name}")
         assert response.status == HTTPStatus.OK, name
         assert response.content_type in (
@@ -118,16 +122,7 @@ def test_one_byte_in_any_file_changes_the_address(tmp_path: Path) -> None:
     before = panel.files_hash(copy)
     assert before == panel.files_hash(panel.PANEL_DIR)
     files = sorted(p for p in copy.rglob("*") if p.is_file())
-    assert {p.name for p in files} >= {
-        "dead-parrot-panel.js",
-        "tabs.js",
-        "overview.js",
-        "ui.js",
-        "texts.js",
-        "state.js",
-        "sidebar-icons.js",
-        "icon.svg",
-    }
+    assert {p.name for p in files} >= {*PANEL_MODULES, "icon.svg"}
     for path in files:
         data = path.read_bytes()
         path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))

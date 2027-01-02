@@ -417,8 +417,9 @@ users do not see it, and it calls only actions of `dead_parrot`.
 
 - **Today** says in one sentence how the house is, then what needs you now and
   soon, and what is good to know. An integration that is not running is one
-  entry with the devices that hang on it; it is listed after 15 minutes, with
-  the reason Home Assistant gives. Dropouts of network equipment that are over
+  entry with the devices that hang on it, with the reason Home Assistant gives:
+  under *Good to know* from the first minute, and under *Soon* after 15
+  minutes. Dropouts of network equipment that are over
   are still listed under *Good to know*, with their bars. Devices
   that are not back since a restart of Home Assistant are one entry with the
   time Home Assistant started; it goes when they are back.

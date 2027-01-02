@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_FINAL_WRITE, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -26,6 +27,7 @@ from custom_components.dead_parrot.const import (
     SIGNAL_STEP,
 )
 from custom_components.dead_parrot.store import (
+    BATTERIES_KEY,
     DEVICES_KEY,
     MESSAGES_KEY,
     SETTINGS_KEY,
@@ -51,7 +53,7 @@ from .test_notify import (
     _with,
 )
 
-KEYS = (STORAGE_KEY, DEVICES_KEY, SETTINGS_KEY, MESSAGES_KEY)
+KEYS = (STORAGE_KEY, DEVICES_KEY, SETTINGS_KEY, BATTERIES_KEY, MESSAGES_KEY)
 
 
 async def test_after_an_unload_nothing_writes_calls_or_sends(
@@ -65,6 +67,7 @@ async def test_after_an_unload_nothing_writes_calls_or_sends(
     mail = _failing_mail(hass, HomeAssistantError("mail server down"))
     smoke = _smoke(hass)
     lamp = _loaded(hass, add_device(hass, "hue", (("light", None),)))
+    dr.async_get(hass).async_update_device(lamp.id, sw_version="1.0")
     sensor = add_signal_sensor(hass, "wifi_garden_1")
     mark_loaded(hass, sensor)
     hass.states.async_set(sensor.entity_id, "-50")
@@ -82,16 +85,18 @@ async def test_after_an_unload_nothing_writes_calls_or_sends(
     for key in KEYS:
         hass_storage.pop(key, None)
     update = coordinator._async_update_data = AsyncMock(return_value={})
+    battery_run = coordinator.battery_changes.async_run = AsyncMock()
     signals: list[str] = []
     for signal in (SIGNAL_STEP, SIGNAL_HEALTH):
         async_dispatcher_connect(
             hass, signal, callback(lambda *_, s=signal: signals.append(s))
         )
 
-    # State changes of every kind of device ...
+    # State changes of every kind of device, and a new firmware version ...
     hass.states.async_set(_sensor_of(hass, smoke), "off")
     _set_all(hass, lamp, STATE_UNAVAILABLE)
     hass.states.async_set(sensor.entity_id, STATE_UNAVAILABLE)
+    dr.async_get(hass).async_update_device(lamp.id, sw_version="2.0")
     # ... an integration that is loaded again ...
     mark_loaded(hass, sensor, ConfigEntryState.NOT_LOADED)
     mark_loaded(hass, sensor)
@@ -105,6 +110,8 @@ async def test_after_an_unload_nothing_writes_calls_or_sends(
     # Neither "OK again", nor the summary, nor another try.
     assert (len(phone), len(mail)) == (1, 1)
     update.assert_not_awaited()
+    battery_run.assert_not_awaited()
+    assert lamp.id not in coordinator.devices.batteries.firmware
     assert signals == []
 
 

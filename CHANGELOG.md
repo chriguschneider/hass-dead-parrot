@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*
+
 ## [v0.1.0-beta.4] — 2027-01-02
 
 ![On the left the Home Assistant sidebar with the entry "Ex-parrot (9)", in the middle the tab Today with two devices that need you now and four entries for soon, on the right the tab House on a phone with a square for every device in every room.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page-sidebar.png)
