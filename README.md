@@ -121,6 +121,8 @@ On its device page administrators mute a device and choose its level and
 waiting time when offline. Each group of devices (locks, Zigbee, Wi-Fi, ...)
 has a page that sets level and waiting time for all of them, and *Add group*
 makes groups of your own: [settings.md](docs/settings.md#groups).
+Updates are installed one at a time, and only if you ask for it:
+[updates.md](docs/updates.md).
 
 ## Messages
 
