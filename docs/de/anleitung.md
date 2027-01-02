@@ -765,7 +765,18 @@ Update an eine Automation heraus, die es installiert.
   deaktivieren oder löschen. Die letzten lassen auch eine herausgegebene
   Installation fallen. Das Gerät wieder auf `automatic` stellen beginnt die
   Zählung der fehlgeschlagenen Versuche neu.
-- Die Gruppen auf der Seite in der Seitenleiste zeigen weiterhin nur `offline`.
+- **Auf der Seite in der Seitenleiste.** Die Seite einer Gruppe unter
+  *Einrichten → Gruppen* hat die Listen **Updates** (*Von Hand* oder
+  *Automatisch*, der Standard zuerst) und, nur solange *Automatisch* gilt,
+  **Wartezeit für Updates** (0, 1, 3, 7, 14, 30 und 60 Tage und der gesetzte
+  Wert, wenn er ein anderer ist), neben *Wenn offline*. Jede wirkt sofort,
+  über `set_check` und `reset_check` mit `check: update`; der Standard nimmt
+  `install` und `wait` zurück. Eine Gruppe ohne Gerät, das automatisch
+  installiert werden könnte, hat stattdessen eine Zeile, *Updates werden von
+  Hand eingespielt*, mit dem Grund. Darunter steht, was nie automatisch
+  geschieht und dass ohne die Automation aus der Blueprint nichts eingespielt
+  wird. Die Zeile der Gruppe in der Liste sagt *Updates automatisch*, wenn es
+  so ist. Die Seite zeigt, was die Geräteseite zeigt, und umgekehrt.
 
 ```yaml
 # Jedes Z-Wave-Gerät der Gartengruppe wartet 3 Tage und darf dann automatisch sein.

@@ -381,7 +381,18 @@ due update to an automation that installs it.
   `manual`, leaving it out, disabling or deleting it or its update entity. The
   last ones also drop an install that was handed out. Setting the device back
   to `automatic` starts the count of failed attempts again.
-- The groups on the page in the sidebar still show `offline` only.
+- **On the page in the sidebar.** The page of a group under *Setup → Groups*
+  has the lists **Updates** (*Manual* or *Automatic*, and the default first)
+  and, only while *Automatic* applies, **Update waiting time** (0, 1, 3, 7, 14,
+  30 and 60 days, and the value that is set if it is another one), next to
+  *When offline*. Each works at once, through `set_check` and `reset_check`
+  with `check: update`; the default takes back `install` and `wait`. A group
+  without a device that could be installed automatically has one line instead,
+  *Updates are installed by hand*, with the reason. Under them a line says what
+  is never automatic and that nothing is installed without the automation from
+  the blueprint. The line of the group in the list says *updates automatic*
+  when it is. The page shows what the device page shows, and the other way
+  round.
 
 ```yaml
 # Every Z-Wave device of the garden group waits 3 days, then may be automatic.

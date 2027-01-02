@@ -82,7 +82,7 @@ from . import (
     texts,
     viewers,
 )
-from .checks import OFFLINE, dropouts
+from .checks import OFFLINE, UPDATE, dropouts
 from .checks.offline import WAITING
 from .const import (
     CONF_EXCLUDED_DEVICES,
@@ -129,6 +129,9 @@ TICK = timedelta(minutes=1)
 OVERVIEW = "overview"
 HOUSE = "house"
 SETTINGS = "settings"
+
+# Why a group has no choice for *Updates* when none of its devices has an update.
+NO_UPDATE_ENTITY = "none"
 
 # The kinds of reader: an administrator, and one switched on who may only read.
 ADMIN = "admin"
@@ -883,6 +886,27 @@ def _minutes(after: timedelta) -> int:
     return int(after.total_seconds() // 60)
 
 
+def _group_updates(
+    found: settings.Settings, group_id: str, why: str | None
+) -> dict[str, Any]:
+    """*Updates* of a group (ADR-0013 section 1): what can be chosen and what
+    applies, or why the group has no choice."""
+    if why is not None:
+        return {"can": False, "why": why}
+    setting = found.checks.get(Key(UPDATE, GROUP, group_id))
+    applies = settings.update_rule(found.resolve(UPDATE, None, group_id=group_id))
+    default = settings.update_rule(found.resolve(UPDATE, None))
+    return {
+        "can": True,
+        "install": applies.install,
+        "install_set": setting is not None and setting.install is not None,
+        "wait": applies.wait.days,
+        "wait_set": setting is not None and setting.wait is not None,
+        "waits": sorted({*settings.WAIT_CHOICES, applies.wait.days}),
+        "default": {"install": default.install, "wait": default.wait.days},
+    }
+
+
 @callback
 def _groups(
     hass: HomeAssistant, coordinator: IntegrationCoordinator, lang: str
@@ -898,6 +922,7 @@ def _groups(
     for device_id in watcher.raw:
         group_id = watcher.group_id(device_id)
         counts[group_id] = counts.get(group_id, 0) + 1
+    reasons = watcher.rollout.group_reasons()
     result = []
     for group_id, subentry in entry.subentries.items():
         if (
@@ -920,6 +945,9 @@ def _groups(
         default = groups.offline_of(row, found, None)
         result.append(
             {
+                "updates": _group_updates(
+                    found, group_id, reasons.get(group_id, NO_UPDATE_ENTITY)
+                ),
                 "group_id": group_id,
                 "key": None if own else row.key,
                 "name": name,
