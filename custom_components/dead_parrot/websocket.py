@@ -660,7 +660,9 @@ class _Hub:
     def _entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
         if entry.domain == DOMAIN:
             self._ask_again()
-            self._follow()
+            # The last subscriber may have been cut off: then it is stopped.
+            if self._feeds:
+                self._follow()
         else:
             self._changed()
 
