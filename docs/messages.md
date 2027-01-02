@@ -42,6 +42,12 @@ as always.
   entered by itself is one line of the next summary that is sent anyway:
   *Garden sensor: battery change on 3 November entered without asking*. It
   never causes a summary.
+- **A failed update** ([checks.md](checks.md#failed-updates)) is `daily` by
+  default, so it is in the next summary once and not again the next day, and
+  sends nothing at once: *Garden plug: failed 3 times to update*, or *Garden
+  plug: not back after an update, no further device is updated until it is*.
+  With `level: critical` it comes at once. Updates that wait, are due or are
+  *Manual* never appear in a message.
 - **A question about a battery change**
   ([settings.md](settings.md#battery-type-and-changes)) comes at the summary
   time as a notification of its own, never as a critical one: *Garden sensor*

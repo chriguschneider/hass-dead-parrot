@@ -476,7 +476,12 @@ class UpdateRecords:
                 "at": stop.at.isoformat(),
             },
             "failures": {
-                k: {"version": f.version, "count": f.count, "last": f.last.isoformat()}
+                k: {
+                    "version": f.version,
+                    "count": f.count,
+                    "last": f.last.isoformat(),
+                    "first": None if f.first is None else f.first.isoformat(),
+                }
                 for k, f in sorted(self.queue.failures.items())
             },
         }
@@ -523,7 +528,9 @@ def _failures(value: Any) -> dict[str, updates.Failures]:
             and not isinstance(count, bool)
             and count > 0
         ):
-            found[str(key)] = updates.Failures(version, count, last)
+            found[str(key)] = updates.Failures(
+                version, count, last, _moment(item.get("first"))
+            )
     return found
 
 
