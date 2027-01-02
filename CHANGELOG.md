@@ -9,7 +9,7 @@ release notes.
 
 ## [Unreleased]
 
-### Fixed
+## [v0.1.0-beta.4] — 2027-01-02
 
 - **Diagnostics no longer include the IDs of excluded devices.** The `excluded_devices` option is now redacted in the downloaded diagnostics file. *Requires restart.*
 - **A daily summary missed late in the evening is still sent after midnight.** With the summary at 22:00 and a restart at 00:30, the summary was lost although it may be up to 4 hours late. *Requires restart.*
@@ -23,31 +23,39 @@ release notes.
 - **Devices that fail together are one entry on *Today*.** Five or more of one radio that went weak or offline at the same time were listed one by one. *Requires restart.*
 - **An integration that does not come up is listed again.** Home Assistant tries a failed integration again every few minutes; each attempt started Dead Parrot's 15 minutes anew, so an integration with slow attempts was never listed in `integrations`. An integration that fails to *migrate* counts as not loaded too. *Requires restart.*
 - **Three or more devices of one integration that all fail are one problem.** When every entry of an integration with one device each is not loaded, such as vacuums whose maker's cloud does not answer, the integration is listed once after 15 minutes instead of each device being reported on its own after 12 hours. A device set to *critical*, such as a lock, is still reported at once. *Requires restart.*
+![On the left the Home Assistant sidebar with the entry "Ex-parrot (9)", in the middle the tab Today with two devices that need you now and four entries for soon, on the right the tab House on a phone with a square for every device in every room.](https://raw.githubusercontent.com/chriguschneider/hass-dead-parrot/master/docs/images/page-sidebar.png)
 
-### Added
+**Dead Parrot now has its own page in the sidebar.** One look in the morning tells you that the front door lock is offline and that the letterbox battery can wait until later today. *Today* lists what needs you, *House* shows every room, *Setup* changes messages and groups. The page is for administrators.
 
-- **The page shows the expressions, and has a switch for them.** A problem on the page can carry the parrot's expression behind its title (rows, details, the tab *House*, the list *Muted*); the screen reader reads it as ordinary text, and no button or link name changes. In *Setup*, the switch *I have no sense of humour* (`set_page`) turns them off again without reloading the integration; the sheet next to it laughs, then locks the joke away. *Requires restart.*
-- **The page follows the shared design in three small things.** The tab *House* lists the highest floor first, by its level in Home Assistant (floors without a level after those with one, *Other rooms* last); the German line of a group says "nach 2 Tagen"; and the row above an area of *Setup* has a round arrow button and the title. *Requires restart.*
-- **The page behaves in the browser.** Errors of an action, such as a group without a name, come in the language of the page; the focus and the open place stay when Home Assistant builds the page anew because the number in the sidebar changed; the browser's Back button no longer leads back into an area of *Setup* you just left with the arrow; and a very long room name is hyphenated or broken instead of scrolling the details sideways. *Frontend only (browser reload).*
-- **Mute several devices at once.** `dead_parrot.mute` and `dead_parrot.unmute` take a list of devices. If one of them is unknown or lacks the check, nothing is muted and the error names it. *Requires restart.*
-- **Take back only the level or only the waiting time.** `dead_parrot.reset_check` has `fields` (`level`, `after`); the rest of the setting stays. *Requires restart.*
-- **Answer a battery question from an automation.** `dead_parrot.answer_battery_change` with `device_id` and `changed` answers it as the Yes and No buttons and the phone do. *Requires restart.*
-- **Dead Parrot in the sidebar.** Administrators get a page of its own. It says in one sentence how the house is, with the colour and mark of its state, and below it what needs you now and soon, and what is good to know. *View* opens the devices of an entry with a link to each device page; *Mute* mutes what the entry shows and can be undone at once; *This is normal now* asks first; a battery question is answered with *Yes* or *No*. When the connection to Home Assistant is lost, it keeps what it showed and says since when; when it cannot load, it says why and offers *Try again*. When Home Assistant builds the page anew, for example after a while in the background, it goes on where you were. Its entry in the sidebar says how many things need you, "Dead Parrot (2)", and a parrot that hangs, sits or flies shows the state; while that is not known, right after a start or when Dead Parrot is not running, it says "Dead Parrot (?)" with Home Assistant's bird. The entry follows the end of the start-up quiet time at once, not a minute later. The focus stays on the control you used when the page redraws, so *This is normal now* opens on *Keep reporting* and Escape closes it. A group of one model is named "Shelly 1PM Gen3", not "Shelly Shelly 1PM Gen3". The number counts devices, each once, the same in the heading, on the tab and in the sidebar: four sensors of one model with a low battery are one entry but 4; an integration that does not run counts 1; what hangs on a broken device, and what is muted, does not count. The line below the blocks says "2 devices are muted", the same number as the sentence on top. A device without a name is shown by its entity or "MQTT device", never by its id; a group of your own cannot be named like an automatic group in German or English; the messages row counts "recipients", not "phones". Other users do not see the entry. Hide or move it with *Edit sidebar* in Home Assistant. *Requires restart.*
-- **The dropouts of network equipment as bars.** *View* on a dropout problem, also one that is over, shows the dropouts per hour of the last 24 hours, the time below, and what the device's uptime sensor proves about a restart. An hour without data is hatched, never shown as zero. *Requires restart.*
-- **Change the messages from an automation.** `dead_parrot.set_messages` changes targets, time of the summary, breaking through a silent phone, saying when it is over and the language, only those you give; your other options stay. *Requires restart.*
-- **Groups of your own from an automation.** `dead_parrot.set_group` adds a group or changes its name or devices, `dead_parrot.remove_group` deletes one, by the same rules as the form. A device chosen for one group leaves the other. Dead Parrot does not restart for it. *Requires restart.*
-- **The whole house on one tab.** The page has a second tab, *House*, and with it the tab bar. Each floor is a box, each room a tile with its devices as squares: red for now, orange for soon, dark grey for good to know, dashed for what cannot be judged, light grey for fine or muted. Tap a tile and the devices that have something to say open right below it, each linked to its device page, with the reason when one cannot be judged. Devices without a room, the devices that are not checked and why, and a legend are at the end. *Requires restart.*
-- **Messages and what is muted, on the page.** The third tab, *Setup*, has two boxes: the areas *Messages* and *Muted*, each with a line on what is set, and what concerns the page itself, with a link to all other options. An area opens over the full page at its own address, so the Back button of a phone works. *Messages* chooses the targets (nothing is sent before *Save*) and changes the time of the summary, breaking through a silent phone, saying when it is over and the language, each at once, with *Saved* in its row; a refusal brings the old value back and says why. *Muted* lists every mute with its end and *Report again*. The line on muted problems in *Today* links there. *Requires restart.*
-- **Groups, and groups of your own, on the page.** *Setup → Groups* lists every group with *When offline* and *After*. **Add a group of your own** opens a form with a name and a searchable list of devices, each with its room and group; a device in another group of your own says *moves from*. A group of your own has *Name and devices* and *Delete group*, which asks first and says how many devices go back to their automatic groups. An error such as a name in use stands at its field and keeps what you typed. The guides describe the page, and the table of levels names its words (*Report at once* is `critical`, *Once a day* is `daily`). *Requires restart.*
+**This is a beta**, for people who like to test a new page and say what is confusing or wrong: choose *Include pre-releases* in the ⋮ menu of Dead Parrot.
 
-- **Expressions for the parrot, and a switch to turn them off.** The page may say "Ex-parrot", "Just stunned", "Pining for the fjords", "Tired from squawking", "Only resting", "Nailed to the perch" and "Beautiful plumage" next to what is wrong, never instead of it; nothing is funny about a fault such as smoke or water. When every device in *Now* is offline the sentence on top says "2 ex-parrots". `dead_parrot.set_page` with `plain` turns them off ("I have no sense of humour"): the sidebar then shows Home Assistant's check, alert and close circles, with the number, at once. Without `plain` the name in the sidebar follows the state, in the language of Home Assistant: "Ex-parrot (1)" when something needs you now, "Just stunned (6)" when something is for soon, "Dead Parrot" otherwise, and always "Dead Parrot" with the number during an alarm (smoke, gas, water, ...). Messages, entities, diagnostics and the card are plain either way. It is off from the start, also after an update, and saving the options keeps it. *Requires restart.*
+**What you need to do:** restart Home Assistant after updating, then reload the browser or the app. If you prefer it without jokes, turn on *I have no sense of humour* under *Setup*.
 
-### Under the hood
+### Details
 
-- The coming page in the sidebar can subscribe to what a tab shows (internal command `dead_parrot/subscribe`, administrators only). Nothing visible changes yet. The tab `settings` has the messages, the groups and the mutes.
-- The page has the area *Groups* in its tab `settings`: a row per group with when it reports and after how long, and two selects, *When offline* and *After*, that save at once. Frontend only (browser reload).
-- The page can list every watched device with its room and group, to choose the devices of a group of one's own (internal command `dead_parrot/devices`, administrators only).
-- `npm run check` checks every `.js` file below `frontend/`, the card and the page.
+#### Added
+
+- **Today.** One sentence says how the house is. Below it is what needs you now and soon, and what is good to know. *View* shows the devices behind an entry, *Mute* silences it and can be undone, and a battery question is answered with *Yes* or *No*. Dropouts of network equipment are drawn as bars for the last 24 hours. *Requires restart.*
+- **House.** Every floor and room with a square per device, coloured by how urgent it is. Tap a room to see which devices have something to say. At the end are the devices that are not checked, and why. *Requires restart.*
+- **Setup.** Change where and when messages go, set the waiting time and level of each group, make groups of your own and see everything that is muted. *Requires restart.*
+- **The sidebar says how things are.** The entry shows how many devices need you, each counted once, with a parrot that hangs, sits or flies. Hide or move it with *Edit sidebar*. *Requires restart.*
+- **Expressions from the sketch, with a switch to turn them off.** The page may add words such as "Ex-parrot" or "Just stunned" to what is wrong, never instead of it, and not to faults such as smoke or water. The name in the sidebar follows: "Ex-parrot (1)" when something needs you now, "Just stunned (6)" when it is for soon, "Dead Parrot" otherwise and always during an alarm. *I have no sense of humour* turns all of this off. Messages, entities and the card stay plain. *Requires restart.*
+- **More for automations.** `dead_parrot.mute` and `unmute` take several devices, `reset_check` can take back only the level or only the waiting time, and new actions answer a battery question (`answer_battery_change`), change the messages (`set_messages`), manage groups of your own (`set_group`, `remove_group`) and turn the expressions off (`set_page`). *Requires restart.*
+
+#### Changed
+
+- **Three or more devices of one integration that all fail are one problem.** When each device has its own entry and none of them loads, such as vacuums whose maker's cloud does not answer, the integration is listed once after 15 minutes instead of every device on its own after 12 hours. A device set to *critical*, such as a lock, is still reported at once. *Requires restart.*
+
+#### Fixed
+
+- **A daily summary missed late in the evening is still sent after midnight.** With the summary at 22:00 and a restart at 00:30 it was lost, although it may be up to 4 hours late. *Requires restart.*
+- **A message on the phone is no longer lost while the companion app reloads.** Taking back a notification is tried again until the app answers, and a question keeps its *Yes* and *No* buttons. *Requires restart.*
+- **A summary about integrations alone is no longer titled "0 new problems".** It now says, for example, "1 integration is not running". *Requires restart.*
+- **No false "fine again" when you switch a check off and on, or leave a device out and take it back.** Both now say nothing, and an outage that is still there keeps its start and is not sent a second time. *Requires restart.*
+- **An integration that keeps failing is listed.** Every new attempt of Home Assistant started the 15 minutes anew, so a slow one never showed up. A failed migration counts too. *Requires restart.*
+- **A battery question goes away with its device**, also its notification on the phone, when you delete the device or leave it out. *Requires restart.*
+- ***Battery replaced now* is no longer ignored** after you corrected the date of a detected change, and a corrected date is no longer listed twice. *Requires restart.*
+- ***This is normal now* works when the signal sensor sits on another entry of the device.** `dead_parrot.accept` failed with "unknown device". *Requires restart.*
 
 ## [v0.1.0-beta.3] — 2027-01-01
 
@@ -162,7 +170,8 @@ release notes.
 - **Guides** in English (README and the pages under `docs/`) and German (`docs/de/anleitung.md`), plus `examples/dashboard.yaml`, a Markdown card listing open incidents. `dead_parrot.get_devices` returns every watched device with its health and checks. Entity ids are English in every language, so the guides fit a German Home Assistant too.
 - **Diagnostics** show counts and numbers per radio, without any name.
 
-[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.3...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-dead-parrot/compare/v0.1.0-beta.4...HEAD
+[v0.1.0-beta.4]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.4
 [v0.1.0-beta.3]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.3
 [v0.1.0-beta.2]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.2
 [v0.1.0-beta.1]: https://github.com/chriguschneider/hass-dead-parrot/releases/tag/v0.1.0-beta.1
