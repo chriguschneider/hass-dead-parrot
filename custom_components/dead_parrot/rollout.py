@@ -47,7 +47,7 @@ class _Registries:
     def read(cls, hass: HomeAssistant) -> _Registries:
         dev_reg = dr.async_get(hass)
         found = cls(hass, dev_reg, er.async_get(hass))
-        for device in dev_reg.devices.values():
+        for device in dev_reg.devices:
             if device.via_device_id is not None:
                 found.hung.setdefault(device.via_device_id, set()).add(device.id)
         return found
