@@ -517,13 +517,35 @@ class DeviceWatcher:
     def followed(self) -> set[str]:
         """The entity ids whose state changes are followed."""
         own = self.settings.own
-        return self._by_entity.keys() | self._update_of.keys() | {
-            entity_id
-            for key, (_, entity_ids) in self._own.items()
-            if key in own and own[key].rule.condition != value.NOT_REPORTED
-            for entity_id in entity_ids
-            if entity_id is not None
-        }
+        return (
+            self._by_entity.keys()
+            | self._update_of.keys()
+            | self.rollout.watching
+            | {
+                entity_id
+                for key, (_, entity_ids) in self._own.items()
+                if key in own and own[key].rule.condition != value.NOT_REPORTED
+                for entity_id in entity_ids
+                if entity_id is not None
+            }
+        )
+
+    @callback
+    def async_follow(self) -> None:
+        """Follow `followed` again: an install started or ended (ADR-0013)."""
+        self._follow()
+
+    def telling(self, device_id: str) -> tuple[str, ...]:
+        """The entity ids whose states tell whether the device is offline,
+        also when its check `offline` is off."""
+        device = self.devices.get(self.main_of(device_id))
+        return () if device is None else device.followed
+
+    def offline_now(self, device_id: str) -> bool | None:
+        """Whether the device is offline now, also when its check `offline`
+        is off; None when nothing tells (ADR-0013 section 5)."""
+        device = self.devices.get(self.main_of(device_id))
+        return None if device is None else self._is_offline(device)
 
     @callback
     def _is_not_ours(self, event_data: er.EventEntityRegistryUpdatedData) -> bool:
@@ -1224,6 +1246,9 @@ class DeviceWatcher:
         if entity_id in self._update_of:
             # Also the entity of a check, e.g. behind `offline`.
             self._update_changed(entity_id, event.data["new_state"])
+        if entity_id in self.rollout.watching:
+            # Every change: `in_progress` and the versions too (ADR-0013).
+            self.rollout.judge()
         own = {
             key
             for key, (_, entity_ids) in self._own.items()
@@ -1288,6 +1313,8 @@ class DeviceWatcher:
         # `not_reported` reads `last_reported` here instead of following
         # every report (#54).
         changed |= self._judge_own(set(self._own), notify=False)
+        # A running install is finished, failed or stuck by the clock too.
+        self.rollout.judge()
         if self.integrations != before or parents != self.parents:
             self._on_change(None)
         else:

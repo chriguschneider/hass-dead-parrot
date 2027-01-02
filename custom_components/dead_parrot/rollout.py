@@ -2,19 +2,22 @@
 
 Builds the `OpenUpdate`s of `updates.py` from the `update` entities the watcher
 already follows, and remembers when each model and version was first seen
-offered (sections 2, 3 and 9). It follows nothing itself: the watcher tells it
-of every change of an update entity, also of one that stays `on` while its
-latest version changes, and of every change of the registries. It only reads.
+offered (sections 2, 3 and 9). It hands out the next due update and judges it
+until it is through (sections 4 and 5). It follows nothing itself: the watcher
+tells it of every change of an update entity, also of one that stays `on` while
+its latest version changes, of the entities of a device whose install runs,
+of every change of the registries and of the minute. It only reads; the install
+is never its own (ADR-0002).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.update import UpdateEntityFeature
-from homeassistant.const import STATE_ON, STATE_UNKNOWN
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -36,6 +39,11 @@ _STATIC = frozenset({updates.INTEGRATION, updates.HANGS_ON_IT, updates.KIND})
 
 # What an update is without a setting (ADR-0013 section 1).
 MANUAL = settings.MANUAL
+
+# Why `async_take` hands out nothing (ADR-0013 section 4).
+TAKE_RUNNING = "running"
+TAKE_STOPPED = "stopped"
+TAKE_NOTHING_DUE = "nothing_due"
 
 
 @dataclass
@@ -97,6 +105,8 @@ class Rollout:
         self._watcher = watcher
         self._store = UpdatesStore(hass)
         self._records = UpdateRecords()
+        # The time line of the running install, kept in memory only.
+        self._samples: list[updates.Sample] = []
 
     @property
     def seen(self) -> dict[str, datetime]:
@@ -351,6 +361,127 @@ class Rollout:
         if seen != self.seen:
             self._records.seen = seen
             self._store.async_delay_save(self._records)
+
+    @property
+    def running(self) -> updates.Run | None:
+        """The install handed out and not through yet; a stuck one too."""
+        return self._records.running
+
+    @property
+    def queue(self) -> updates.Queue:
+        return self._records.queue
+
+    async def async_take(
+        self, now: datetime | None = None
+    ) -> tuple[OpenUpdate | None, str | None]:
+        """Hand out the next due update (ADR-0013 section 4), or None and why.
+
+        `plan` reads the registries again, so section 2 is checked at this
+        moment. The update is stored as running before this returns. Nothing
+        is awaited before it is marked running, so a second call at the same
+        moment finds it running and takes nothing.
+        """
+        now = dt_util.utcnow() if now is None else now
+        queue = self._records.queue
+        if self._records.running is not None:
+            # A stuck install is still running, and it stops the queue.
+            return None, TAKE_STOPPED if queue.stop is not None else TAKE_RUNNING
+        chosen = queue.pick(self.plan(now).ordered, now)
+        if chosen is None:
+            return None, TAKE_STOPPED if queue.stop is not None else TAKE_NOTHING_DUE
+        update = chosen.update
+        self._records.running = updates.Run(
+            update.entity_id, update.installed, update.latest, now, chosen.limit
+        )
+        self._samples = []
+        self._add_sample(now)
+        self._watcher.async_follow()
+        await self._store.async_save(self._records)
+        return update, None
+
+    @property
+    def watching(self) -> frozenset[str]:
+        """While an install runs: its update entity and the entities that tell
+        whether its device is there, also with `offline` off (section 5)."""
+        run = self._records.running
+        if run is None:
+            return frozenset()
+        entry = er.async_get(self.hass).async_get(run.entity_id)
+        if entry is None:
+            return frozenset()
+        found = {entry.entity_id}
+        if entry.device_id is not None:
+            found.update(self._watcher.telling(entry.device_id))
+        return frozenset(found)
+
+    def _sample(self, run: updates.Run, now: datetime) -> updates.Sample:
+        """What the entities say now of the running install.
+
+        An update entity without a state or versions, e.g. `unavailable`,
+        counts as a device that is not there: nothing can be judged from it.
+        """
+        entry = er.async_get(self.hass).async_get(run.entity_id)
+        state = None if entry is None else self.hass.states.get(entry.entity_id)
+        attributes = {} if state is None else state.attributes
+        installed = attributes.get("installed_version")
+        readable = (
+            state is not None
+            and state.state in (STATE_ON, STATE_OFF)
+            and installed is not None
+        )
+        if not readable or entry is None or state is None:
+            return updates.Sample(now, False, False, run.installed, None)
+        there = (
+            entry.device_id is None
+            or self._watcher.offline_now(entry.device_id) is not True
+        )
+        return updates.Sample(
+            now,
+            there,
+            bool(attributes.get("in_progress")),
+            _text(installed),
+            _text(attributes.get("latest_version"))
+            if state.state == STATE_ON
+            else None,
+        )
+
+    def _add_sample(self, now: datetime) -> None:
+        """Add a sample to the time line when it says something new."""
+        run = self._records.running
+        if run is None:
+            return
+        sample = self._sample(run, now)
+        if self._samples and replace(self._samples[-1], at=now) == sample:
+            return
+        self._samples.append(sample)
+
+    @callback
+    def judge(self, now: datetime | None = None) -> None:
+        """Judge the running install again (section 5): on every change of
+        its update entity and of its device, and every minute.
+
+        A stuck install stops the queue and is still judged; a finished or
+        failed one is over, and the queue takes in how it ended.
+        """
+        run = self._records.running
+        if run is None:
+            return
+        now = dt_util.utcnow() if now is None else now
+        self._add_sample(now)
+        judgement = updates.judge(run, self._samples, now)
+        stop = self._records.queue.stop
+        if judgement.state == updates.RUNNING or (
+            judgement.state == updates.STUCK
+            and stop is not None
+            and (stop.entity_id, stop.reason) == (run.entity_id, judgement.reason)
+        ):
+            return
+        self._records.queue = self._records.queue.settle(run, judgement, now)
+        if judgement.state != updates.STUCK:
+            self._records.running = None
+            self._samples = []
+            self._watcher.async_follow()
+        self._store.async_delay_save(self._records)
 
     @callback
     def changed(self, entity_id: str, state: State | None) -> None:
