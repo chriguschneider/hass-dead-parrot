@@ -306,8 +306,9 @@ data:
 The check `update` says whether the updates of a device may be installed
 automatically, and how long a new version waits first
 ([ADR-0013](adr/0013-updates-one-after-the-other.md)). Nothing is installed by
-Dead Parrot itself; for now the setting only shows in `mode` of
-`dead_parrot.get_updates`.
+Dead Parrot itself; for now the setting only shows in `mode`, `due` and
+`position` of `dead_parrot.get_updates` and in `sensor.dead_parrot_next_update`
+(the dry run, [reference](reference.md)).
 
 | Field | Meaning |
 |---|---|
@@ -329,6 +330,12 @@ Dead Parrot itself; for now the setting only shows in `mode` of
   not of a known integration or that others hang on. In a group on
   `automatic` such a device stays `manual` and `why` of `get_updates` says
   why; the other devices are `automatic`.
+- **What would be next.** An update is `due` when it may be automatic, is set
+  to `automatic` and has waited `wait` days since Dead Parrot first saw that
+  version. Among the due ones the shorter install time goes first (Wi-Fi
+  before Thread, Zigbee and Z-Wave), then the one due the longest, then by
+  name; `position` 1 is the next one. A device with a `daily` or `critical`
+  problem is passed over until that is over and does not hold back the others.
 - The groups on the page in the sidebar still show `offline` only.
 
 ```yaml

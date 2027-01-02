@@ -691,8 +691,9 @@ data:
 Die Prüfung `update` sagt, ob die Updates eines Geräts automatisch installiert
 werden dürfen und wie lange eine neue Version zuerst wartet
 ([ADR-0013](../adr/0013-updates-one-after-the-other.md)). Dead Parrot
-installiert nie selbst etwas; vorerst zeigt sich die Einstellung nur in `mode`
-von `dead_parrot.get_updates`.
+installiert nie selbst etwas; vorerst zeigt sich die Einstellung nur in `mode`,
+`due` und `position` von `dead_parrot.get_updates` und in
+`sensor.dead_parrot_next_update` (der Probelauf).
 
 | Feld | Bedeutung |
 |---|---|
@@ -715,6 +716,13 @@ von `dead_parrot.get_updates`.
   hängen. In einer Gruppe auf `automatic` bleibt ein solches Gerät `manual`,
   und `why` von `get_updates` nennt den Grund; die anderen Geräte sind
   `automatic`.
+- **Was als Nächstes käme.** Ein Update ist `due` (fällig), wenn es automatisch
+  sein darf, auf `automatic` steht und seit dem ersten Sehen dieser Version
+  `wait` Tage gewartet hat. Unter den fälligen kommt zuerst die kürzere
+  Installationszeit (WLAN vor Thread, Zigbee und Z-Wave), dann die am längsten
+  fällige, dann nach Name; `position` 1 ist das nächste. Ein Gerät mit einem
+  Problem der Stufe `daily` oder `critical` wird übergangen, bis es vorbei ist,
+  und hält die anderen nicht auf.
 - Die Gruppen auf der Seite in der Seitenleiste zeigen weiterhin nur `offline`.
 
 ```yaml
